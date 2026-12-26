@@ -165,6 +165,42 @@ def test_transparent_padded_white_logo_card_fills_without_a_tile(tmp_path):
     assert logo_px[2] > logo_px[0]
 
 
+def test_feathered_white_card_edge_still_counts_as_background(tmp_path):
+    logo = Image.new("RGBA", (400, 300), (255, 255, 255, 255))
+    alpha = logo.getchannel("A")
+    edge = Image.new("L", (400, 300), 255)
+    edge_px = edge.load()
+    for x in range(400):
+        edge_px[x, 0] = 167
+        edge_px[x, 299] = 167
+    for y in range(300):
+        edge_px[0, y] = 167
+        edge_px[399, y] = 167
+    logo.putalpha(edge)
+    ImageDraw.Draw(logo).rectangle([120, 70, 280, 230], fill=(180, 20, 30, 255))
+    assert logo.getchannel("A").getpixel((0, 0)) == 167
+    assert alpha.getpixel((100, 100)) == 255
+    assert logo_background_color(logo) == (255, 255, 255)
+    src = tmp_path / "feathered-white-card.png"
+    logo.save(src)
+    dest = tmp_path / "cover.jpg"
+    render_logo_cover(
+        src,
+        dest,
+        author="City of San Antonio, TX",
+        feed_title="San Antonio \u2014 Audit Committee",
+        colors=["#8b0e04", "#038391"],
+    )
+    img = Image.open(dest)
+    tile_px = img.getpixel((300, 100))
+    assert all(abs(channel - 255) <= 4 for channel in tile_px)
+    logo_px = img.getpixel((640, 430))
+    assert logo_px[0] > logo_px[2]
+    duotone = two_tone_logo(logo, (0x8B, 0x0E, 0x04), (0x03, 0x83, 0x91))
+    assert duotone.getpixel((100, 100))[3] == 0
+    assert duotone.getpixel((200, 150))[:3] == (0x8B, 0x0E, 0x04)
+
+
 def test_solid_white_logo_has_no_background_color():
     logo = Image.new("RGBA", (200, 100), (0, 0, 0, 0))
     ImageDraw.Draw(logo).rectangle([20, 20, 180, 80], fill=(255, 255, 255, 255))

@@ -34,7 +34,7 @@ Palette = dict[str, tuple[int, int, int]]
 DUOTONE_MIN_CONTRAST = 2.0
 WHITE_BG_THRESHOLD = 18
 WHITE_BORDER_MIN_FRACTION = 0.4
-BACKGROUND_BORDER_MIN_OPAQUE = 0.5
+BACKGROUND_BORDER_MIN_VISIBLE = 0.5
 BACKGROUND_BORDER_MIN_SHARE = 0.6
 BACKGROUND_TOLERANCE = 48
 
@@ -261,18 +261,18 @@ def logo_background_color(logo: Image.Image) -> tuple[int, int, int] | None:
         + [px[0, y] for y in range(height)]
         + [px[width - 1, y] for y in range(height)]
     )
-    opaque = [pixel[:3] for pixel in border if pixel[3] >= 240]
-    if len(opaque) < len(border) * BACKGROUND_BORDER_MIN_OPAQUE:
+    visible = [pixel[:3] for pixel in border if pixel[3] >= 16]
+    if len(visible) < len(border) * BACKGROUND_BORDER_MIN_VISIBLE:
         return None
-    buckets = Counter((r // 16, g // 16, b // 16) for r, g, b in opaque)
+    buckets = Counter((r // 16, g // 16, b // 16) for r, g, b in visible)
     bucket, _count = buckets.most_common(1)[0]
     center = tuple(channel * 16 + 8 for channel in bucket)
     matching = [
         rgb
-        for rgb in opaque
+        for rgb in visible
         if sum(abs(a - b) for a, b in zip(rgb, center, strict=True)) <= BACKGROUND_TOLERANCE
     ]
-    if len(matching) < len(opaque) * BACKGROUND_BORDER_MIN_SHARE:
+    if len(matching) < len(visible) * BACKGROUND_BORDER_MIN_SHARE:
         return None
     color = tuple(round(sum(rgb[i] for rgb in matching) / len(matching)) for i in range(3))
     if min(color) >= 240:
@@ -343,10 +343,11 @@ def _drop_white_background(logo: Image.Image) -> Image.Image:
     if alpha_bbox:
         rgba = rgba.crop(alpha_bbox)
         alpha = rgba.getchannel("A")
-    if alpha.getextrema()[0] < 250:
-        return rgba
     rgb = rgba.convert("RGB")
     diff = ImageChops.difference(rgb, Image.new("RGB", rgb.size, (255, 255, 255))).convert("L")
+    colored = sum(diff.histogram()[WHITE_BG_THRESHOLD + 1 :])
+    if colored < rgba.width * rgba.height * 0.01:
+        return rgba
     white = diff.point(lambda value: 255 if value <= WHITE_BG_THRESHOLD else 0)
     width, height = white.size
     border = (
