@@ -464,6 +464,9 @@ def test_stage_replaces_a_queued_transcript_job_that_names_no_fallback(tmp_path,
         "failures": {},
         "pending": [],
         "provider_fallbacks": [],
+        # GLM already failed this chapter, so the replacement is MiniMax's turn.
+        "transcript_failures": {ids[1]: [{"model": "zai/glm-5.3-flash"}]},
+        "transcript_failures_key": tx_key,
     }
     ep.transcript_key = tx_key
     ep.transcript_format = "vtt"
@@ -484,12 +487,15 @@ def test_stage_replaces_a_queued_transcript_job_that_names_no_fallback(tmp_path,
         "citypods.stages._cancel_chapter_title_jobs",
         lambda _ctx, _stats, entries: cancelled.extend(entries),
     )
-    monkeypatch.setattr(
-        "citypods.compute.llm.dispatch_job_batch",
-        lambda _storage, jobs: [
+    sent: list = []
+
+    def capture(_storage, jobs):
+        sent.extend(jobs)
+        return [
             JobHandle(task=j.task, recipe_hash=j.recipe_hash, backend="v2", ref="new") for j in jobs
-        ],
-    )
+        ]
+
+    monkeypatch.setattr("citypods.compute.llm.dispatch_job_batch", capture)
     ctx = StageContext(
         ffmpeg="ffmpeg",
         max_kbps=96,
@@ -504,4 +510,14 @@ def test_stage_replaces_a_queued_transcript_job_that_names_no_fallback(tmp_path,
     ProviderChapterTitlesStage().process(None, city, [ep], ctx)
 
     assert cancelled == [old]
-    assert old["recipe"] not in [p["recipe"] for p in ep.provider_chapter_titles["pending"]]
+    [replacement] = sent
+    assert replacement.inputs["llm_policy"].allowed_models == (
+        "minimaxai/minimax-m3.1-flash",
+        "zai/glm-5.3-flash",
+    )
+    [entry] = ep.provider_chapter_titles["pending"]
+    assert entry["recipe"] != old["recipe"] and entry["fallback"] is True
+
+    ProviderChapterTitlesStage().process(None, city, [ep], ctx)
+
+    assert cancelled == [old]  # the replacement is kept
