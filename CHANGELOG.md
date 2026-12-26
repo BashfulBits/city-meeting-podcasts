@@ -15,6 +15,20 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **LLM dispatch: a missing model counts as a down primary.** Routes blocked because the provider
+  says the model is not found, gone or forbidden now turn on a queued job's backups too.
+
+- **Yesterday's LLM stats are now really yesterday's.** `GET /v2/stats?detail=1&utc_day=` ignored
+  the day, which would have failed the daily token-budget monitor.
+
+- **Chat judges answer quote-choice questions again.** The judge request now sends one flat answer
+  object, because Nemotron on NVIDIA never produced the fourth branch of the per-kind union and
+  answered no `choose` item. One malformed answer no longer discards the rest of its packet.
+
+- **A judge question Gemini refuses now goes to the second anchor.** When a one-question packet
+  is still content-blocked, the judge ledger records the refusal and the subject takes the next
+  anchor independent of its producer, instead of retrying Gemini until the retry limit.
+
 - **SVG logo rendering in the logo review workflow.** `_render_svg_png` now uses
   `rsvg-convert` when available, and the `City logo reviews` workflow installs
   `librsvg2-bin`. Site-crawl SVG logos no longer fail on the Actions runner, so their
