@@ -39,7 +39,7 @@ from urllib.parse import quote_plus, urljoin, urlparse
 
 import yaml
 from bs4 import BeautifulSoup
-from PIL import Image
+from PIL import Image, ImageChops
 
 from citypods.http import DEFAULT_TIMEOUT, LIBRARY_USER_AGENT, make_session
 from citypods.models import City
@@ -1119,10 +1119,34 @@ def _aspect_close(a: ImageCandidate, b: ImageCandidate) -> bool:
     return abs(ra - rb) <= 0.25 * max(ra, rb)
 
 
+def _content_signature(candidate: ImageCandidate) -> tuple[str, float]:
+    """Hash and aspect ratio of the visible logo content, ignoring padding and transparency."""
+    with Image.open(io.BytesIO(candidate.png_bytes)) as im:
+        rgba = im.convert("RGBA")
+    rgb = rgba.convert("RGB")
+    white = Image.new("RGB", rgba.size, (255, 255, 255))
+    colored = ImageChops.difference(rgb, white).convert("L").point(lambda v: 255 if v > 25 else 0)
+    opaque = rgba.getchannel("A").point(lambda v: 255 if v > 25 else 0)
+    content = ImageChops.multiply(colored, opaque)
+    bbox = content.getbbox()
+    crop = rgba.crop(bbox) if bbox else rgba
+    return _dhash(crop), crop.width / max(1, crop.height)
+
+
+def _content_similar(seed: ImageCandidate, cand: ImageCandidate) -> bool:
+    seed_hash, seed_aspect = _content_signature(seed)
+    cand_hash, cand_aspect = _content_signature(cand)
+    if dhash_distance(seed_hash, cand_hash) > SIMILAR_HASH_MAX_DISTANCE:
+        return False
+    return abs(seed_aspect - cand_aspect) <= 0.25 * max(seed_aspect, cand_aspect)
+
+
 def _is_similar(seed: ImageCandidate, cand: ImageCandidate) -> bool:
-    return dhash_distance(seed.dhash, cand.dhash) <= SIMILAR_HASH_MAX_DISTANCE and _aspect_close(
+    if dhash_distance(seed.dhash, cand.dhash) <= SIMILAR_HASH_MAX_DISTANCE and _aspect_close(
         seed, cand
-    )
+    ):
+        return True
+    return _content_similar(seed, cand)
 
 
 def _size_variant_urls(url: str) -> list[str]:
@@ -1135,14 +1159,15 @@ def _size_variant_urls(url: str) -> list[str]:
     return [parsed._replace(path=path).geturl()]
 
 
-def _bing_official_logo_urls(subject: LogoSubject, fetcher: Fetcher) -> list[str]:
+def _bing_image_results(subject: LogoSubject, fetcher: Fetcher) -> list[tuple[str, str]]:
     query = f'"{subject.name}" {subject.state} official city logo'
     url = "https://www.bing.com/images/search?q=" + quote_plus(query) + "&form=HDRSC2"
     resp = _safe_get(fetcher, url, max_bytes=8_000_000)
     if resp is None or resp.status != 200 or not resp.body:
         return []
     raw = resp.body.decode("utf-8", "replace")
-    urls: list[str] = []
+    results: list[tuple[str, str]] = []
+    seen: set[str] = set()
     for m in re.findall(r'm="(\{[^"]+\})"', raw):
         try:
             data = json.loads(html_mod.unescape(m))
@@ -1150,13 +1175,13 @@ def _bing_official_logo_urls(subject: LogoSubject, fetcher: Fetcher) -> list[str
             continue
         murl = data.get("murl") or ""
         purl = data.get("purl") or ""
-        if not murl or murl in urls:
+        if not murl or murl in seen:
             continue
-        if _same_site(purl, subject.website) or _same_site(murl, subject.website):
-            urls.append(murl)
-        if len(urls) >= 10:
+        seen.add(murl)
+        results.append((murl, purl))
+        if len(results) >= 30:
             break
-    return urls
+    return results
 
 
 def similar_image_search(
@@ -1193,15 +1218,41 @@ def similar_image_search(
         if cand is not None and cand.max_dim > seed.max_dim and _is_similar(seed, cand):
             matches.append(("url_variant", cand))
     if not matches:
-        for url in _bing_official_logo_urls(subject, fetcher):
+        results = _bing_image_results(subject, fetcher)
+        info["web_results"] = len(results)
+        official = [
+            item
+            for item in results
+            if _same_site(item[1], subject.website) or _same_site(item[0], subject.website)
+        ]
+        others = [item for item in results if item not in official]
+        checked: list[dict] = []
+        for url, page_url in (official + others)[:30]:
             if url == seed.source_url:
                 continue
-            cand = _download_candidate(fetcher, url, method=seed.method, source_page_url="")
-            if cand is not None and cand.max_dim > seed.max_dim and _is_similar(seed, cand):
+            cand = _download_candidate(fetcher, url, method=seed.method, source_page_url=page_url)
+            if cand is None:
+                status = "download_failed"
+            elif cand.max_dim <= seed.max_dim:
+                status = "not_larger"
+            elif not _is_similar(seed, cand):
+                status = "not_similar"
+            else:
+                status = "matched"
                 matches.append(("web_image_search", cand))
+            checked.append({"url": url[:200], "status": status})
+            if len(matches) >= 5:
+                break
+        info["web_checked"] = checked
     if not matches:
         return None, info
     origin, best = max(matches, key=lambda pair: (pair[1].kind == "svg", pair[1].max_dim))
+    raw_distance = dhash_distance(seed.dhash, best.dhash)
+    distance = (
+        raw_distance
+        if raw_distance <= SIMILAR_HASH_MAX_DISTANCE and _aspect_close(seed, best)
+        else dhash_distance(_content_signature(seed)[0], _content_signature(best)[0])
+    )
     info.update(
         {
             "matched": {
@@ -1213,7 +1264,7 @@ def similar_image_search(
             },
             "origin": origin,
             "match_count": len(matches),
-            "distance": dhash_distance(seed.dhash, best.dhash),
+            "distance": distance,
             "upgraded": True,
         }
     )

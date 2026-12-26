@@ -6,6 +6,7 @@ import io
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import quote_plus
 
 import pytest
 import yaml
@@ -198,6 +199,44 @@ def test_small_logo_triggers_similar_url_variant_search():
     assert res.similar["upgraded"] is True
     assert res.similar["origin"] == "url_variant"
     assert res.similar["seed"]["width"] == 120
+
+
+def test_similar_search_finds_high_res_web_match_with_content_crop():
+    def wide_logo(width, height, box, opaque):
+        color = (255, 255, 255, 255) if opaque else (0, 0, 0, 0)
+        img = Image.new("RGBA", (width, height), color)
+        draw = ImageDraw.Draw(img)
+        x0, y0, x1, y1 = box
+        w, h = x1 - x0, y1 - y0
+        draw.rectangle([x0, y0, x0 + w // 2, y1], fill=(27, 81, 164, 255))
+        draw.rectangle([x0 + w // 2, y0 + h // 2, x1, y1], fill=(234, 28, 45, 255))
+        draw.rectangle([x0 + w // 4, y0 + h // 4, x0 + 3 * w // 4, y0 + 3 * h // 4], fill="white")
+        buf = io.BytesIO()
+        img.save(buf, "PNG")
+        return buf.getvalue()
+
+    small = wide_logo(200, 200, (20, 70, 180, 130), True)
+    large = wide_logo(1000, 500, (50, 100, 950, 440), False)
+    seed = decode_image(small, source_url="https://cdn.example.test/icon.png", method="logo_cdn")
+    assert seed is not None and seed.is_small
+    sub = subject(website="https://city.example.gov")
+    query = f'"{sub.name}" {sub.state} official city logo'
+    bing_url = "https://www.bing.com/images/search?q=" + quote_plus(query) + "&form=HDRSC2"
+    page = "https://gallery.example.test/city-logo"
+    murl = "https://img.example.test/city-logo-large.png"
+    payload = json.dumps({"murl": murl, "purl": page}).replace('"', "&quot;")
+    fetcher = FakeFetcher(
+        {
+            bing_url: f'<a m="{payload}"></a>'.encode(),
+            murl: large,
+        }
+    )
+    best, info = city_logos.similar_image_search(sub, seed, [], fetcher)
+    assert best is not None and best.width == 1000
+    assert info["origin"] == "web_image_search"
+    assert info["upgraded"] is True
+    assert best.source_page_url == page
+    assert info["distance"] <= city_logos.SIMILAR_HASH_MAX_DISTANCE
 
 
 def test_similar_search_rejects_dissimilar_large_image():

@@ -247,6 +247,10 @@ def is_light_logo(logo: Image.Image) -> bool:
 def logo_background_color(logo: Image.Image) -> tuple[int, int, int] | None:
     """Return a logo's uniform opaque border background color, if it has one."""
     rgba = logo.convert("RGBA")
+    alpha = rgba.getchannel("A")
+    alpha_bbox = alpha.point(lambda value: 255 if value >= 16 else 0).getbbox()
+    if alpha_bbox:
+        rgba = rgba.crop(alpha_bbox)
     width, height = rgba.size
     if width < 2 or height < 2:
         return None
@@ -270,7 +274,16 @@ def logo_background_color(logo: Image.Image) -> tuple[int, int, int] | None:
     ]
     if len(matching) < len(opaque) * BACKGROUND_BORDER_MIN_SHARE:
         return None
-    return tuple(round(sum(rgb[i] for rgb in matching) / len(matching)) for i in range(3))
+    color = tuple(round(sum(rgb[i] for rgb in matching) / len(matching)) for i in range(3))
+    if min(color) >= 240:
+        # A solid white mark is a logo on a tile, not a white card around a mark.
+        rgb = rgba.convert("RGB")
+        diff = ImageChops.difference(rgb, Image.new("RGB", rgba.size, color)).convert("L")
+        hist = diff.histogram()
+        colored = sum(hist[WHITE_BG_THRESHOLD + 1 :])
+        if colored < width * height * 0.01:
+            return None
+    return color
 
 
 def _fit_logo(logo: Image.Image, box: int) -> Image.Image:
@@ -326,6 +339,10 @@ def _drop_white_background(logo: Image.Image) -> Image.Image:
     """Make an opaque logo's near-white border background transparent."""
     rgba = logo.convert("RGBA")
     alpha = rgba.getchannel("A")
+    alpha_bbox = alpha.point(lambda value: 255 if value >= 16 else 0).getbbox()
+    if alpha_bbox:
+        rgba = rgba.crop(alpha_bbox)
+        alpha = rgba.getchannel("A")
     if alpha.getextrema()[0] < 250:
         return rgba
     rgb = rgba.convert("RGB")
