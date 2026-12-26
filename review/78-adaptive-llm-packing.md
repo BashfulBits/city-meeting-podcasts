@@ -103,10 +103,11 @@ eligible route is left.
 | Size refusal, output cut-off, content policy, request defect | after 1 |
 | Invalid or empty structured reply (including a rejected result) | after 1 |
 | Response timeout | after 2, and only once every other eligible route has had a first try |
-| Server error (5xx) | after 3 on that route (proposed, see §7) |
+| Server error (5xx) | after 3 on that route |
 | Capacity, rate limit, gateway limit, payment, route unavailable | never; the job waits |
 
-Waiting never fails a job: there is no age limit, because it could end a job that no route has
+Server errors are limited (three per route, decided by the maintainer 2026-12-25) so that a job which
+always draws one cannot loop for ever. Waiting never fails a job: there is no age limit, because it could end a job that no route has
 tried. Long waits are reported by the Worker health report (`llm-worker-health-report.yml`), which
 lists queued age and healthy routes by lane, for a maintainer to act on.
 
@@ -239,8 +240,6 @@ Each ships and is useful alone.
 
 ## 7. Open questions
 
-- Server errors: without a limit, and with no age limit, a job that always draws a 5xx loops for
-  ever. §4.1 proposes three per route. Needs the maintainer's yes.
 - Does reply size follow item count, per lane? (Phase 4.)
 - Do bad-format replies fall with smaller packets? (Phases 1 to 3.)
 - Why NVIDIA slots look about a third busy in gateway logs while work is queued. If slots sit
@@ -280,7 +279,7 @@ All in `workers/llm-dispatch-v2/src`.
 
 | Where | Change |
 |---|---|
-| `coordinator.js` columns | `route_turns` JSON: per route, counts of `invalid`, `defect`, `server_error`. Size and timeout turns keep their columns. |
+| `coordinator.js` columns | `route_turns` JSON: per route, counts of `invalid`, `defect`, `server_error`. Size and timeout turns keep their columns. A third `server_error` on a route uses its turn. |
 | `routes.js` `routesEligibleFor` | Exclude routes whose turn is used (§4.1). Hide a route with one timeout while another eligible route has had no try, judged on the full catalog, not the pause-filtered one. |
 | `routes.js` `modelsForJob` | Backup models start when every primary route has had its turn, for any reason. |
 | `coordinator.js` `completeBatch` (~9375) | Requeue while an eligible route remains. Remove the `MAX_5XX_RETRIES`, single-model output-cut and shared upstream-count fail paths for eligibility classes. |
