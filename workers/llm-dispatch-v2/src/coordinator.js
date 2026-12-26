@@ -460,6 +460,7 @@ const CURRENT_SCHEMA_ADDED_COLUMNS = {
     "size_excluded_routes",
     "quota_excluded_routes",
     "response_timeout_routes",
+    "busy_ms",
     "decision_batch_mode",
     "token_reservation",
     "purpose",
@@ -586,6 +587,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
           "table:decision_batch_claims", "table:decision_batch_pages"].includes(item) ||
         item === "column:jobs.quota_excluded_routes" ||
         item === "column:jobs.response_timeout_routes" ||
+        item === "column:jobs.busy_ms" ||
         item === "column:jobs.terminal_diagnostic" ||
         item === "column:jobs.stranded_since" ||
         item === "column:jobs.decision_batch_mode" ||
@@ -620,6 +622,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
         }
         if (readiness.missing.includes("column:jobs.response_timeout_routes")) {
           this._ensureColumn("jobs", "response_timeout_routes", "TEXT");
+        }
+        if (readiness.missing.includes("column:jobs.busy_ms")) {
+          this._ensureColumn("jobs", "busy_ms", "INTEGER NOT NULL DEFAULT 0");
         }
         if (readiness.missing.includes("column:jobs.terminal_diagnostic")) {
           this._ensureColumn("jobs", "terminal_diagnostic", "TEXT");
@@ -1342,6 +1347,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         size_excluded_routes        TEXT,
         quota_excluded_routes       TEXT,
         response_timeout_routes     TEXT,
+        busy_ms                     INTEGER NOT NULL DEFAULT 0,
         created_at                  INTEGER NOT NULL,
         updated_at                  INTEGER NOT NULL
       );
@@ -1557,6 +1563,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
     this._ensureColumn("jobs", "size_excluded_routes", "TEXT");
     this._ensureColumn("jobs", "quota_excluded_routes", "TEXT");
     this._ensureColumn("jobs", "response_timeout_routes", "TEXT");
+    this._ensureColumn("jobs", "busy_ms", "INTEGER NOT NULL DEFAULT 0");
     this._runSchemaInitStep("cluster job_models", () => this._migrateJobModelsClustered());
     this._runSchemaInitStep("replace job priority trigger", () => {
       const [trigger] = [...sql.exec(
@@ -1870,6 +1877,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       ["size_excluded_routes", "TEXT"],
       ["quota_excluded_routes", "TEXT"],
       ["response_timeout_routes", "TEXT"],
+      ["busy_ms", "INTEGER NOT NULL DEFAULT 0"],
       ["decision_batch_mode", "TEXT"],
       ["active_bundles_json", "TEXT NOT NULL DEFAULT '{}'"],
       ["recovery_stats_json", "TEXT NOT NULL DEFAULT '{}'"],
@@ -3533,7 +3541,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
                  lease_expires_at = NULL, bundle_id = NULL, attempts = 0,
                  transient_retry_count = 0, queue_models = ?, size_excluded_routes = NULL,
                  quota_excluded_routes = NULL,
-                 response_timeout_routes = NULL,
+                 response_timeout_routes = NULL, busy_ms = 0,
                  decision_batch_mode = ?,
                  created_at = ?, updated_at = ?
                WHERE id = ?`,
@@ -5893,7 +5901,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
       const placeholders = chunk.map(() => "?").join(",");
       const rows = [...sql.exec(
         `SELECT id, state, result_key, payload_key, attempts, lease_route_id,
-                terminal_reason, terminal_catalog_digest, terminal_diagnostic FROM jobs
+                terminal_reason, terminal_catalog_digest, terminal_diagnostic, purpose,
+                input_token_estimate, max_output_token_estimate, busy_ms,
+                response_timeout_routes, size_excluded_routes FROM jobs
          WHERE id IN (${placeholders})`,
         ...chunk
       )];
@@ -5918,6 +5928,17 @@ export class LLMSchedulerDO extends DurableObjectBase {
               ? modelForRouteId(row.lease_route_id, dispatchLimits)
               : null,
           route_id: row.state === "completed" ? row.lease_route_id : null,
+          // Outcome facts for the producer's packet record, only once the job is settled.
+          ...(row.state === "completed" || row.state === "failed" ? {
+            purpose: row.purpose || null,
+            input_token_estimate: row.input_token_estimate,
+            max_output_token_estimate: row.max_output_token_estimate,
+            busy_ms: row.busy_ms,
+            response_timeout_routes: row.response_timeout_routes
+              ? JSON.parse(row.response_timeout_routes) : null,
+            size_excluded_routes: row.size_excluded_routes
+              ? JSON.parse(row.size_excluded_routes) : null,
+          } : {}),
         });
       }
     }
@@ -9594,6 +9615,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
         const job = attemptRefund
           ? { ...jobRows[0], attempts: Math.max(0, (Number(jobRows[0].attempts) || 0) - 1) }
           : jobRows[0];
+        // Provider time this attempt used, for the producer's packet record (review/78 §8.1).
+        const busyMs = Number.isFinite(result.actual_start_at) && Number.isFinite(result.actual_end_at)
+          ? Math.max(0, Math.round(result.actual_end_at - result.actual_start_at)) : 0;
 
         // A job with configured backup_models must actually survive long enough to try them.
         // Every class-specific retry ceiling below (MAX_5XX_RETRIES, MAX_UPSTREAM_CAPACITY_RETRIES)
@@ -9934,7 +9958,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
                              lease_expires_at=NULL, bundle_id=NULL, transient_retry_count=?,
                              queue_models=?, size_excluded_routes=?, quota_excluded_routes=?,
                              response_timeout_routes=?,
-                             attempts = MAX(0, attempts - ?), updated_at=?
+                             attempts = MAX(0, attempts - ?), busy_ms = busy_ms + ?, updated_at=?
              WHERE id=?`,
             // Job-local exclusions have a finite route bound, and a capacity refusal is the
             // provider's, not the job's: both preserve the transient budget.
@@ -9945,6 +9969,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
             nextQuotaExcludedRoutes,
             nextResponseTimeoutRoutes,
             attemptRefund,
+            busyMs,
             now,
             result.job_id
           );
@@ -9952,21 +9977,24 @@ export class LLMSchedulerDO extends DurableObjectBase {
           requeuedCount += 1;
         } else if (result.outcome === "success") {
           sql.exec(
-            "UPDATE jobs SET state=?, result_key=?, updated_at=? WHERE id=?",
+            "UPDATE jobs SET state=?, result_key=?, busy_ms = busy_ms + ?, updated_at=? WHERE id=?",
             newState,
             result.result_key ?? null,
+            busyMs,
             now,
             result.job_id
           );
         } else {
           sql.exec(
-            `UPDATE jobs SET state=?, attempts = MAX(0, attempts - ?), updated_at=?,
+            `UPDATE jobs SET state=?, attempts = MAX(0, attempts - ?), busy_ms = busy_ms + ?,
+                             updated_at=?,
                              terminal_reason = COALESCE(?, terminal_reason), terminal_diagnostic=?,
                              quota_excluded_routes=?,
                              response_timeout_routes=?
              WHERE id=?`,
             newState,
             attemptRefund,
+            busyMs,
             now,
             isContentPolicyViolation && newState === "failed"
               ? "content_policy_violation"

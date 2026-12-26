@@ -372,6 +372,7 @@ class JevBackend:
             inputs={
                 "systemone": {"state": {}, "questions": questions},
                 "llm_policy": _policy(packet.purpose, packet.judge_model),
+                "packet": {"items": len(packet.items)},
                 "max_tokens": self.output_reservation,
             },
             recipe_hash=packet.recipe_hash,
@@ -664,6 +665,7 @@ class ChatJudgeBackend:
                 "messages": self._messages(packet.items),
                 "structured_output": JUDGE_REQUEST_CONTRACT,
                 "llm_policy": _policy(packet.purpose, packet.judge_model),
+                "packet": {"items": len(packet.items)},
                 "max_tokens": self.output_reservation,
                 "max_tokens_mode": "route_max",
             },

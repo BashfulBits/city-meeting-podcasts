@@ -848,6 +848,7 @@ def build_title_job(
             "structured_output": WINDOW_CONTRACT,
             "max_tokens": OUTPUT_TOKENS_PER_CHAPTER * len(rows) + OUTPUT_TOKENS_PER_CHAPTER,
             "max_tokens_mode": "route_max",
+            "packet": {"items": len(rows)},
             "llm_policy": LLMRequestPolicy(
                 allowed_models=_job_models(model),
                 purpose=PURPOSE,
@@ -948,6 +949,7 @@ def build_bundle_job(members: Sequence[Mapping[str, Any]], *, model: str):
             "structured_output": WINDOW_CONTRACT,
             "max_tokens": OUTPUT_TOKENS_PER_CHAPTER * total + OUTPUT_TOKENS_PER_CHAPTER,
             "max_tokens_mode": "route_max",
+            "packet": {"items": total},
             "llm_policy": LLMRequestPolicy(
                 allowed_models=_job_models(model), purpose=PURPOSE, queue_only=True
             ),

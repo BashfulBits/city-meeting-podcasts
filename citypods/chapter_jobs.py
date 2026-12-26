@@ -374,6 +374,7 @@ def build_locator_job(
             # Admission must fit every candidate; route_max sends the selected route's limit.
             "max_tokens": request.max_output_tokens,
             "max_tokens_mode": "route_max",
+            "packet": {"items": len(locator_items)},
             "llm_policy": LLMRequestPolicy(
                 allowed_models=request.models,
                 # DeepSeek is the primary only within its empirically safe input band, and Nemotron
