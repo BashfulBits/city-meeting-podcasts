@@ -39,6 +39,7 @@ class TpuRun:
     zone: str
     sha: str
     created_at: str
+    deadline: str | None = None  # the VM stops itself by then
     started_at: str | None = None  # set once the VM is installed and begins working
     ended_at: str | None = None
     end_reason: str | None = None

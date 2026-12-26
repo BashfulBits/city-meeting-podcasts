@@ -1,7 +1,7 @@
 name: TPU transcription dispatcher
 
 # Every hour, delete finished or preempted dispatcher VMs and, if the gates in
-# scripts/compute/tpu_dispatch.py pass, create one Spot v5e VM that transcribes and deletes itself
+# scripts/compute/tpu_dispatch.py pass, create one Spot v5e VM (at most two run at once) that transcribes and deletes itself
 # (review/72 §16). Creating needs the repository variable TPU_DISPATCH_ENABLED=true; anything else
 # stops new VMs while finished ones are still cleaned up.
 

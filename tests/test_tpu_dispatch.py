@@ -161,8 +161,8 @@ def test_failed_create_deletes_only_its_own_half_made_vm(monkeypatch, ours):
 
 
 def test_vm_deadline_is_bounded_by_the_remaining_budget(monkeypatch):
-    # $118 spendable at $0.396/h is 298 VM-hours; 296 spent leaves about two.
-    storage, gcloud = _store(_row("a", age_hours=592, reason="preempted")), FakeGcloud()
+    # $158 spendable at $0.396/h is 399 VM-hours; 397 spent leaves about two.
+    storage, gcloud = _store(_row("a", age_hours=794, reason="preempted")), FakeGcloud()
     _tick(monkeypatch, storage, gcloud)
     line = next(ln for ln in gcloud.scripts[0].splitlines() if "TPU_DEADLINE=" in ln)
     deadline = datetime.fromisoformat(line.split("=", 1)[1].strip("'"))
@@ -180,11 +180,34 @@ def test_tick_raises_when_creation_is_refused(monkeypatch):
         _tick(monkeypatch, _store(), FakeGcloud(create_errors=["PERMISSION_DENIED: no"]))
 
 
-def test_tick_leaves_a_running_vm_alone(monkeypatch):
+def test_tick_adds_a_second_vm_beside_a_running_one(monkeypatch):
     storage = _store(_row("r1"))
     gcloud = FakeGcloud({"zone-a": [_node("r1")]})
     _tick(monkeypatch, storage, gcloud)
+    create = next(c for c in gcloud.calls if c[3] == "create")
+    assert create[4] == f"{tpu_dispatch.VM_NAME}-2"
+    assert "export CITYPODS_TPU_VM_NAME=citypods-auto-v5e-2" in gcloud.scripts[0]
+    assert "delete" not in gcloud.verbs()
+
+
+def test_tick_does_nothing_with_two_vms_running(monkeypatch):
+    second = {**_node("r2"), "name": f"x/nodes/{tpu_dispatch.VM_NAME}-2"}
+    storage = _store(_row("r1"), _row("r2"))
+    gcloud = FakeGcloud({"zone-a": [_node("r1"), second]})
+    _tick(monkeypatch, storage, gcloud)
     assert set(gcloud.verbs()) == {"list"}
+
+
+def test_second_vm_deadline_leaves_room_for_the_first(monkeypatch):
+    # About 101 VM-hours spent of $158 at $0.396/h leaves 298; a running VM holds 290 of them.
+    first = _row("r1", age_hours=1)
+    first.deadline = (NOW + timedelta(hours=290)).isoformat()
+    past = _row("a", age_hours=200, reason="preempted")
+    storage, gcloud = _store(first, past), FakeGcloud({"zone-a": [_node("r1")]})
+    _tick(monkeypatch, storage, gcloud)
+    line = next(ln for ln in gcloud.scripts[0].splitlines() if "TPU_DEADLINE=" in ln)
+    deadline = datetime.fromisoformat(line.split("=", 1)[1].strip("'"))
+    assert deadline - NOW < timedelta(hours=12)
 
 
 def test_tick_ignores_vms_it_does_not_own(monkeypatch):
@@ -300,7 +323,7 @@ def test_repeated_boot_failures_hold_for_a_day():
 
 
 def test_spent_vm_hours_stop_creation_before_the_ledger_notices(monkeypatch):
-    storage, gcloud = _store(_row("a", age_hours=800, reason="preempted")), FakeGcloud()
+    storage, gcloud = _store(_row("a", age_hours=900, reason="preempted")), FakeGcloud()
     _tick(monkeypatch, storage, gcloud)
     assert "create" not in gcloud.verbs()
 

@@ -918,7 +918,7 @@ defaults:
       hardware:
         gpu_type: L4
       budget:
-        monthly_dollars: 130.0          # $250 campaign minus $120 carved out for gcp-tpu
+        monthly_dollars: 90.0           # $250 campaign minus $160 carved out for gcp-tpu
         campaign: gcp-credit-2026-12    # the ledger never rolls over
         reserve_dollars: 10.0           # absorbs boot/state-pull time that no claim is charged for
         estimated_dollars_per_runtime_second: 0.000111   # $0.3995/h Spot g2-standard-4, all-in
@@ -939,7 +939,7 @@ defaults:
       hardware:
         gpu_type: tpu-v5e
       budget:
-        monthly_dollars: 120.0          # carved out of the $250 gcp-credit-2026-12 campaign
+        monthly_dollars: 160.0          # carved out of the $250 gcp-credit-2026-12 campaign
         campaign: gcp-credit-2026-12    # the ledger never rolls over
         reserve_dollars: 2.0
         estimated_dollars_per_runtime_second: 0.00011    # $0.3773/h Spot v5litepod-1 + ~5% pad
