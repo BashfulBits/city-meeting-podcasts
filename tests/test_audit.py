@@ -11,6 +11,7 @@ from citypods.audit import (
     WARN,
     ArchiveDiff,
     Finding,
+    _SharedListing,
     aggregate_view_cap_findings,
     audit_all,
     audit_city,
@@ -1671,3 +1672,25 @@ def test_settled_audio_retries_monthly(code, attempts, waits_a_month):
     ep.materialize_attempts = attempts
     ep.materialize_last_attempt = (NOW - timedelta(days=8)).isoformat()
     assert _in_backoff(ep, NOW) is waits_a_month
+
+
+def test_feeds_sharing_a_listing_fetch_it_once_and_get_their_own_copies():
+    calls = []
+
+    class _Provider:
+        def fetch_episodes(self, source):
+            calls.append(source)
+            if len(calls) == 1:
+                raise ProviderError("blip")
+            return [{"title": "a"}]
+
+    cache: dict = {}
+    provider = _SharedListing(_Provider(), "swagit", cache)
+    first = {"list_url": "u", "body_exact": ["A"]}
+    second = {"list_url": "u", "body_any": ["B"]}
+    with pytest.raises(ProviderError):
+        provider.fetch_episodes(first)
+    one = provider.fetch_episodes(first)
+    one[0]["title"] = "changed"
+    assert provider.fetch_episodes(second) == [{"title": "a"}]
+    assert len(calls) == 2
