@@ -162,11 +162,12 @@ MIN_PROVIDER_LIMIT_HEADROOM_PERCENT = 80
 OUTCOMES = {"admitted", "refused", "lower_only", "quota", "daily", "outage", "inconclusive"}
 
 
-def _with_input_timing(observation, elapsed):
-    """Stamp the probe's duration; a verified success slower than the budget is not a usable cap."""
+def _with_probe_timing(observation, elapsed):
+    """Stamp every probe's duration; a slow input success is not a usable cap."""
     seconds = max(0, math.ceil(elapsed))
     if (
-        observation.outcome == "admitted"
+        observation.request.axis == "input"
+        and observation.outcome == "admitted"
         and observation.verified
         and seconds > INPUT_TIME_BUDGET_SECONDS
     ):
@@ -296,7 +297,7 @@ class DiscoveryObservation:
     # A typed provider context_length refusal, mapped onto this request's target scale. It steers
     # the next input target below the stated limit; it is never a verified refused boundary.
     target_limit_hint: int | None = None
-    # Wall-clock seconds the input probe took (set by the search loop, not the provider parser).
+    # Wall-clock seconds the probe took (set by the search loop, not the provider parser).
     elapsed_seconds: int | None = None
 
     def __post_init__(self):
@@ -1088,7 +1089,7 @@ def run_discovery(
             charged = False
 
             def before_call(request=request, deadline=deadline):
-                nonlocal charged
+                nonlocal charged, call_started
                 if charged or clock() >= deadline:
                     raise ValueError("discovery_admission_expired_or_replayed")
                 renew()
@@ -1102,6 +1103,8 @@ def run_discovery(
                     shared_budget.charge(request)
                 journal.charge(request)
                 charged = True
+                # Provider request time starts after admission/pacing, not when measure() began.
+                call_started = clock()
                 return DiscoveryAdmission(
                     session_id,
                     request.attempt_id,
@@ -1150,8 +1153,7 @@ def run_discovery(
                 )
                 if not charged or observation.request != request:
                     raise ValueError("discovery_transport_admission_or_identity_mismatch")
-                if axis == "input":
-                    observation = _with_input_timing(observation, clock() - call_started)
+                observation = _with_probe_timing(observation, clock() - call_started)
                 journal.complete(observation)
             except Exception as exc:
                 if isinstance(exc, ValueError) and str(exc) == "discovery_budget_exhausted":

@@ -11,6 +11,7 @@ import { COLO_HEADER, placedFetch, usesPlacedEgress } from "./placed_egress.js";
 import { callStreamHop, usesStreamHop } from "./stream_hop.js";
 import { apiShapeFor } from "./api_shapes.js";
 import { routeInputTokenRatio, scaledInputTokens } from "./calibration.js";
+import { MAX_OUTPUT_CAP, outputCapForSend } from "./output_cap.js";
 import { shapeForRoute } from "./structured_output.js";
 
 // Every real, provider-facing chat-completions field this Worker forwards -- everything else on
@@ -258,12 +259,13 @@ export function normalizeProviderBody(body) {
 // The most output a "route_max" job is ever sent, whatever the route allows: a runaway reasoning
 // loop should stop at a length limit and be reported, not run to MAX_RESPONSE_SECONDS. Twin of
 // citypods/compute/llm_policy.py MAX_ROUTE_OUTPUT_TOKENS.
-export const MAX_ROUTE_OUTPUT_TOKENS = 65536;
+export const MAX_ROUTE_OUTPUT_TOKENS = MAX_OUTPUT_CAP;
 
 export function outputTokensForRoute(payload, route, inputTokens) {
   const requested = Number(payload?.max_tokens) || 0;
   if (payload?.max_tokens_mode !== "route_max") return requested || undefined;
-  const outputLimit = Math.min(Number(route?.output_context_limit) || 0, MAX_ROUTE_OUTPUT_TOKENS);
+  // GH#3459: a route's learned cap (passed from the claim) tightens its configured cap.
+  const outputLimit = outputCapForSend(route);
   if (!outputLimit) return requested || undefined;
   const inputLimit = Number(route?.input_context_limit) || 0;
   if (!inputLimit || !inputTokens) return outputLimit;

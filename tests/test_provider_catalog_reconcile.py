@@ -3364,6 +3364,185 @@ def test_weekly_run_remeasures_configured_caps_after_discovery_and_daily_never(m
     assert not daily.remeasure_sessions
 
 
+def test_remeasure_reports_output_timeout_evidence_to_the_worker(monkeypatch):
+    import citypods.provider_catalog.reconcile as module
+
+    reported = []
+
+    class EvidenceControl(FakeControl):
+        def record_output_timeouts(self, events):
+            reported.extend(events)
+            return {"ok": True, "results": []}
+
+    limits = {
+        **LIMITS,
+        "routes": [
+            {**r, "free": True, "input_context_limit": 131072, "output_context_limit": 8192}
+            for r in LIMITS["routes"]
+        ],
+    }
+    configured = {r["route_id"] for r in limits["routes"]}
+
+    def discover(candidate, *_args, **kwargs):
+        if candidate.key not in configured:
+            return _stub_session(candidate)
+        attempts = []
+        if "output" in kwargs["selected_axes"]:
+            attempts = [
+                {
+                    "request": {"axis": "output", "attempt_id": f"{candidate.key}-timeout"},
+                    "observation": {
+                        "diagnostic": "worker_response_timeout",
+                        "elapsed_seconds": 720,
+                    },
+                },
+                {
+                    "request": {"axis": "output", "attempt_id": f"{candidate.key}-transport"},
+                    "observation": {"diagnostic": "transport_timeout", "elapsed_seconds": 719},
+                },
+                {
+                    "request": {"axis": "input", "attempt_id": f"{candidate.key}-input"},
+                    "observation": {
+                        "diagnostic": "worker_response_timeout",
+                        "elapsed_seconds": 720,
+                    },
+                },
+                {
+                    "request": {"axis": "output", "attempt_id": f"{candidate.key}-gateway"},
+                    "observation": {"diagnostic": "http_524", "elapsed_seconds": 700},
+                },
+                {
+                    "request": {"axis": "output", "attempt_id": f"{candidate.key}-refused"},
+                    "observation": {"diagnostic": "output_refused", "elapsed_seconds": 720},
+                },
+                {
+                    "request": {"axis": "output", "attempt_id": f"{candidate.key}-no-elapsed"},
+                    "observation": {"diagnostic": "worker_response_timeout"},
+                },
+            ]
+        return {
+            "summary": {"retryable": False, "axes": [], "reason": "complete"},
+            "artifact": {
+                "session": {"provider": candidate.provider},
+                "attempts": attempts,
+                "reason": "complete",
+            },
+        }
+
+    monkeypatch.setattr(module, "_discover_candidate_caps", discover)
+    monkeypatch.setenv("K", "test-key")
+    report = reconcile(
+        limits,
+        LANES,
+        NO_DECISIONS,
+        QUALITY_K9_UNSCORED,
+        {},
+        session=FakeSession(CATALOGS),
+        control=EvidenceControl(),
+        today=TODAY,
+        structured_canary_fn=lambda *args, **kwargs: {"json_schema": {"outcome": "valid"}},
+        canary_fn=lambda *args, **kwargs: OK,
+        discovery_enabled=True,
+        discovery_run_id="weekly",
+        discovery_time_budget_seconds=7_200,
+        discovery_clock=lambda: 0.0,
+        remeasure_time_budget_seconds=3_600,
+        remeasure_session_ceiling=50,
+    )
+    assert reported, report.remeasure_sessions
+    assert {e["route_id"] for e in reported} <= configured
+    assert all(e["source"] == "probe" for e in reported)
+    assert all(e["event_id"].startswith("probe:") for e in reported)
+    assert all(e["event_id"].endswith(("-timeout", "-transport", "-gateway")) for e in reported)
+    durations = {e["event_id"].split("-")[-1]: e["duration_ms"] for e in reported}
+    assert durations == {"timeout": 720_000, "transport": 719_000, "gateway": 700_000}
+    ran = [s for s in report.remeasure_sessions if s.get("output_timeout_events")]
+    assert ran and all(s["output_timeout_events"] == 3 for s in ran)
+
+
+class _RaisingEvidenceControl(FakeControl):
+    def record_output_timeouts(self, events):
+        from citypods.compute.llm_dispatch_pause import DispatchPauseError
+
+        raise DispatchPauseError("v2/routes:output-timeout returned HTTP 404")
+
+
+def test_remeasure_output_timeout_reporting_is_best_effort(monkeypatch):
+    import citypods.provider_catalog.reconcile as module
+
+    limits = {
+        **LIMITS,
+        "routes": [
+            {**r, "free": True, "input_context_limit": 131072, "output_context_limit": 8192}
+            for r in LIMITS["routes"]
+        ],
+    }
+    configured = {r["route_id"] for r in limits["routes"]}
+
+    def discover(candidate, *_args, **kwargs):
+        if candidate.key not in configured or "output" not in kwargs["selected_axes"]:
+            return _stub_session(candidate)
+        return {
+            "summary": {"retryable": False, "axes": [], "reason": "complete"},
+            "artifact": {
+                "session": {"provider": candidate.provider},
+                "attempts": [
+                    {
+                        "request": {
+                            "axis": "output",
+                            "attempt_id": f"{candidate.key}-timeout",
+                        },
+                        "observation": {
+                            "diagnostic": "worker_response_timeout",
+                            "elapsed_seconds": 720,
+                        },
+                    }
+                ],
+                "reason": "complete",
+            },
+        }
+
+    monkeypatch.setattr(module, "_discover_candidate_caps", discover)
+    monkeypatch.setenv("K", "test-key")
+    report = reconcile(
+        limits,
+        LANES,
+        NO_DECISIONS,
+        QUALITY_K9_UNSCORED,
+        {},
+        session=FakeSession(CATALOGS),
+        control=_RaisingEvidenceControl(),
+        today=TODAY,
+        structured_canary_fn=lambda *args, **kwargs: {"json_schema": {"outcome": "valid"}},
+        canary_fn=lambda *args, **kwargs: OK,
+        discovery_enabled=True,
+        discovery_run_id="weekly",
+        discovery_time_budget_seconds=7_200,
+        discovery_clock=lambda: 0.0,
+        remeasure_time_budget_seconds=3_600,
+        remeasure_session_ceiling=50,
+    )
+    assert any("output timeout evidence report failed" in o for o in report.observations)
+    assert any(s.get("ran") for s in report.remeasure_sessions)
+
+
+def test_worker_control_delegates_output_timeout_evidence():
+    from types import SimpleNamespace
+
+    from scripts.reconcile_provider_routes import WorkerDispatchControl
+
+    calls = []
+
+    def record(events):
+        calls.append(events)
+        return {"ok": True, "results": []}
+
+    control = WorkerDispatchControl(SimpleNamespace(record_output_timeouts=record))
+    events = [{"route_id": "r", "event_id": "probe:a", "duration_ms": 720_000}]
+    assert control.record_output_timeouts(events) == {"ok": True, "results": []}
+    assert calls == [events]
+
+
 def test_remeasure_records_cost_and_passes_a_confirming_history(monkeypatch):
     import citypods.provider_catalog.limits as limits_module
     import citypods.provider_catalog.reconcile as module

@@ -287,6 +287,15 @@ class DispatchPauseClient:
             "POST", "v2/dispatch:reserve", {"route_id": route_id, "requests": requests_made}
         )
 
+    def record_output_timeouts(self, events: list[Mapping[str, Any]]) -> dict:
+        """Report output-axis timeout evidence; the Worker applies the learned-cap rule."""
+        if not events:
+            return {"ok": True, "results": []}
+        data = self._request("POST", "v2/routes:output-timeout", {"events": list(events)})
+        if data.get("ok") is not True or not isinstance(data.get("results"), list):
+            raise DispatchPauseError("output-timeout evidence was not accepted")
+        return data
+
     @staticmethod
     def _context_session(data: Mapping[str, Any]) -> ContextSession:
         fields = ("deadline_ms", "remaining_input", "remaining_output", "remaining_requests")

@@ -15,6 +15,7 @@ import {
   effectivePromptCap, effectiveTokenPromptCap, inputSizeRefusal, outputReserveFor,
   routeInputTokenRatio, scaledInputTokens,
 } from "./calibration.js";
+import { effectiveOutputLimit } from "./output_cap.js";
 
 /** Follow model_aliases until a non-aliased (canonical) model name is reached. */
 export function canonicalModelName(model, dispatchLimits) {
@@ -102,8 +103,9 @@ export function routeFitsContext(route, inputTokens, outputTokens, sizing = null
     && sizing.countedTokens > 0 ? sizing.countedTokens : null;
   inputTokens = counted != null ? counted : scaledInputTokens(inputTokens, admit);
   const contextLimit = route.input_context_limit || 32768;
-  const outputLimit = route.output_context_limit || 1024;
-  const effectiveRoute = sizing?.route || route;
+  const effectiveRoute = sizing?.route ? { ...route, ...sizing.route } : route;
+  // A learned output cap (GH#3459) is the route's over-limit bound for admission too.
+  const outputLimit = effectiveOutputLimit(effectiveRoute, sizing?.now);
   if (!sizing?.skipSizeGate && counted != null) {
     const tokenCap = effectiveTokenPromptCap(effectiveRoute, sizing?.now);
     if (tokenCap > 0 && counted > tokenCap) return false;

@@ -212,6 +212,34 @@ def test_unmeasured_calls_do_not_make_a_lane_look_over_reserved():
     assert mon.usage_findings([row]) == []
 
 
+def test_learned_output_caps_are_reported_with_configured_and_effective_caps():
+    inventory = [
+        {
+            "route_id": "glm",
+            "output_cap_configured": 65536,
+            "output_cap_learned": 55705,
+            "output_cap_effective": 55705,
+            "output_cap_evidence_count": 3,
+        },
+        {
+            "route_id": "gemma",
+            "output_cap_configured": 4096,
+            "output_cap_learned": 0,
+            "output_cap_effective": 4096,
+        },
+    ]
+    report, findings = mon.build_report([], ROUTES, LANES, [], inventory)
+    [finding] = findings
+    assert finding["kind"] == "output_cap_learned"
+    assert finding["route_id"] == "glm"
+    assert finding["model"] == "zai/glm-5.3-flash"
+    assert (finding["configured_cap"], finding["effective_cap"]) == (65536, 55705)
+    assert finding["counted_timeouts"] == 3
+    assert "Learned output caps" in report
+    assert "| `glm` | zai/glm-5.3-flash | 65536 | 55705 | 3 |" in report
+    assert "gemma" not in report
+
+
 def test_the_stats_request_names_only_the_classes_the_report_acts_on(monkeypatch):
     seen = {}
 

@@ -817,7 +817,7 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   both implementations are asserted against `tests/fixtures/structured_output_shaping.json`. **Output budgets and reasoning are also decided per route.** `max_tokens` only truncates, it
   never shortens an answer, so a job marked `max_tokens_mode: "route_max"` (agenda, locator, moments,
   tagger) is sent the chosen route's own output limit, bounded by the input room of the messages
-  actually sent (in the route's tokenizer units) and capped at 65,536; the job's `max_tokens` is only the scheduling reservation. A lane may set a reasoning level
+  actually sent (in the route's tokenizer units) and capped at 65,536; the job's `max_tokens` is only the scheduling reservation. Each route's effective output limit is `min(configured output_context_limit, learned output cap)` (review/77): `output_cap.js` lowers the cap in 15% steps (floor `min(16_384, configured)`) after 3 counted near-deadline timeouts in 72 h, with a 24 h cooldown and a 7-day median tokens/s feasibility check; it recovers 15% after 3 fast full-cap successes or expires after 7 quiet days. The cap applies to streamed and non-streamed sends and to claim admission, and `output_cap_configured` / `output_cap_learned` / `output_cap_effective` appear in `/v2/stats` route rows and the budget monitor report. A lane may set a reasoning level
   per model (`llm_lanes[...].reasoning`), which the route expresses through `reasoning_controls`
   (e.g. NVIDIA DeepSeek v4.1's thinking switch); models without an entry keep their provider
   default. A reply that stops at its output limit (`finish_reason: length`) is never stored: it is
@@ -825,7 +825,8 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   turns those counts, empty/invalid JSON, own-rate 429s and oversized inputs -- plus `usage_today`
   (per lane/route output percentiles, reservation, slow calls, from the per-day `attempt_usage`
   cells each completion folds its calls into; reservation findings only on routes with a `tpm`/`tpd`
-  quota) -- into one rolling issue that names the lane and the config key to change.
+  quota) and routes with an active learned output cap (configured vs effective cap) -- into one
+  rolling issue that names the lane and the config key to change.
 - **Rate-limited LLM dispatch** → `workers/llm-dispatch-v2` is a separate Cloudflare Worker whose
   SQLite Durable Object coordinator holds the queue, the per-route/per-account pacing ledger and the
   lease state ([`review/44`](review/44-bounded-bundled-llm-dispatch.md)). Per-model candidate
@@ -908,7 +909,11 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   quota charges because client cancellation does not establish that upstream work consumed none.
   Other transport exceptions and pre-request failures retain their existing terminal behavior.
   Google quota exclusions survive the retry. Counts persist across lease expiry and reset when
-  a new payload supersedes the job; no output, reasoning, or response-deadline setting changes.
+  a new payload supersedes the job. Near-deadline timeout attempts (deadline aborts and gateway
+  504/524 at >= 80% of the route deadline) also feed the route's learned output cap (review/77);
+  configured-route daily and weekly re-measurement reports output-axis timeout evidence to the
+  authenticated `POST /v2/routes:output-timeout` endpoint, which applies the same rule. Probe
+  durations exclude admission pacing, and processed event IDs stay deduplicated for 72 h.
 
 As of the maintainer's 2026-10-09 reopening decision, OpenRouter's Gemma 4 31B/26B free routes
 and NVIDIA's Gemma 4 31B route each had a 20-RPD allowance. On 2026-11-19, OpenRouter's Gemma,

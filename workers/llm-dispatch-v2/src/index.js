@@ -917,6 +917,49 @@ export async function handleRequest(request, env) {
     }
   }
 
+  // Probe evidence for learned output caps (GH#3459): the provider-catalog probe reports
+  // output-axis timeout attempts; the coordinator applies the sustained/speed/floor rule.
+  if (request.method === "POST" && path === "/v2/routes:output-timeout") {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return errorResponse(400, "invalid_json", "Request body must be valid JSON");
+    }
+    const events = body?.events;
+    if (!Array.isArray(events) || events.length === 0 || events.length > 50) {
+      return errorResponse(400, "bad_request", "events must be an array of 1 to 50 timeout events");
+    }
+    const invalid = events.findIndex((event) => {
+      if (!event || typeof event !== "object" || Array.isArray(event)) return true;
+      if (typeof event.route_id !== "string" || !/^[A-Za-z0-9_.:-]{1,128}$/.test(event.route_id)) return true;
+      const duration = Number(event.duration_ms);
+      if (!Number.isFinite(duration) || duration <= 0) return true;
+      if (event.timeout_ms != null && (!Number.isFinite(Number(event.timeout_ms)) ||
+          Number(event.timeout_ms) <= 0)) return true;
+      if (event.occurred_at_ms != null && (!Number.isFinite(Number(event.occurred_at_ms)) ||
+          Number(event.occurred_at_ms) <= 0)) return true;
+      if (event.event_id != null && (typeof event.event_id !== "string" ||
+          event.event_id.length > 128)) return true;
+      if (event.source != null && (typeof event.source !== "string" || event.source.length > 32)) {
+        return true;
+      }
+      return false;
+    });
+    if (invalid >= 0) {
+      return errorResponse(400, "bad_request", `events[${invalid}] is invalid`);
+    }
+    try {
+      const result = await coordinator.recordOutputTimeouts(events, Date.now());
+      return result.ok ? jsonResponse(result, 200)
+        : errorResponse(400, result.error, result.detail);
+    } catch (err) {
+      const detail = describeError(err);
+      console.error(`output-timeout failed: ${detail}`);
+      return errorResponse(500, "coordinator_error", detail);
+    }
+  }
+
   // Operator dispatch pause (see LLMSchedulerDO's "Dispatch pause" block). A probe pauses one
   // provider or route, waits for pause-status `in_flight` to reach 0, runs, reserves what it
   // spent against the route's ledger, and resumes; every pause also expires by itself.
@@ -1841,13 +1884,18 @@ async function dispatchOneJob({ env, coordinator, b2, dispatchLimits, job, laneS
     return baseAttemptResult(job, crypto.randomUUID(), null, null, "terminal_error");
   }
 
-  const route = routeForId(job.route_id, dispatchLimits);
-  if (!route) {
+  const catalogRoute = routeForId(job.route_id, dispatchLimits);
+  if (!catalogRoute) {
     console.error(`scheduled: unknown route ${job.route_id} for job ${job.id}`);
     releaseInitialBudget();
     recordActualStart(laneState, Date.now());
     return baseAttemptResult(job, crypto.randomUUID(), null, null, "terminal_error");
   }
+  // The claim attaches the route's active learned output cap (GH#3459); sends use the min.
+  const route = {
+    ...catalogRoute,
+    output_cap_learned: Number(job.output_cap_learned) || 0,
+  };
   if (route.dispatch_mode === "cloud_run_batch") {
     console.error(`scheduled: batch route ${job.route_id} cannot use hosted execution`);
     releaseInitialBudget();

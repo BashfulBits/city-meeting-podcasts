@@ -668,6 +668,40 @@ test("route unblock requires authentication, matching confirm, and an unknown ro
 });
 
 
+test("output timeout evidence endpoint: auth, validation, and probe results", async () => {
+  const env = createMockEnv();
+  const routeId = "orcarouter_zai_glm_5_3_flash_free";
+  const now = Date.now();
+  const call = (body, auth = true) => handleRequest(new Request("https://worker/v2/routes:output-timeout", {
+    method: "POST",
+    headers: auth ? { Authorization: "Bearer secret-token" } : {},
+    body: JSON.stringify(body),
+  }), env);
+  assert.equal((await call({ events: [{ route_id: routeId, duration_ms: 720_000 }] }, false)).status, 401);
+  for (const bad of [
+    null, {}, { events: [] }, { events: [{ route_id: routeId, duration_ms: 0 }] },
+    { events: [{ route_id: "../../x", duration_ms: 720_000 }] },
+    { events: [{ route_id: routeId, duration_ms: 720_000, timeout_ms: -1 }] },
+    { events: [{ route_id: routeId, duration_ms: 720_000, event_id: "x".repeat(129) }] },
+    { events: Array.from({ length: 51 }, (_, i) => ({
+      route_id: routeId, event_id: `probe:${i}`, duration_ms: 720_000,
+    })) },
+  ]) {
+    assert.equal((await call(bad)).status, 400, JSON.stringify(bad)?.slice(0, 80));
+  }
+  const ok = await call({ events: [{
+    route_id: routeId, event_id: "probe:endpoint", duration_ms: 720_000,
+    timeout_ms: 720_000, occurred_at_ms: now, source: "probe",
+  }] });
+  assert.equal(ok.status, 200);
+  const body = await ok.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.results.length, 1);
+  assert.equal(body.results[0].route_id, routeId);
+  assert.equal(body.results[0].lowered, false);
+});
+
+
 test("row-budget repair requires authentication and a valid same-day observation", async () => {
   const env = createMockEnv();
   const now = Date.now();

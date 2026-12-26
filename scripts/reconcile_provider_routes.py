@@ -130,6 +130,9 @@ class WorkerDispatchControl:
         except DispatchPauseError:
             return {}
 
+    def record_output_timeouts(self, events: list[Any]) -> Any:
+        return self.client.record_output_timeouts(events)
+
     def reserve(self, route_id: str, *, sleep: Any = time.sleep) -> None:
         last: DispatchPauseError | None = None
         for attempt in range(RESERVE_ATTEMPTS):
