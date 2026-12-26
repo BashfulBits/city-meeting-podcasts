@@ -5514,3 +5514,25 @@ test("long tag reset keys are preserved and replay to the same canonical job", a
   assert.deepEqual(second.accepted, [{ id: "reset-one", submitted_id: "reset-two" }]);
   assert.equal([...sql.exec("SELECT idempotency_key FROM jobs WHERE id=?", "reset-one")][0].idempotency_key, key);
 });
+
+test("pollBatch reports settled jobs' outcome facts and accumulated busy time", async () => {
+  const { coordinator, sql } = makeCoordinator({ MAX_JOBS_PER_UTC_DAY: "100" });
+  await coordinator.enqueueBatch([{
+    id: "j1", idempotency_key: "k1", request_digest: "d1", prompt_family: "tags",
+    input_token_estimate: 100, max_output_token_estimate: 50,
+    payload_key: "payloads/j1/request.json",
+  }]);
+
+  const queued = (await coordinator.pollBatch(["j1"])).statuses[0];
+  assert.equal("busy_ms" in queued, false);
+
+  sql.exec(`UPDATE jobs SET state = 'failed', busy_ms = 1200, purpose = 'judge:sibling',
+            response_timeout_routes = '{"r1":2}', size_excluded_routes = '["r2"]'
+            WHERE id = 'j1'`);
+  const [settled] = (await coordinator.pollBatch(["j1"])).statuses;
+  assert.equal(settled.busy_ms, 1200);
+  assert.equal(settled.purpose, "judge:sibling");
+  assert.equal(settled.input_token_estimate, 100);
+  assert.deepEqual(settled.response_timeout_routes, { r1: 2 });
+  assert.deepEqual(settled.size_excluded_routes, ["r2"]);
+});

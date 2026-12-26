@@ -1302,6 +1302,7 @@ def llm_tag_suggestions(
         "structured_output": LLM_CONTRACT,
         "max_tokens": TAG_OUTPUT_TOKEN_BUDGET,
         "max_tokens_mode": "route_max",
+        "packet": {"items": len(compact_chapters) if chapter_mode else 1},
     }
 
     def size_snapshot(models: Any) -> tuple[SizeTier, ...]:

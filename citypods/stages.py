@@ -1620,6 +1620,7 @@ class MomentsStage(LLMProducerStage):
                 "max_tokens": MOMENTS_OUTPUT_TOKEN_BUDGET,
                 "max_tokens_mode": "route_max",
             }
+            inputs["packet"] = {"items": 1}
             inputs["llm_policy"] = LLMRequestPolicy(
                 allowed_models=allowed_models,
                 backup_models=backup_models,
@@ -2091,6 +2092,7 @@ class MomentsStage(LLMProducerStage):
                 "structured_output": MOMENTS_CONTRACT,
                 "max_tokens": MOMENTS_OUTPUT_TOKEN_BUDGET,
                 "max_tokens_mode": "route_max",
+                "packet": {"items": 1},
                 "llm_policy": LLMRequestPolicy(
                     allowed_models=allowed_models,
                     backup_models=backup_models,
@@ -2402,6 +2404,7 @@ class MomentsStage(LLMProducerStage):
             "structured_output": contract,
             "max_tokens": output_budget,
             "max_tokens_mode": "route_max",
+            "packet": {"items": 1},
             "llm_policy": LLMRequestPolicy(
                 allowed_models=allowed_models,
                 backup_models=backup_models,

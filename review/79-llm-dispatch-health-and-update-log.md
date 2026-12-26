@@ -15,7 +15,7 @@ A re-run or a cleared marker without a fix is not a result.
 | Worker health report | What is stuck **now**, and why can it not move? | `GET /v2/stats?health=1`, `scripts/llm_worker_health.py`, issue "LLM dispatch Worker health" (daily 06:17 UTC) | Snapshot only |
 | Budget monitor | Which budgets and request shapes waste calls **over a day**? | `/v2/stats?detail=1`, `scripts/llm_budget_monitor.py`, issue #3280 | Reads today's counters; see §2.2 |
 | AI Gateway logs | What happened on **one call**? | gateway `citypods-dispatch` | No lane or job id; omits calls the Worker aborts on some providers |
-| Packet outcome record | Did **the work** get done, at what size and cost? | `state/llm_packing/` | Not built (review/78 §8.1) |
+| Packet outcome record | Did **the work** get done, at what size and cost? | `llm_packing/<utc day>/` in the bucket | No report yet; no valid-item counts yet |
 
 Read them in that order: stuck now, then the day's waste, then single calls. Do not add a fifth
 report or another rolling issue; extend the source that owns the question.
@@ -67,3 +67,5 @@ Observed 2026-12-26 about 02:43 UTC. Causes not investigated.
 ## 5. Log
 
 - **2026-12-25** — Document created. No fixes yet.
+- **2026-12-25** — Packet outcome record built (review/78 §8.1, #3513). Rows start once the Worker
+  deploys and producers run the new code.

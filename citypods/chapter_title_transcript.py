@@ -219,6 +219,7 @@ def build_transcript_title_job(
             "structured_output": CONTRACT,
             "max_tokens": OUTPUT_TOKENS_PER_CHAPTER * len(rows) + OUTPUT_TOKENS_PER_CHAPTER,
             "max_tokens_mode": "route_max",
+            "packet": {"items": len(rows)},
             "llm_policy": LLMRequestPolicy(
                 allowed_models=(model,), purpose=PURPOSE, queue_only=True
             ),

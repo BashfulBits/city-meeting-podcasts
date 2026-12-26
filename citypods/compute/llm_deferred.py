@@ -499,6 +499,17 @@ def structurally_unadmissible(storage, recipe_hash: str) -> bool:
     )
 
 
+def deferred_packet(storage, recipe_hash: str) -> dict[str, Any] | None:
+    """The packet facts stored with a recipe's deferred record, or ``None`` if there are none or
+    the record cannot be read. Only the outcome record uses this, so it never raises."""
+    try:
+        data = _read_json(storage, deferred_key(recipe_hash))
+    except Exception:  # noqa: BLE001 -- telemetry only
+        return None
+    packet = data.get("packet") if isinstance(data, Mapping) else None
+    return dict(packet) if isinstance(packet, Mapping) else None
+
+
 def schema_correction_attempted(storage, recipe_hash: str) -> bool:
     """Whether this exact recipe has already received its one corrective retry."""
     data = _read_json(storage, deferred_failure_key(recipe_hash))
@@ -1030,6 +1041,7 @@ def write_deferred(
     *,
     now: datetime | None = None,
     recovery_context: Mapping[str, Any] | None = None,
+    packet: Mapping[str, Any] | None = None,
 ) -> None:
     """Persist a handle's pending state, or a completed result, to the registry.
 
@@ -1056,6 +1068,11 @@ def write_deferred(
             elif isinstance(existing_raw, Mapping) and existing_raw.get("ref") == result.ref:
                 if isinstance(existing_raw.get("recovery_context"), Mapping):
                     record["recovery_context"] = existing_raw["recovery_context"]
+        # What was packed is a property of the recipe, so it survives every re-write of its record.
+        if packet is not None:
+            record["packet"] = dict(packet)
+        elif isinstance(existing_raw, Mapping) and isinstance(existing_raw.get("packet"), Mapping):
+            record["packet"] = existing_raw["packet"]
         created_at = existing_raw.get("created_at") if isinstance(existing_raw, Mapping) else None
         record["created_at"] = (
             created_at if isinstance(created_at, str) and created_at else now.isoformat()

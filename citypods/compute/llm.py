@@ -43,6 +43,7 @@ from citypods.compute.llm_budget import (
     settle_route_reservation,
 )
 from citypods.compute.llm_deferred import (
+    deferred_packet,
     look_up_deferred,
     needs_moments_replan,
     structural_recovery_context,
@@ -56,6 +57,7 @@ from citypods.compute.llm_failure_class import (
     classify_provider_failure,
 )
 from citypods.compute.llm_lanes import PRODUCER_PURPOSES
+from citypods.compute.llm_packing import outcome_row, packet_facts, write_rows
 from citypods.compute.llm_policy import (
     DEFAULT_OUTPUT_TOKEN_MARGIN,
     ROUTE_CANDIDATES,
@@ -1794,7 +1796,7 @@ class LiteLLMBackend(Backend):
         # Cache the outcome either way: a completed result means a *later* call with the same
         # recipe_hash never has to pay for a real provider call again; a deferred handle means
         # the sweep (or a later call) can pick up exactly where this one left off.
-        write_deferred(self.storage, job.recipe_hash, result)
+        write_deferred(self.storage, job.recipe_hash, result, packet=packet_facts(job.inputs))
         return result
 
     def _structural_recovery_context(self, job: InferenceJob) -> dict[str, Any]:
@@ -2912,6 +2914,7 @@ class LiteLLMBackend(Backend):
                 recipe_hash,
                 handle,
                 recovery_context=recovery_contexts[idx],
+                packet=packet_facts(jobs[idx].inputs),
             )
 
         persist_started = time.monotonic()
@@ -2978,6 +2981,56 @@ class LiteLLMBackend(Backend):
                         error=type(exc).__name__,
                     )
         return results
+
+    def _record_outcomes(
+        self,
+        storage: Any,
+        handles: Sequence[JobHandle],
+        statuses: Mapping[str, Mapping[str, Any]],
+        results: Mapping[str, JobResult | None | Exception],
+        usage_by_ref: Mapping[str, Mapping[str, Any]],
+    ) -> None:
+        """Add one row per job this poll saw settle (review/78 §8.1). A requeued, pending or
+        unreadable job has not settled and gets none."""
+        if storage is None:
+            return
+        settled: list[tuple[JobHandle, Mapping[str, Any], str]] = []
+        for handle in handles:
+            status = statuses.get(handle.ref)
+            value = results.get(handle.ref)
+            if not status or status.get("state") not in ("completed", "failed"):
+                continue
+            if isinstance(value, JobResult):
+                settled.append((handle, status, "completed"))
+            elif isinstance(value, LLMStructuredOutputError):
+                settled.append((handle, status, "invalid"))
+            elif isinstance(value, LLMDispatchTerminalError):
+                # A reply this poll rejected for the last time reports "completed" in the status.
+                settled.append((handle, status, "failed"))
+        if not settled:
+            return
+        with ThreadPoolExecutor(max_workers=min(_POLL_RESULT_MAX_WORKERS, len(settled))) as pool:
+            packets = list(
+                pool.map(lambda item: deferred_packet(storage, item[0].recipe_hash), settled)
+            )
+        rows = []
+        for (handle, status, outcome), packet in zip(settled, packets, strict=True):
+            facts = dict(status)
+            value = results.get(handle.ref)
+            if outcome == "failed" and not facts.get("terminal_reason"):
+                failure_class = getattr(value, "failure_class", None)
+                facts["terminal_reason"] = f"provider_{failure_class}" if failure_class else None
+            rows.append(
+                outcome_row(
+                    recipe_hash=handle.recipe_hash,
+                    job_id=handle.ref,
+                    result=outcome,
+                    status=facts,
+                    packet=packet,
+                    usage=usage_by_ref.get(handle.ref),
+                )
+            )
+        write_rows(storage, rows)
 
     def _poll_batch_chunk(
         self, v2_handles: Sequence[JobHandle]
@@ -3058,6 +3111,7 @@ class LiteLLMBackend(Backend):
         missing = set(missing)
         results: dict[str, JobResult | None | Exception] = {}
         storage = self._storage_client()
+        usage_by_ref: dict[str, Mapping[str, Any]] = {}
 
         def _resolve_completed(
             h: JobHandle,
@@ -3085,6 +3139,10 @@ class LiteLLMBackend(Backend):
                 # result since our status read. Prefer the canonical completed record.
                 local = look_up_deferred(storage, h.recipe_hash)
                 if isinstance(local, JobResult):
+                    if isinstance(local.output, Mapping) and isinstance(
+                        local.output.get("usage"), Mapping
+                    ):
+                        usage_by_ref[h.ref] = local.output["usage"]
                     return "done", local
                 raw = storage.get_bytes(result_key) if storage is not None else None
                 body = raw[0] if raw else None
@@ -3104,6 +3162,8 @@ class LiteLLMBackend(Backend):
                             return "reject", (result_key, problem)
                 else:
                     output = json.loads(body.decode("utf-8"))
+                if isinstance(output, Mapping) and isinstance(output.get("usage"), Mapping):
+                    usage_by_ref[h.ref] = output["usage"]
                 res = self._completed_dispatch_result(
                     task=h.task,
                     recipe_hash=h.recipe_hash,
@@ -3248,6 +3308,7 @@ class LiteLLMBackend(Backend):
         # schema-correction path re-reads, so its row must survive.
         retired = self._retire_consumed(storage, consumed) if consumed else set()
         self._ack_batch([ref for ref in acked_refs if ref not in retired])
+        self._record_outcomes(storage, v2_handles, statuses, results, usage_by_ref)
 
         _emit_v2_dispatch_event(
             "poll-batch",

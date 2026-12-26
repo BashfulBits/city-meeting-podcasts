@@ -153,7 +153,7 @@ check before it rejects the whole reply.
 
 ### 4.4 Packet ledger
 
-One record per packet, written payload-free to `state/llm_packing/`, one object per run.
+One record per packet, written payload-free to `llm_packing/`, one object per poll.
 
 - At submit: lane, model pool, rung, item count, estimated input tokens, output reserve, recipe,
   parent recipe, split depth.
@@ -249,29 +249,22 @@ Each ships and is useful alone.
 
 Three pull requests, in this order. Line numbers are from `main` at `4366abbe`.
 
-### 8.1 PR 1: outcome record
+### 8.1 PR 1: outcome record (built, #3513)
 
-Lands first, so the effect of PRs 2 and 3 can be measured.
+Landed first, so the effect of PRs 2 and 3 can be measured.
 
 | File | Change |
 |---|---|
-| `workers/llm-dispatch-v2/src/coordinator.js` | `_ensureColumn("jobs", "busy_ms", "INTEGER NOT NULL DEFAULT 0")` and the column lists. `completeBatch` adds `actual_end_at - actual_start_at` in the update that already writes the row. `pollBatch` also returns `busy_ms`, `response_timeout_routes` and `size_excluded_routes`. |
-| `citypods/compute/llm_packing.py` (new) | `record_outcome()` buffers one payload-free row; `flush()` writes `state/llm_packing/<utc_day>/<run>.jsonl`. |
-| `citypods/compute/base.py`, packers | Optional `packet` on the job: `lane`, `items`, `parent_recipe`, `split_depth`. |
-| `citypods/compute/llm_deferred.py` | Keep `packet`, input estimate and output budget on the pending record, preserved on re-write like `recovery_context`. |
-| `citypods/compute/llm.py` | Call `record_outcome()` where a poll answer becomes a result or a terminal error. This one place covers the sweep and inline collection. |
-| `citypods/cli.py`, `scripts/llm_deferred_sweep.py` | `flush()` on exit. A failed write logs and never fails the run. |
+| `workers/llm-dispatch-v2/src/coordinator.js` | `jobs.busy_ms`, added up in the job update `completeBatch` already makes. `pollBatch` returns, for settled jobs, purpose, token estimates, busy time, timeouts per route and routes refused for size. |
+| `citypods/compute/llm_packing.py` | Builds rows and writes one object per poll, under `llm_packing/<utc day>/`. |
+| Packers | `inputs["packet"]`: `items`, later `parent_recipe` and `split_depth`. |
+| `citypods/compute/llm_deferred.py` | The pending record keeps `packet` across re-writes. |
+| `citypods/compute/llm.py` | Stores `packet` at submit; writes rows at the end of a batch poll, which covers the sweep and inline collection. |
 
-Row: day, lane, recipe, parent, split depth, Worker job id, items, estimated input, output budget,
-result, terminal reason, attempts, route, input and output tokens, valid items, busy time, routes
-timed out, routes refused for size. No prompts or replies. Readers de-duplicate by job id. Rows are
-deleted after 90 days.
-
-Before merging, confirm state sync neither downloads nor deletes `state/llm_packing/`.
-
-Tests: `coordinator.test.js` (busy time adds across attempts; poll fields); `test_llm_packing.py`
-(new: no payload fields, write failure tolerated); `test_compute_llm_dispatch_v2.py` (old Worker
-answer without the fields); `test_compute_llm_deferred.py` (`packet` survives re-write).
+The prefix is outside `state/` because the durable-state cleanup deletes `state/` objects a full run
+has no local copy of. Rows carry no prompts or replies; readers de-duplicate by job id. Valid items
+per packet need each lane's own validation and come with Phase 2. Audit remedy is one evidence set
+per call and reports no item count. Deleting old rows comes with the Phase 3 report.
 
 ### 8.2 PR 2: every eligible route first
 

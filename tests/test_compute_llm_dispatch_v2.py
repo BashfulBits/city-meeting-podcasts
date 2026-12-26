@@ -3120,3 +3120,70 @@ def test_chat_judge_enqueue_sends_counts_with_the_resolved_contract(monkeypatch)
     assert expected is not None
     assert policy["input_tokens_by_model"] == {qwen: expected}
     assert policy["input_token_count_source"] == "tokenizer-v1"
+
+
+def test_poll_batch_records_one_outcome_row_per_settled_job():
+    """review/78 §8.1: what was packed comes from the deferred record, the rest from the Worker;
+    a queued job gets no row."""
+    from citypods.compute.llm_deferred import write_deferred
+
+    storage = MockStorage()
+    storage.put_cas(
+        "results/j1/lt1.json",
+        json.dumps(
+            {
+                "choices": [{"message": {"content": "done"}}],
+                "usage": {"prompt_tokens": 11, "completion_tokens": 7},
+            }
+        ).encode(),
+        "application/json",
+    )
+    handles = [
+        JobHandle(task="tag", recipe_hash=f"r{n}", backend="llm-dispatch-v2", ref=f"j{n}")
+        for n in (1, 2, 3)
+    ]
+    write_deferred(storage, "r1", handles[0], packet={"items": 4})
+    # A re-write without packet facts keeps them.
+    write_deferred(storage, "r1", handles[0])
+    session = MagicMock()
+    session.post.return_value = _mock_response(
+        status_code=200,
+        json_data={
+            "statuses": [
+                {
+                    "id": "j1",
+                    "state": "completed",
+                    "result_key": "results/j1/lt1.json",
+                    "attempts": 2,
+                    "purpose": "judge:sibling",
+                    "busy_ms": 900,
+                    "response_timeout_routes": {"a": 1},
+                },
+                {
+                    "id": "j2",
+                    "state": "failed",
+                    "terminal_reason": "timeout_recovery_exhausted",
+                },
+                {"id": "j3", "state": "queued"},
+            ]
+        },
+    )
+    backend = LiteLLMBackend(
+        LLMBackendConfig(
+            model="gemini/gemini-3-flash-preview",
+            dispatch_v2_url="https://dispatch-v2.example.com",
+        ),
+        http_session=session,
+        storage=storage,
+    )
+
+    backend.poll_batch(handles)
+
+    (body,) = [v for k, v in storage.files.items() if k.startswith("llm_packing/")]
+    rows = {row["job_id"]: row for row in map(json.loads, body.decode().splitlines())}
+    assert set(rows) == {"j1", "j2"}
+    assert rows["j1"]["result"] == "completed" and rows["j1"]["items"] == 4
+    assert rows["j1"]["output_tokens"] == 7 and rows["j1"]["busy_ms"] == 900
+    assert rows["j1"]["response_timeout_routes"] == {"a": 1}
+    assert rows["j2"]["result"] == "failed"
+    assert rows["j2"]["terminal_reason"] == "timeout_recovery_exhausted"
