@@ -628,6 +628,25 @@ test("a producer cannot set primaries_down itself", async (t) => {
   assert.equal(policyOf(f.sql, "j1").primaries_down, undefined);
 });
 
+test("an escaped primaries_down key is stripped on insert and on supersede", async (t) => {
+  const f = make(t, { INGRESS_PURPOSE_RESERVATIONS: BACKUP_LANE });
+  // No literal "primaries_down" in the string; JSON.parse still decodes the key to it.
+  const policy_json = '{"purpose":"tags","allowed_models":["acme/pair"],'
+    + '"backup_models":["solo/one"],"backup_after_attempts":2,"\\u0070rimaries_down":true}';
+  assert.equal(policy_json.includes("primaries_down"), false);
+  assert.equal(JSON.parse(policy_json).primaries_down, true);
+  for (const request_digest of ["digest-1", "digest-2"]) {
+    const result = await f.coordinator.enqueueBatch(
+      [{ ...laneJob("j1"), request_digest, policy_json }]);
+    assert.equal(result.accepted.length, 1);
+    assert.equal(result.accepted[0].superseded === true, request_digest === "digest-2");
+    const stored = policyOf(f.sql, "j1");
+    assert.equal(stored.primaries_down, undefined);
+    assert.deepEqual(stored.backup_models, ["solo/one"]);
+    assert.equal(stored.backup_after_attempts, 2);
+  }
+});
+
 test("a backup the lane removed is not switched on", async (t) => {
   const f = make(t, { INGRESS_PURPOSE_RESERVATIONS: BACKUP_LANE });
   await f.coordinator.enqueueBatch([laneJob("j1")]);

@@ -543,9 +543,12 @@ const BACKUP_ACTIVATION_BASE_ROWS = 5; // plus two per old and per new model in 
 function submittedPolicyJson(job) {
   const raw = typeof job.policy_json === "string"
     ? job.policy_json : JSON.stringify(job.policy_json || {});
-  if (!raw.includes("primaries_down")) return raw;
+  // Test the decoded keys: JSON can spell this one with escapes, which a text search misses.
   try {
     const policy = JSON.parse(raw);
+    if (!policy || typeof policy !== "object" || !Object.hasOwn(policy, "primaries_down")) {
+      return raw;
+    }
     delete policy.primaries_down;
     return JSON.stringify(policy);
   } catch {
