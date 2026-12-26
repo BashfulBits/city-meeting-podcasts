@@ -90,7 +90,8 @@ still resolve.
   - `confidence` on every answer; the parser records it on `noul` judgments too.
   - A `score` that arrives as a level string is read as that level's index. This is defensive and
     not yet seen in replies.
-  - A 400 is classified by its body: safety block → `request_defect` (terminal); quota → reported
+  - A 400 is classified by its body: safety block → `content_policy_violation` (2026-12-26; the
+    judge splits the packet to isolate the blocked question); quota → reported
     to the Worker as a 429 so it takes the rate-limit path (`own_rpm`/`own_tpm`/`own_rpd`); input
     or question-count limit → `route_input_limit`; bad key → `route_unavailable` (account); model
     unavailable → `route_unavailable` (route, retryable).

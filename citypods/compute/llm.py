@@ -439,7 +439,13 @@ class LLMDispatchTerminalError(LLMBackendError):
             terminal_reason
             if isinstance(terminal_reason, str)
             and terminal_reason
-            in {"route_retired", "unadmissible", "tag_quota_recovery_exhausted", "split_required"}
+            in {
+                "route_retired",
+                "unadmissible",
+                "tag_quota_recovery_exhausted",
+                "split_required",
+                "content_policy_violation",
+            }
             else None
         )
         # Safe Worker failure class only; provider response bodies are never persisted.

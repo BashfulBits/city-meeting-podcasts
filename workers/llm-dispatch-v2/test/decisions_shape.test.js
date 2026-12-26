@@ -140,10 +140,10 @@ test("request_path resolves to /v1beta/decisions through AI Gateway and directly
 
 const err = (fields) => ({ error: { code: 400, status: "INVALID_ARGUMENT", ...fields } });
 
-test("decisions 400s: safety terminal for the job, limits and keys are the route's", () => {
+test("decisions 400s: a safety block is the content's, limits and keys are the route's", () => {
   for (const code of DECISIONS_SAFETY_CODES) {
     const cls = classifyProviderFailure({ status: 400, body: { error: { code, message: "blocked" } }, headers: {}, route: DECISION });
-    assert.equal(cls.failure_class, "request_defect", code);
+    assert.equal(cls.failure_class, "content_policy_violation", code);
     assert.equal(cls.rule_id, "decisions-safety-block");
   }
   const cases = [
@@ -269,8 +269,8 @@ test("a decisions call is sent with the Google key header and stored under the a
 
 test("decisions failures end the attempt the right way", async () => {
   const safety = await attemptWith({ status: 400, body: { error: { code: "prohibited_content", message: "blocked" } } });
-  assert.equal(safety.out.result.outcome, "terminal_error");
-  assert.equal(safety.out.result.failure_class, "request_defect");
+  assert.equal(safety.out.result.outcome, "retryable_error");
+  assert.equal(safety.out.result.failure_class, "content_policy_violation");
 
   const unavailable = await attemptWith({ status: 400, body: err({ message: "Model is not available to this key" }) });
   assert.equal(unavailable.out.result.outcome, "retryable_error");

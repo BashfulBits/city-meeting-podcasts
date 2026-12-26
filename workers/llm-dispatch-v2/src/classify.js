@@ -634,7 +634,8 @@ function decisionsErrorCodes(body) {
 
 /**
  * A Gemini Decision 1 HTTP 400 read by its body, or null to fall through to the generic rules.
- * Safety blocks -> request_defect (this job's content; terminal). Size limits -> route_input_limit.
+ * Safety blocks -> content_policy_violation (this packet's content, not the route's health: the
+ * producer splits the packet to isolate the item). Size limits -> route_input_limit.
  * Quotas -> own_tpm / own_rpd / own_rpm. A bad key -> route_unavailable (account). A model the key
  * cannot use -> route_unavailable (route). A refusal of the request's location (#2672) ->
  * upstream_capacity (route, short cooldown). Retry-after is added by the caller.
@@ -647,7 +648,7 @@ export function classifyDecisions400(body) {
     return { failure_class: "upstream_capacity", rule_id: GOOGLE_LOCATION_RULE_ID, scope: "route" };
   }
   if (codes.some((code) => DECISIONS_SAFETY_CODES.includes(code))) {
-    return { failure_class: "request_defect", rule_id: "decisions-safety-block", scope: "route" };
+    return { failure_class: "content_policy_violation", rule_id: "decisions-safety-block", scope: "route" };
   }
   const quota =
     codes.includes("resource_exhausted") ||

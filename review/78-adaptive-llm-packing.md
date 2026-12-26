@@ -131,7 +131,11 @@ Once every eligible route has had its turn:
 | Reasons recorded across the routes | Action |
 |---|---|
 | Any size refusal, timeout, output cut-off or invalid reply | split |
-| Only request defects or content policy | fail to the producer as today |
+| Content policy | split, when the packet holds more than one item (2026-12-26) |
+| Only request defects | fail to the producer as today |
+
+One item's words can get a whole packet refused: on 2026-12-24 to 26 about 25 questions explained
+309 refused Gemini Decision packets out of 1,443.
 
 Halves are new recipes that name their parent, and start with no route history. The parent is
 marked superseded and does not spend their retry budget. Depth limit 3. A single item that still
