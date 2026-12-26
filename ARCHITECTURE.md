@@ -873,7 +873,9 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   size refusal, output cut-off, content-policy refusal, request defect or invalid reply, by two
   response timeouts (the second only after every other route has had a first try), or by three server
   errors (`jobs.route_turns`). Capacity, rate limit, gateway limit, payment and a withdrawn route
-  never use a turn: the job waits, however long. Learned ceilings only steer: a job they block on
+  never use a turn: the job waits, however long. A lane's backups join after
+  `backup_after_attempts` failed calls, or at once when every primary route is down (health ladder
+  rung 3 or higher, none paused), with the lane's current backup list. Learned ceilings only steer: a job they block on
   every route is tried anyway, and only configured limits make it `unadmissible`. A job that runs out
   of turns over size, timeouts or invalid replies fails as `split_required`. A lane that can still
   make that packet smaller never sends it again unchanged: tags, moments, the chapter locator and

@@ -543,3 +543,78 @@ test("operator unblock clears a packed route ledger cooldown too", async t => {
   )[0].packed_routes_json);
   assert.equal(packed[target].blocked_until, 0);
 });
+
+// Jobs whose primaries are all down take their lane's backups without a failed call first.
+const BACKUP_LANE = JSON.stringify({
+  tags: {
+    reserved_write_units: 0, daily_write_units: 10000,
+    models: ["acme/pair"], backup_models: ["solo/one"], backup_after_attempts: 2,
+  },
+});
+
+const laneJob = (id) => ({
+  ...job(id, "acme/pair"),
+  // Queued before the lane listed a backup: the job's own policy has none.
+  policy_json: JSON.stringify({ purpose: "tags", allowed_models: ["acme/pair"] }),
+});
+
+const down = (rung) => ({ timeout: 2, capacity: 0, defect: 0, rung, until: Date.UTC(2027, 0, 1), class: "timeout" });
+const policyOf = (sql, id) =>
+  JSON.parse([...sql.exec("SELECT policy_json FROM jobs WHERE id = ?", id)][0].policy_json);
+
+/** Move the queue to the compact index, which production runs (review/57). */
+async function cutover(f) {
+  await f.coordinator.pauseDispatch({ scope: "global", seconds: 3600 }, f.clock.value - 960_000);
+  f.coordinator._transactionSync(() => f.coordinator._stagePackedCutover(f.clock.value, {
+    maxJobs: 10, maxModelRows: 20, maxGroups: 20, maxProviders: 10, maxStateRows: 200,
+    reserveOtherWrites: 1000,
+  }));
+}
+
+async function downFixture(t, map, { compact = false } = {}) {
+  const f = make(t, { INGRESS_PURPOSE_RESERVATIONS: BACKUP_LANE });
+  await f.coordinator.enqueueBatch([laneJob("j1")]);
+  if (compact) {
+    await cutover(f);
+    f.clock.value += 3_600_000;
+  }
+  seedHealth(f.sql, map);
+  for (const routeId of Object.keys(map)) {
+    f.coordinator._getOrCreateRouteLedger(routeId, f.clock.value, CATALOG.routes_by_id[routeId]);
+    f.sql.exec("UPDATE routes SET blocked_until = ? WHERE route_id = ?", map[routeId].until, routeId);
+  }
+  f.coordinator = f.remake();
+  return f;
+}
+
+test("a job whose primary routes are all down is claimed on its lane's backup", async (t) => {
+  const f = await downFixture(t, { "acme-a": down(4), "beta-a": down(3) });
+  const plan = await f.coordinator.claimDispatchWindow(f.clock.value, 25);
+  assert.deepEqual(plan.jobs.map((claimed) => claimed.route_id), ["solo-a"]);
+  const policy = policyOf(f.sql, "j1");
+  assert.equal(policy.primaries_down, true);
+  assert.deepEqual(policy.backup_models, ["solo/one"]);
+  assert.deepEqual(policy.allowed_models, ["acme/pair"]);
+});
+
+test("one primary route that is not down keeps the backups off", async (t) => {
+  // beta-a is only cooling for a short rung, so the job waits for it.
+  const f = await downFixture(t, { "acme-a": down(4), "beta-a": down(2) });
+  const plan = await f.coordinator.claimDispatchWindow(f.clock.value, 25);
+  assert.equal(plan.jobs?.length ?? 0, 0);
+  assert.equal(policyOf(f.sql, "j1").primaries_down, undefined);
+  assert.equal(jobState(f.sql, "j1"), "queued");
+});
+
+test("a job keeps waiting when every backup is down too", async (t) => {
+  const f = await downFixture(t, { "acme-a": down(4), "beta-a": down(4), "solo-a": down(4) });
+  await f.coordinator.claimDispatchWindow(f.clock.value, 25);
+  assert.equal(policyOf(f.sql, "j1").primaries_down, undefined);
+  assert.equal(jobState(f.sql, "j1"), "queued");
+});
+
+test("backups activate on the compact queue too", async (t) => {
+  const f = await downFixture(t, { "acme-a": down(4), "beta-a": down(3) }, { compact: true });
+  const plan = await f.coordinator.claimDispatchWindow(f.clock.value, 25);
+  assert.deepEqual(plan.jobs.map((claimed) => claimed.route_id), ["solo-a"]);
+});

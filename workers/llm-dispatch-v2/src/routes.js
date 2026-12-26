@@ -295,7 +295,8 @@ export function routeIdsOutsideModelPool(job, dispatchLimits) {
 /**
  * Whether `policy.backup_models` should be folded into a job's eligible model list right now.
  *
- * Two independent triggers, mirroring `LaneConfig.backup_models`/`backup_after_attempts`
+ * Three independent triggers. The third, `policy.primaries_down`, is set by the coordinator. The
+ * other two mirror `LaneConfig.backup_models`/`backup_after_attempts`
  * (citypods/compute/llm_lanes.py): (a) `job.attempts` (a durable, cross-lease dispatch counter,
  * counted by each claim and granted 429 retry in coordinator.js) has reached the configured threshold without a
  * successful response, or (b) `job.schema_retry_count` is at least 1 -- this job is itself a
@@ -307,6 +308,8 @@ export function backupModelsActive(job, policy) {
   const backupModels = Array.isArray(policy?.backup_models) ? policy.backup_models : [];
   const threshold = policy?.backup_after_attempts;
   if (backupModels.length === 0 || !Number.isInteger(threshold) || threshold <= 0) return false;
+  // Set by the coordinator once every primary route is down (_activateBackupsForDownPrimaries).
+  if (policy.primaries_down === true) return true;
   const attempts = Number.isInteger(job.attempts) ? job.attempts : 0;
   const schemaRetryCount = Number.isInteger(job.schema_retry_count) ? job.schema_retry_count : 0;
   return attempts >= threshold || schemaRetryCount >= 1;

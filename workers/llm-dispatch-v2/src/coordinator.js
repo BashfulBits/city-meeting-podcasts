@@ -54,6 +54,7 @@ import {
   withoutTokenCounts,
   canonicalModelName,
   jobPolicy,
+  backupModelsActive,
   modelForRouteId,
   modelsForJob,
   quotaExcludedRoutes,
@@ -529,6 +530,13 @@ const RETIRED_LANE_SCAN_LIMIT = 500;
 
 /** Billed rows one queued-row retirement can write (the job row plus its model-index entries). */
 const RETIREMENT_ROWS_PER_JOB = 4;
+// Backups for jobs whose primary routes are all down (_activateBackupsForDownPrimaries). A route is
+// down on the health ladder's long rungs (15 minutes and up), which a success clears.
+const DOWN_ROUTE_RUNG = 3;
+const DOWN_PRIMARY_SCAN_LIMIT = 50;
+const DOWN_PRIMARY_SWEEP_MS = 300_000;
+// Rows billed to re-index one job: its row, the old queue entry and the new one with its groups.
+const BACKUP_ACTIVATION_ROWS_PER_JOB = 12;
 
 const CURRENT_SCHEMA_OBJECTS = [
   ["index", "idx_jobs_state_updated_id"],
@@ -7061,6 +7069,103 @@ export class LLMSchedulerDO extends DurableObjectBase {
     return failed;
   }
 
+  /**
+   * Turn on the backups of queued jobs whose primary routes are all down. Backups otherwise wait for
+   * `backup_after_attempts` failed calls (routes.js backupModelsActive), and a job nothing can claim
+   * never makes one, so it sat beside healthy backups until the dead provider returned (2026-12-26:
+   * about 400 chapter-locator jobs). The job also takes its lane's current backup list, which may
+   * name a model added after it was queued. Primaries stay allowed and are used again on recovery.
+   * A paused route means wait, so a model with one is left alone. Bounded: every five minutes, one
+   * keyset page per down model, and only what the row budget affords.
+   */
+  _activateBackupsForDownPrimaries(sql, now, claimLimits, rowStop = this._enqueueRowStop()) {
+    if (this._downPrimarySweepAt && now - this._downPrimarySweepAt < DOWN_PRIMARY_SWEEP_MS) return 0;
+    this._downPrimarySweepAt = now;
+    const catalog = this._dispatchLimits();
+    const health = this._routeHealth();
+    const isDown = (routeId) => (health[routeId]?.rung || 0) >= DOWN_ROUTE_RUNG;
+    const routesOf = (source, model) => source.model_routes_map?.[canonicalModelName(model, catalog)] || [];
+    const downModel = (model) => {
+      const routeIds = routesOf(catalog, model);
+      const live = routeIds.filter((id) => Number(catalog.routes_by_id?.[id]?.rpd ?? 1) !== 0);
+      return live.length > 0 && live.every(isDown) &&
+        routesOf(claimLimits, model).length === routeIds.length;
+    };
+    const downModels = Object.keys(catalog.model_routes_map || {}).filter(downModel);
+    this._downPrimaryCursors ||= new Map();
+    for (const model of [...this._downPrimaryCursors.keys()]) {
+      if (!downModels.includes(model)) this._downPrimaryCursors.delete(model);
+    }
+    if (downModels.length === 0) return 0;
+    const reservations = this._ingressPurposeReservations();
+    let budget = Math.max(0, Math.floor(
+      (rowStop - this._readRowsWrittenToday()) / BACKUP_ACTIVATION_ROWS_PER_JOB
+    ));
+    const done = new Set();
+    for (const downed of downModels) {
+      if (budget === 0) break;
+      const after = this._downPrimaryCursors.get(downed) || null;
+      const rows = this._queuedJobsForModel(sql, downed, DOWN_PRIMARY_SCAN_LIMIT, after);
+      let last = null;
+      for (const { jm_priority, jm_created_at, ...job } of rows) {
+        if (budget === 0) break;
+        last = [jm_priority, jm_created_at, job.id];
+        if (done.has(job.id)) continue;
+        const policy = jobPolicy(job);
+        const laneBackups = reservations?.[job.purpose]?.backup_models;
+        if (!Array.isArray(laneBackups) || laneBackups.length === 0) continue;
+        if (backupModelsActive(job, policy)) continue;
+        const primaries = modelsForJob(job, { ...policy, backup_models: [] }, catalog);
+        if (primaries.length === 0 || !primaries.every(downModel)) continue;
+        const policyJson = JSON.stringify({
+          ...policy,
+          backup_models: [...new Set([...(policy.backup_models || []), ...laneBackups])],
+          backup_after_attempts: policy.backup_after_attempts ??
+            reservations[job.purpose].backup_after_attempts,
+          primaries_down: true,
+        });
+        const models = this._modelsForQueuedJob({ ...job, policy_json: policyJson }, catalog);
+        // Nothing to move to: every backup that fits is down or paused too.
+        if (!models.some((model) => !downModel(model) && routesOf(claimLimits, model).length > 0)) {
+          continue;
+        }
+        this._unindexQueuedJob(job);
+        sql.exec(
+          "UPDATE jobs SET policy_json=?, queue_models=? WHERE id=? AND state='queued'",
+          policyJson, JSON.stringify(models), job.id
+        );
+        this._indexQueuedJobModels(job, models);
+        done.add(job.id);
+        budget -= 1;
+      }
+      // Start over once the end of the queue is reached.
+      if (!last || (rows.length < DOWN_PRIMARY_SCAN_LIMIT && last[2] === rows.at(-1).id)) {
+        this._downPrimaryCursors.delete(downed);
+      } else {
+        this._downPrimaryCursors.set(downed, last);
+      }
+    }
+    if (done.size > 0) {
+      console.warn(JSON.stringify({
+        event: "backups_activated_primaries_down", jobs: done.size, models: downModels,
+      }));
+    }
+    return done.size;
+  }
+
+  /** Up to `limit` queued jobs indexed under `model`, after the (priority, created_at, id) key. */
+  _queuedJobsForModel(sql, model, limit, after = null) {
+    if (this._compactQueueEnabled()) return readCompactCandidates(sql, model, limit, after);
+    return [...sql.exec(
+      `SELECT jobs.*, job_models.priority AS jm_priority, job_models.created_at AS jm_created_at
+       FROM job_models JOIN jobs ON jobs.id = job_models.job_id
+       WHERE job_models.model = ? AND jobs.state = 'queued'
+       ${after ? "AND (job_models.priority, job_models.created_at, job_models.job_id) > (?, ?, ?)" : ""}
+       ORDER BY job_models.priority, job_models.created_at, job_models.job_id LIMIT ?`,
+      model, ...(after || []), limit
+    )];
+  }
+
   /** One bounded rescue pass, including legacy model indexes, on first deploy/catalog change.
    * Between passes only the existing sentinel is checked, catching impossible new/requeued work.
    * The keyset and sentinel queries each read at most the existing per-tick ceiling. SQL cursors
@@ -8066,6 +8171,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         drained_jobs: 0,
         oversize_failed_jobs: 0,
         retired_lane_model_failed_jobs: 0,
+        backups_activated_jobs: 0,
         unroutable_reindexed: 0,
         unroutable_failed: 0,
         stranded_failed: 0,
@@ -8333,6 +8439,14 @@ export class LLMSchedulerDO extends DurableObjectBase {
         );
         diagnostics.retired_lane_model_failed_jobs = retiredLaneModels;
         reapedToQueued -= retiredLaneModels;
+      }
+
+      if (rowsToday < this._enqueueRowStop()) {
+        diagnostics.backups_activated_jobs = this._activateBackupsForDownPrimaries(
+          sql, now, dispatchLimits,
+          Math.min(this._enqueueRowStop(), accountSafeStop -
+            inFlightReserveRows - nextBundleReserveRows)
+        );
       }
 
       if (rowsToday < this._enqueueRowStop()) {

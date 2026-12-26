@@ -95,6 +95,12 @@ still eligible: the job waits for it.
 Learned limits (from other jobs' refusals) and route health only change the **order** routes are
 tried in. They never make a route ineligible.
 
+A lane's backup models normally join after `backup_after_attempts` failed calls. A job whose
+primary routes are all down (health ladder rung 3 or higher: repeated failures, cooling for 15
+minutes or more) never makes a call, so the Worker turns its backups on directly, with the lane's
+current backup list. A paused route means wait. Added 2026-12-26: about 400 chapter-locator jobs
+waited on two dead providers beside healthy backups.
+
 The Worker records, per job, each route that has had its turn and why. The job fails only when no
 eligible route is left.
 
