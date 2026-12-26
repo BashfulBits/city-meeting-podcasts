@@ -469,6 +469,36 @@ def test_guarded_fetcher_rejects_unsafe_urls():
         GuardedFetcher().get("file:///etc/passwd")
 
 
+def test_guarded_fetcher_retries_blocked_site_with_library_user_agent(monkeypatch):
+    from citypods.http import LIBRARY_USER_AGENT
+
+    class Response:
+        def __init__(self, status: int, url: str):
+            self.status_code = status
+            self.content = b"<html></html>" if status == 200 else b"blocked"
+            self.url = url
+
+    class Session:
+        def __init__(self):
+            self.headers_seen: list[dict | None] = []
+
+        def get(self, url, *, timeout=None, headers=None):
+            self.headers_seen.append(headers)
+            if headers and headers.get("User-Agent") == LIBRARY_USER_AGENT:
+                return Response(200, url)
+            return Response(403, url)
+
+    monkeypatch.setattr(city_logos, "validate_source_url", lambda *a, **k: None)
+    session = Session()
+    fetcher = GuardedFetcher(session)
+    first = fetcher.get("https://city.example.gov/")
+    assert first.status == 200
+    assert session.headers_seen == [None, {"User-Agent": LIBRARY_USER_AGENT}]
+    second = fetcher.get("https://city.example.gov/logo.png")
+    assert second.status == 200
+    assert session.headers_seen[-1] == {"User-Agent": LIBRARY_USER_AGENT}
+
+
 def test_color_change_with_same_dhash_is_not_treated_as_reencode(tmp_path):
     def solid(fill: str, fmt: str = "PNG") -> bytes:
         img = Image.new("RGB", (400, 400), "white")

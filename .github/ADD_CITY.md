@@ -64,8 +64,8 @@ credentials plus `GITHUB_TOKEN` and `GITHUB_REPOSITORY`.
 
 The review issue has one checkbox per logo option and one `Convert logo to duotone` checkbox.
 The banner always shows the city name and the feed-title part without it; light logos are shown
-on a brand-color tile so they stay visible. Duotone maps the logo to the city's brand colors,
-while the normal banner uses detected logo colors. Tick one option and close the review issue
+on a brand-color tile so they stay visible. Duotone turns the logo into a two-color logo with
+the city's palette, while the normal banner uses detected logo colors. Tick one option and close the review issue
 to let the workflow apply it and open an approval PR. The PR body shows normal and duotone
 cover previews rendered from the approved logo, and the workflow removes the
 `needs:logo-review` label from the review issue. If apply fails, dispatch the **City logo

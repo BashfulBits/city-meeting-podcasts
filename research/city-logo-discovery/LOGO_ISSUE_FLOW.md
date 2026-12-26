@@ -66,9 +66,9 @@ echo "{\"sub_issue_id\": $child_id}" \
 
 The issue shows:
 
-- One checkbox per method option (`site_crawl`, `site_metadata`, `logo_cdn`) with size, aspect
-  ratio, detected logo colors, city duotone colors, and source URL.
-- `Convert logo to duotone` (maps the logo to the city's brand colors).
+- One checkbox per method option (`site_crawl`, `site_metadata`, `logo_cdn`) that the
+  scrapers found, with size, aspect ratio, detected logo colors, city palette, and source URL.
+- `Convert logo to duotone` (recolors the logo into a two-color logo with the city palette).
 - Both final-cover previews per option (normal and duotone).
 
 The banner always shows the city name and the feed-title part that stays once the city name is
@@ -98,8 +98,8 @@ approval PR does not depend on local `.citypods-state` files.
 
 Approved manifest entries record the selected `duotone` flag so cover art renders the reviewed
 choice. The banner always shows the city name; the default is the normal logo. Approved logos
-use their detected logo colors for the normal banner and the city's `City.colors` brand scheme
-for duotone shadows and highlights. Legacy seals keep the configured city colors.
+use their detected logo colors for the normal banner and the city's `City.colors` palette to
+recolor the logo into a two-color mark for duotone. Legacy seals keep the configured city colors.
 
 ## Commands
 

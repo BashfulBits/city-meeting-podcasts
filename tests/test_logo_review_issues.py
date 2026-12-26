@@ -200,8 +200,8 @@ def test_render_issue_body_contains_marker_decisions_and_image_urls(tmp_path):
     assert "- [ ] Option 1 \u2014 site_crawl" in body
     assert "- [ ] Option 2 \u2014 site_metadata" in body
     assert "- [ ] Convert logo to duotone" in body
-    assert "city's brand colors" in body
-    assert "city brand colors" in body
+    assert "two-color logo" in body
+    assert "city palette" in body
     assert "Show city name" not in body
     assert "https://cdn.example.test/option-1-duotone.jpg" in body
     assert body.count("https://cdn.example.test/") >= 6

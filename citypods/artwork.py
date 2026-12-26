@@ -7,7 +7,7 @@ chosen mark is composited on a clean card with a colored band naming the city + 
 (so each feed differs). Otherwise a colored typographic card is used. Both use the
 city's two brand colors (``City.colors``), or a pleasant color derived from the name —
 never stark black/white. Reviewed logos use detected colors for the normal banner and
-the city brand colors for the duotone palette. The banner always shows the city name;
+the city's two-color palette for the duotone logo. The banner always shows the city name;
 the feed-title part that repeats the city name is removed.
 """
 
@@ -20,7 +20,7 @@ from collections.abc import Sequence
 from functools import cache
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 from citypods.models import City
 
@@ -31,6 +31,8 @@ SEAL_DIR = Path(__file__).resolve().parent / "assets" / "seals"
 
 Palette = dict[str, tuple[int, int, int]]
 DUOTONE_MIN_CONTRAST = 2.0
+WHITE_BG_THRESHOLD = 18
+WHITE_BORDER_MIN_FRACTION = 0.4
 
 
 def author_key(city: City) -> str:
@@ -165,7 +167,7 @@ def _resolve_colors(city: City) -> tuple[tuple[int, int, int], tuple[int, int, i
 
 
 def logo_palette(logo: Image.Image, colors: Sequence[str] = (), seed: str = "") -> Palette:
-    """Keep the city-brand duotone scheme while the normal banner uses detected logo colors."""
+    """Normal banner uses detected logo colors; duotone uses the city palette."""
     base = palette_from_colors(colors, seed)
     detected = dominant_colors(logo, 2)
     if not detected:
@@ -271,6 +273,55 @@ def _save(img: Image.Image, dest: Path) -> None:
     img.save(dest, "JPEG", quality=88)
 
 
+def _drop_white_background(logo: Image.Image) -> Image.Image:
+    """Make an opaque logo's near-white border background transparent."""
+    rgba = logo.convert("RGBA")
+    alpha = rgba.getchannel("A")
+    if alpha.getextrema()[0] < 250:
+        return rgba
+    rgb = rgba.convert("RGB")
+    diff = ImageChops.difference(rgb, Image.new("RGB", rgb.size, (255, 255, 255))).convert("L")
+    white = diff.point(lambda value: 255 if value <= WHITE_BG_THRESHOLD else 0)
+    width, height = white.size
+    border = (
+        [(x, 0) for x in range(width)]
+        + [(x, height - 1) for x in range(width)]
+        + [(0, y) for y in range(height)]
+        + [(width - 1, y) for y in range(height)]
+    )
+    white_border = sum(1 for point in border if white.getpixel(point) == 255)
+    if white_border < len(border) * WHITE_BORDER_MIN_FRACTION:
+        return rgba
+    background = white.copy()
+    for point in border:
+        if background.getpixel(point) == 255:
+            ImageDraw.floodfill(background, point, 128, thresh=0)
+    keep = background.point(lambda value: 0 if value == 128 else 255)
+    rgba.putalpha(ImageChops.multiply(alpha, keep))
+    return rgba
+
+
+def two_tone_logo(
+    logo: Image.Image,
+    dark: tuple[int, int, int],
+    light: tuple[int, int, int],
+) -> Image.Image:
+    """Recolor a logo into a two-color mark with the two city palette colors.
+
+    Each visible pixel maps to the nearest city color, preserving the logo shape and
+    transparency. An opaque near-white border background becomes transparent.
+    """
+    clean = _drop_white_background(logo)
+    alpha = clean.getchannel("A")
+    palette_img = Image.new("P", (1, 1))
+    palette_img.putpalette(list(dark) + list(light) + list(light) * 254)
+    mapped = (
+        clean.convert("RGB").quantize(palette=palette_img, dither=Image.Dither.NONE).convert("RGB")
+    )
+    mapped.putalpha(alpha)
+    return mapped
+
+
 def render_logo_cover(
     logo_file: Path,
     dest: Path,
@@ -286,28 +337,24 @@ def render_logo_cover(
     """Render a cover from a logo image and feed text (shared by covers and previews)."""
     img = Image.new("RGB", (SIZE, SIZE), (255, 255, 255))
     raw_logo = Image.open(logo_file).convert("RGBA")
-    light = is_light_logo(raw_logo)
     if palette is None:
         palette = logo_palette(raw_logo, colors, seed=author or feed_title)
     logo = raw_logo
     if duotone:
-        gray = ImageOps.autocontrast(logo.convert("L"))
-        tones = ImageOps.colorize(
-            gray,
-            black=palette["duotone_dark"],
-            white=palette["duotone_light"],
-        )
-        tones.putalpha(logo.getchannel("A"))
-        logo = tones
+        logo = two_tone_logo(raw_logo, palette["duotone_dark"], palette["duotone_light"])
+    light = is_light_logo(logo)
     band_h = 430
     region = SIZE - band_h
     box = int(region * 0.74)
     draw = ImageDraw.Draw(img)
     if light:
         tile = min(box + 140, region - 60)
-        tile_color = (
-            palette["primary"] if _luma(palette["primary"]) < 0.5 else palette["duotone_dark"]
-        )
+        if duotone:
+            tile_color = palette["duotone_dark"]
+        else:
+            tile_color = (
+                palette["primary"] if _luma(palette["primary"]) < 0.5 else palette["duotone_dark"]
+            )
         x0 = (SIZE - tile) // 2
         y0 = (region - tile) // 2
         draw.rounded_rectangle([x0, y0, x0 + tile, y0 + tile], radius=48, fill=tile_color)
@@ -316,7 +363,9 @@ def render_logo_cover(
         logo = _fit_logo(logo, box)
     img.paste(logo, ((SIZE - logo.width) // 2, (region - logo.height) // 2), logo)
     main = banner_title(author, feed_title, body)
-    _draw_band(draw, palette["primary"], palette["accent"], author, main, wordmark, band_h)
+    band_primary = palette["duotone_dark"] if duotone else palette["primary"]
+    band_accent = palette["duotone_light"] if duotone else palette["accent"]
+    _draw_band(draw, band_primary, band_accent, author, main, wordmark, band_h)
     _save(img, dest)
 
 
