@@ -536,12 +536,28 @@ def transcode_args(
     return args
 
 
-Runner = Callable[[list[str]], None]
+Runner = Callable[[list[str], float], None]
 Prober = Callable[[Path], float | None]
 
 
-def _run(cmd: list[str]) -> None:
-    subprocess.run(cmd, check=True, capture_output=True, timeout=3 * 3600)
+# A transcode may start just before the audio window closes, so its limit has to fit in the step's
+# tail. Production averaged about 32x realtime per thread (2026-12-25, 1,547 audio hours), so
+# 12x leaves room for a slow one; a FLAME encode that hangs would otherwise run for hours.
+TRANSCODE_TIMEOUT_MIN_SECONDS = 20 * 60.0
+TRANSCODE_TIMEOUT_MAX_SECONDS = 100 * 60.0
+TRANSCODE_TIMEOUT_MIN_SPEED = 12.0
+
+
+def transcode_timeout_seconds(duration_seconds: float | None) -> float:
+    """Wall-clock limit for one M4A to MP3 transcode; the maximum when the length is unknown."""
+    if not duration_seconds or duration_seconds <= 0:
+        return TRANSCODE_TIMEOUT_MAX_SECONDS
+    scaled = duration_seconds / TRANSCODE_TIMEOUT_MIN_SPEED
+    return min(max(scaled, TRANSCODE_TIMEOUT_MIN_SECONDS), TRANSCODE_TIMEOUT_MAX_SECONDS)
+
+
+def _run(cmd: list[str], timeout: float) -> None:
+    subprocess.run(cmd, check=True, capture_output=True, timeout=timeout)
 
 
 def _recently_failed(embedded: Mapping[str, Any], target: str, now: datetime) -> bool:
@@ -710,7 +726,12 @@ def materialize_embedded_audio(
                     src = Path(tmp) / "audio.m4a"
                     if not storage.get_file(ep.audio_key, src):
                         raise OSError(f"hosted M4A {ep.audio_key} is missing")
-                    run(transcode_args(ffmpeg_binary, src, audio, kbps, encoder=encoder))
+                    run(
+                        transcode_args(ffmpeg_binary, src, audio, kbps, encoder=encoder),
+                        transcode_timeout_seconds(
+                            ep.served_duration_seconds or ep.audio_duration_served
+                        ),
+                    )
                     probed = probe(audio)
                     if not probed or probed <= 0:
                         raise OSError("transcoded MP3 has no duration")
@@ -757,7 +778,14 @@ def materialize_embedded_audio(
                 url = storage.put_file(key, out, MP3_CONTENT_TYPE)
                 size = out.stat().st_size
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
-            embedded["failed"] = {"target": target, "at": now.isoformat(), "error": str(exc)[:300]}
+            # A TimeoutExpired message leads with the whole command, which the cut would keep
+            # instead of the reason.
+            reason = (
+                f"transcode timed out after {exc.timeout:.0f}s"
+                if isinstance(exc, subprocess.TimeoutExpired)
+                else str(exc)[:300]
+            )
+            embedded["failed"] = {"target": target, "at": now.isoformat(), "error": reason}
             ep.embedded_audio = embedded
             stats.errors.append(f"{label}: embedded chapters: {exc}")
             continue

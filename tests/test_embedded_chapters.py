@@ -379,8 +379,10 @@ class _Runner:
     def __init__(self):
         self.calls = 0
         self.cmds: list[list[str]] = []
+        self.timeouts: list[float] = []
 
-    def __call__(self, cmd):
+    def __call__(self, cmd, timeout):
+        self.timeouts.append(timeout)
         self.calls += 1
         self.cmds.append(list(cmd))
         assert "libmp3lame" in cmd
@@ -1078,3 +1080,28 @@ def test_mp3_materialization_leaves_transcript_inputs_unchanged(tmp_path):
     assert ep.embedded_audio.get("key", "").endswith(".mp3")
     assert transcript_media_hash(ep) == before_media
     assert _asr_recipe_hash(city, ep, None) == before_recipe
+
+
+def test_transcode_timeout_scales_with_the_recording_and_fits_the_step_tail(tmp_path):
+    assert ec.transcode_timeout_seconds(None) == ec.TRANSCODE_TIMEOUT_MAX_SECONDS
+    assert ec.transcode_timeout_seconds(600) == ec.TRANSCODE_TIMEOUT_MIN_SECONDS
+    assert ec.transcode_timeout_seconds(12 * 3600) == 3600
+    assert ec.transcode_timeout_seconds(30 * 3600) == ec.TRANSCODE_TIMEOUT_MAX_SECONDS
+
+    ep = _finish(_episode())
+    ep.served_duration_seconds = 12 * 3600.0
+    runner = _Runner()
+    _materialize(_storage(tmp_path, ep), [ep], runner)
+    assert runner.timeouts == [3600]
+
+
+def test_a_timed_out_transcode_is_recorded_and_backed_off(tmp_path):
+    ep = _finish(_episode())
+    storage = _storage(tmp_path, ep)
+
+    def hang(cmd, timeout):
+        raise subprocess.TimeoutExpired(cmd, timeout)
+
+    stats = _materialize(storage, [ep], hang)
+    assert stats.errors and "timed out" in ep.embedded_audio["failed"]["error"]
+    assert _materialize(storage, [ep], hang).deferred == {"recent-failure": 1}
