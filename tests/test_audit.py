@@ -1694,3 +1694,28 @@ def test_feeds_sharing_a_listing_fetch_it_once_and_get_their_own_copies():
     one[0]["title"] = "changed"
     assert provider.fetch_episodes(second) == [{"title": "a"}]
     assert len(calls) == 2
+
+
+def test_audit_all_parses_a_shared_record_store_once(monkeypatch, tmp_path):
+    feeds = []
+    for slug, body in (("c1", "Council"), ("c2", "Zoning")):
+        city = _city()
+        city.slug = slug
+        city.source = {"feed_url": "https://example.com/source", "body": body}
+        feeds.append(city)
+
+    class _Provider:
+        def fetch_episodes(self, source):
+            return []
+
+    loads: list[str] = []
+
+    def _load(state_dir, key):
+        loads.append(key)
+        return {}
+
+    monkeypatch.setattr("citypods.providers.get_provider", lambda _name: _Provider())
+    monkeypatch.setattr("citypods.records.load_records", _load)
+
+    audit_all(feeds, site_config={}, output_dir=tmp_path, now=NOW)
+    assert len(loads) == 1
