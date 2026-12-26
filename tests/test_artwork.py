@@ -99,6 +99,26 @@ def test_light_logo_renders_on_a_brand_color_tile(tmp_path):
     assert tile_px[2] > tile_px[0]  # navy brand tile, not a blank white card
 
 
+def test_semi_transparent_white_logo_is_light_and_uses_a_tile(tmp_path):
+    logo = Image.new("RGBA", (200, 100), (0, 0, 0, 0))
+    ImageDraw.Draw(logo).rectangle([20, 20, 180, 80], fill=(255, 255, 255, 127))
+    assert is_light_logo(logo) is True
+    src = tmp_path / "faded-white.png"
+    logo.save(src)
+    dest = tmp_path / "cover.jpg"
+    render_logo_cover(
+        src,
+        dest,
+        author="City of Arlington, TX",
+        feed_title="Arlington \u2014 All Meetings",
+        colors=["#082a55", "#990c22"],
+    )
+    img = Image.open(dest)
+    tile_px = img.getpixel((300, 100))
+    assert tile_px[2] > tile_px[0]
+    assert tile_px != (255, 255, 255)
+
+
 def test_duotone_uses_city_brand_color_scheme(tmp_path):
     from citypods.artwork import logo_palette
 

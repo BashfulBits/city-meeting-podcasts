@@ -1462,7 +1462,9 @@ class LogoStore:
     def _render_proposal_covers(self, subject: LogoSubject, pdir: Path, proposal: dict) -> None:
         from citypods.artwork import (
             is_light_logo,
+            light_logo_preview,
             logo_palette,
+            logo_tile_color,
             palette_from_colors,
             palette_hex,
             render_logo_cover,
@@ -1477,6 +1479,12 @@ class LogoStore:
             record["light_logo"] = is_light_logo(logo)
             record["palette"] = palette_hex(palette)
             covers = {}
+            if record["light_logo"]:
+                rel = f"covers/option-{record['id']}-logo.png"
+                dest = pdir / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                light_logo_preview(logo, logo_tile_color(palette)).save(dest, "PNG")
+                covers["logo"] = rel
             for variant, duotone in (("normal", False), ("duotone", True)):
                 rel = f"covers/option-{record['id']}-{variant}.jpg"
                 render_logo_cover(

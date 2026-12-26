@@ -440,7 +440,7 @@ def test_proposal_shows_all_three_method_options_and_approves_selected(tmp_path)
     pdir = store.proposal_dir(subj.key)
     assert (pdir / options[1]["image"]).exists()
     for opt in options:
-        assert set(opt["covers"]) == {"normal", "duotone"}
+        assert {"normal", "duotone"} <= set(opt["covers"])
         assert (pdir / opt["covers"]["normal"]).exists()
         assert (pdir / opt["covers"]["duotone"]).exists()
         assert set(opt["palette"]) == {
@@ -463,6 +463,27 @@ def test_proposal_shows_all_three_method_options_and_approves_selected(tmp_path)
         method="site_metadata",
     )
     assert (store.logo_dir / f"{subj.key}.png").read_bytes() == selected.png_bytes
+
+
+def test_light_logo_option_gets_a_brand_tile_preview(tmp_path):
+    store = LogoStore(tmp_path)
+    subj = subject(colors=("#082a55", "#990c22"))
+    img = Image.new("RGBA", (400, 400), (0, 0, 0, 0))
+    ImageDraw.Draw(img).rectangle([80, 80, 320, 320], fill=(255, 255, 255, 127))
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    cand = decode_image(
+        buf.getvalue(), source_url="https://city.example.gov/logo.png", method="site_crawl"
+    )
+    assert cand is not None
+    proposal = store.save_proposal(subj, cand, reason="no_approved_logo", now=NOW)
+    opt = proposal["options"][0]
+    assert opt["light_logo"] is True
+    assert opt["covers"]["logo"] == "covers/option-1-logo.png"
+    pdir = store.proposal_dir(subj.key)
+    preview = Image.open(pdir / opt["covers"]["logo"]).convert("RGB")
+    assert preview.getpixel((0, 0)) == (0x08, 0x2A, 0x55)
+    assert preview.getpixel((200, 200)) != (0x08, 0x2A, 0x55)
 
 
 def test_guarded_fetcher_rejects_unsafe_urls():
