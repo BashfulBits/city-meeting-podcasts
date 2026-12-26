@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+fix: strip resize query controls to get original city logo files
+
+Image URLs with width, height, or crop query controls now produce a variant
+without those controls. Small and resized logo candidates use the original
+higher-resolution file from the same site when it is available.
+
 - **Unexpected-body remedies are no longer discarded at verification.** The full test suite had
   outgrown its 9-minute limit, so accepted label fixes were reverted and no pull request opened.
 
