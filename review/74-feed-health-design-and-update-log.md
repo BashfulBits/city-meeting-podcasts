@@ -465,7 +465,7 @@ local copy to keep, and its final push removed 515 `missing` verdicts and their 
 about 600 records. Transcripts, timelines and chapters kept their counts. The same error skipped a
 push in the run before. The download handling predates #3498.
 
-- **Fix:** #3506 (open): an unrestored record file with no local copy fails the run.
+- **Fix:** #3506 (merged): an unrestored record file with no local copy fails the run.
 - **Recovery:** the next run made a first attempt on each, so a second failure marks them `missing`
   again from about 2026-12-26 21:00 UTC. Until then the feeds can list the dead links and #2781
   counts them. A targeted restore from the older object version was prepared, but the laptop's
@@ -473,6 +473,12 @@ push in the run before. The download handling predates #3498.
 - **Not restored:** `served_duration_seconds` (24 records), `duration` and source duration (11),
   minutes roster and votes (5).
 - **To check:** older versions of a record file are in the bucket (`list_object_versions`).
+- **Other endpoints (checked 2026-12-25):** no copy found for the removed Pflugerville videos. Tried
+  the player page and download URL (404), the Legistar video link ("Unable to get URL for
+  archive"), the other publisher views, RSS and a web search. One removed clip (108) has an archived
+  player page naming its file; the file's CDN URL returned 403, as did a working control from the
+  same laptop, so whether the CDN still holds files is **untested**. Only one removed record is from
+  2024 and none from 2025 or 2026.
 
 ### 2026-12-25 (#2781, #3496)
 
@@ -656,4 +662,4 @@ Rules for entries:
 | 2026-12-24 | `stale` waits 1.25× the feed's longest gap of the last three years, up to 180 days | Check, stale hints | this PR | Fewer stale findings on irregular feeds; a broken filter on one is noticed later. Open lines it now clears tick on the next audit. No stored data change |
 | 2026-12-25 | Stored audio failures are retried for delisted meetings and past a `complete` stage marker; `deferred-audio` reports failures untried for 45+ days | Audio candidate selection, stage dirtiness, message | #3498 | Stranded failures (16 on 2026-12-25) are retried on the next Audio run. No version bump or stored data change |
 | 2026-12-25 | One failure untried for 45+ days files `deferred-audio` by itself | Check threshold | #3498 | A stranded failure can no longer hide under the backlog threshold or behind the settled count. No stored data change |
-| 2026-12-25 | A record file that cannot be downloaded, with no local copy, fails the run | State restore | #3506 (open) | Stops a failed read from erasing verdicts and errors. No stored data change |
+| 2026-12-25 | A record file that cannot be downloaded, with no local copy, fails the run | State restore | #3506 | Stops a failed read from erasing verdicts and errors. No stored data change |
