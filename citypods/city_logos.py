@@ -40,7 +40,7 @@ import yaml
 from bs4 import BeautifulSoup
 from PIL import Image
 
-from citypods.http import DEFAULT_TIMEOUT, make_session
+from citypods.http import DEFAULT_TIMEOUT, LIBRARY_USER_AGENT, make_session
 from citypods.models import City
 from citypods.security import validate_source_url
 
@@ -209,16 +209,42 @@ class Fetcher(Protocol):
 
 
 class GuardedFetcher:
-    """Requests fetcher that validates every URL against the SSRF gate first."""
+    """Requests fetcher that validates every URL against the SSRF gate first.
+
+    City-site WAFs often block the browser User-Agent with 403 but answer the default
+    requests User-Agent. A 403/406 retries once with that library User-Agent, then caches
+    the host so later requests use it directly.
+    """
 
     def __init__(self, session=None):
         self._session = session
+        self._library_ua_hosts: set[str] = set()
+
+    @staticmethod
+    def _host(url: str) -> str:
+        return (urlparse(url).hostname or "").lower()
+
+    def _headers(self, url: str) -> dict[str, str] | None:
+        if self._host(url) in self._library_ua_hosts:
+            return {"User-Agent": LIBRARY_USER_AGENT}
+        return None
 
     def get(self, url: str, *, max_bytes: int = 20_000_000) -> FetchResponse:
         validate_source_url(url, resolve=True)
         if self._session is None:
             self._session = make_session()
-        resp = self._session.get(url, timeout=DEFAULT_TIMEOUT)
+        resp = self._session.get(url, timeout=DEFAULT_TIMEOUT, headers=self._headers(url))
+        if self._headers(url) is None and resp.status_code in (403, 406):
+            retry = self._session.get(
+                url,
+                timeout=DEFAULT_TIMEOUT,
+                headers={"User-Agent": LIBRARY_USER_AGENT},
+            )
+            if retry.status_code == 200:
+                for host in {self._host(url), self._host(retry.url or url)}:
+                    if host:
+                        self._library_ua_hosts.add(host)
+                resp = retry
         body = resp.content
         if len(body) > max_bytes:
             raise ValueError(f"response too large: {len(body)} bytes")

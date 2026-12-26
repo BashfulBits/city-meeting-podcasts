@@ -177,9 +177,9 @@ def render_issue_body(
             "- [ ] Convert logo to duotone",
             DECISION_END,
             "",
-            "Tick one logo option. Tick the duotone box to map the logo to the city's brand "
-            "colors. The banner always shows the city name, with the rest of the feed title "
-            "below it.",
+            "Tick one logo option. Tick the duotone box to turn the logo into a two-color logo "
+            "with the city's palette. The banner always shows the city name, with the rest of "
+            "the feed title below it.",
             "",
         ]
     )
@@ -210,8 +210,8 @@ def render_issue_body(
             )
             if palette.get("duotone_dark") and palette.get("duotone_light"):
                 lines.append(
-                    f"- Duotone palette: `{palette.get('duotone_dark')}` shadow, "
-                    f"`{palette.get('duotone_light')}` highlight (city brand colors)"
+                    f"- Duotone palette: `{palette.get('duotone_dark')}` and "
+                    f"`{palette.get('duotone_light')}` (city palette for the two-color logo)"
                 )
         if opt.get("light_logo"):
             lines.append("- Light logo: shown on a brand-color tile so it stays visible")

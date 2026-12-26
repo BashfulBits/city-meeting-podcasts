@@ -321,7 +321,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--duotone",
         action="store_true",
-        help="render the approved logo in duotone with the city brand colors",
+        help="render the approved logo as a two-color mark with the city palette",
     )
     p.add_argument("--reviewer", default="operator")
     p.add_argument("--approval-ref", default="")

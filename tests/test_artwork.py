@@ -17,6 +17,7 @@ from citypods.artwork import (
     palette_from_colors,
     render_cover,
     render_logo_cover,
+    two_tone_logo,
 )
 from citypods.config import load_city_configs, load_site_config
 from citypods.models import City
@@ -123,6 +124,21 @@ def test_duotone_uses_city_brand_color_scheme(tmp_path):
     assert normal_px != duotone_px
     assert normal_px[0] > normal_px[2]  # normal cover keeps the red logo color
     assert duotone_px[2] > duotone_px[0]  # duotone maps to the city navy scheme
+    band_px = Image.open(duotone).convert("RGB").getpixel((20, 1390))
+    assert all(abs(a - b) <= 4 for a, b in zip(band_px, (0x12, 0x34, 0x56), strict=True))
+
+
+def test_two_tone_logo_uses_city_palette_and_drops_white_background():
+    logo = Image.new("RGBA", (120, 120), (255, 255, 255, 255))
+    draw = ImageDraw.Draw(logo)
+    draw.rectangle([20, 20, 100, 100], fill=(10, 120, 200, 255))
+    draw.rectangle([45, 45, 75, 75], fill=(255, 255, 255, 255))
+    out = two_tone_logo(logo, (0x12, 0x34, 0x56), (0xAB, 0xCD, 0xEF))
+    assert out.getpixel((0, 0))[3] == 0  # opaque white border background is dropped
+    assert out.getpixel((30, 30))[:3] == (0x12, 0x34, 0x56)
+    assert out.getpixel((60, 60))[:3] == (0xAB, 0xCD, 0xEF)
+    visible = {pixel[:3] for _count, pixel in out.getcolors() if pixel[3] > 0}
+    assert visible == {(0x12, 0x34, 0x56), (0xAB, 0xCD, 0xEF)}
 
 
 def test_every_catalog_city_duotone_palette_has_enough_contrast():
