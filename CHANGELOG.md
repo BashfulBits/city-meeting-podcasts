@@ -15,6 +15,14 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **City logo review options and two-color duotone.** Logo discovery now retries city-site
+  pages with the default library User-Agent when a municipal firewall returns 403/406 for the
+  browser User-Agent, so `site_crawl` and `site_metadata` options show up beside `logo_cdn` in
+  the review issues. Duotone now turns the logo into a true two-color logo using the city
+  palette (`City.colors`), mapping each visible pixel to the nearest palette color instead of
+  averaging the logo into a grayscale gradient. The duotone cover also uses the city palette
+  for its tile and banner, and opaque white logo backgrounds become transparent.
+
 - **Provider membership scraping and ClerkBase plugin.** Providers can now return normalized
   current and historical board/commission rosters: Legistar Web API (`bodies` + `officerecords`),
   PrimeGov committee API, Granicus Boards & Commissions HTML, IQM2 board portals, Ballotpedia
