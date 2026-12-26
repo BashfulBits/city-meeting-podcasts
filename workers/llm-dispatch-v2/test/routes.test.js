@@ -627,7 +627,9 @@ test("timeout counts exclude only routes with two deadlines without widening pol
     input_token_estimate: 500, max_output_token_estimate: 200 };
   const ids = value => routesEligibleFor({ ...job, response_timeout_routes: value }, catalog)
     .map(route => route.route_id);
-  assert.deepEqual(ids(JSON.stringify({ slow: 1 })), ["slow", "sibling"]);
+  // One timeout waits for the sibling's first try; once both have had one, both are back.
+  assert.deepEqual(ids(JSON.stringify({ slow: 1 })), ["sibling"]);
+  assert.deepEqual(ids(JSON.stringify({ slow: 1, sibling: 1 })), ["slow", "sibling"]);
   assert.deepEqual(ids(JSON.stringify({ slow: 2 })), ["sibling"]);
   assert.deepEqual(ids(JSON.stringify({ slow: 99, sibling: 2 })), []);
   assert.deepEqual(ids("broken-json"), ["slow", "sibling"]);
@@ -742,4 +744,36 @@ test("token counts are dropped when a job's payload changes, and follow the phys
   const limits = { routes_by_id: { r: { model: "m-a" } }, model_aliases: {} };
   const job = { policy_json: policy, input_token_estimate: 600 };
   assert.equal(countedInputRatio(job, { route_id: "r", model: "m-b" }, limits), 1.5);
+});
+
+test("a retired primary route does not hold a backup model back", () => {
+  const route = { free: true, input_context_limit: 10000, output_context_limit: 1000 };
+  const catalog = {
+    model_aliases: {}, model_routes_map: { primary: ["used", "retired"], backup: ["spare"] },
+    routes_by_id: { used: route, retired: { ...route, rpd: 0 }, spare: route },
+  };
+  const job = {
+    policy_json: { allowed_models: ["primary"], backup_models: ["backup"],
+      backup_after_attempts: 5 },
+    attempts: 1, input_token_estimate: 100, max_output_token_estimate: 100,
+    route_turns: JSON.stringify({ used: { invalid: 1 } }),
+  };
+  assert.deepEqual(routesEligibleFor(job, catalog).map((r) => r.route_id), ["spare"]);
+});
+
+test("a route ruled out only by a learned ceiling still gets its first try before a second one", () => {
+  const catalog = {
+    model_aliases: {}, model_routes_map: { model: ["slow", "capped"] },
+    routes_by_id: Object.fromEntries(["slow", "capped"].map(id => [id, {
+      free: true, input_context_limit: 10000, output_context_limit: 1000,
+    }])),
+  };
+  const job = { policy_json: { allowed_models: ["model"], allow_paid: false },
+    input_token_estimate: 500, max_output_token_estimate: 200,
+    response_timeout_routes: '{"slow":1}' };
+  const sizingFor = (route) => ({
+    route: route.route_id === "capped" ? { ...route, prompt_cap_estimate: 100, prompt_cap_at: Date.now() } : route,
+    inputRatio: 1, admitRatio: 1,
+  });
+  assert.deepEqual(routesEligibleFor(job, catalog, catalog, sizingFor), []);
 });

@@ -24,7 +24,7 @@ import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from citypods.compute.base import JobHandle, JobResult
@@ -133,6 +133,8 @@ class JudgingContext:
     look_up: Callable[[str], Any]
     # submits one packet's job; returns JobResult, JobHandle, or raises
     submit: Callable[[Packet, Any], Any]
+    # True when a packet's job failed in a way only a smaller packet can fix.
+    needs_split: Callable[[str], bool] = lambda _recipe: False
     all_tiers_sample_rate: float = 0.05
     stop: Callable[[], bool] | None = None
     # purpose -> packets left this run. Shared across every source the run visits (the stage passes
@@ -374,6 +376,17 @@ def _backend_for(role: str, model: str, ctx: JudgingContext | None = None):
         ctx.sibling_pack_ceilings if ctx is not None else None,
         ctx.sibling_pack_token_limits if ctx is not None else None,
     )
+
+
+def _capped(item: Item, judge_model: str) -> Item:
+    """``item`` carrying the smallest packet cap any of its subjects has for this judge."""
+    question_id = _base_question_id(item.question.id)
+    caps = [
+        cap
+        for subject in item.subjects
+        if (cap := ledger.pack_cap(subject, question_id, judge_model))
+    ]
+    return replace(item, max_items=min(caps)) if caps else item
 
 
 def _base_question_id(question_id: str) -> str:
@@ -631,6 +644,15 @@ def _look_up(ctx: JudgingContext, recipe: str, stats: JudgingStats) -> Any:
     return record
 
 
+def _needs_split(ctx: JudgingContext, recipe: str) -> bool | None:
+    """``ctx.needs_split``, or ``None`` when the record cannot be read just now."""
+    try:
+        return ctx.needs_split(recipe)
+    except Exception as exc:  # noqa: BLE001 -- one unreadable record must not abort the lane
+        print(f"[judge] failure record unreadable for {recipe}: {exc}", flush=True)
+        return None
+
+
 def _collect(
     subjects: Sequence[Subject],
     ctx: JudgingContext,
@@ -651,7 +673,16 @@ def _collect(
     episodes = episodes or {}
     outputs: dict[str, Any] = _prefetch_records(subjects, ctx, stats)
     read: set[str] = set()
-    for subject in [*subjects, *_probe_subjects(subjects)]:
+    collected = [*subjects, *_probe_subjects(subjects)]
+    # Items, not markers: one choose item leaves a marker on each subject it compares.
+    packet_items: dict[str, set[str]] = {}
+    for subject in collected:
+        for marker in ledger.pending(subject):
+            recipe = str(marker.get("recipe_hash") or "")
+            packet_items.setdefault(recipe, set()).add(str(marker.get("qid") or ""))
+    packet_sizes = {recipe: len(qids) for recipe, qids in packet_items.items()}
+    split: dict[str, bool | None] = {}
+    for subject in collected:
         for marker in ledger.pending(subject):
             recipe = str(marker.get("recipe_hash") or "")
             if recipe not in outputs:
@@ -681,6 +712,20 @@ def _collect(
                 # No record (a failed submission, a cancelled or structurally blocked packet): the
                 # question becomes due again and is re-planned for the current judges. This is the
                 # Slice 3a rebatch branch -- never an unchanged-recipe resubmission.
+                if recipe and packet_sizes[recipe] > 1:
+                    if recipe not in split:
+                        split[recipe] = _needs_split(ctx, recipe)
+                    if split[recipe] is None:
+                        stats.counts["still_pending"] += 1  # read again on a later pass
+                        continue
+                    if split[recipe]:
+                        ledger.set_pack_cap(
+                            subject,
+                            _base_question_id(str(marker.get("question_id") or "")),
+                            str(marker.get("judge_model") or ""),
+                            packet_sizes[recipe] // 2,
+                        )
+                        stats.counts["replanned_smaller"] += 1
                 ledger.drop_pending(subject, marker)
                 stats.counts["replanned"] += 1
                 continue
@@ -1591,6 +1636,7 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
         shadow = role == "anchor" and model in ctx.shadow_anchors
         later_anchor = role == "anchor" and model != primary_anchor and not shadow
         backend = _backend_for(role, model, ctx)
+        judge_units = [[_capped(item, model) for item in unit] for unit in judge_units]
         result = pack(judge_units, backend, purpose=purpose, role=role, judge_model=model)
         stats.counts["payload_too_large"] += result.payload_too_large
         for qid, size in result.oversize:
@@ -1638,10 +1684,19 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
             if not _take_run_slot(ctx, purpose):
                 stats.counts[f"run_cap:{purpose}"] += 1
                 break
+            job = backend.build(packet)
             try:
-                outcome = ctx.submit(packet, backend.build(packet))
+                outcome = ctx.submit(packet, job)
             except LLMRetryBlockedError as exc:
                 _return_run_slot(ctx, purpose)
+                if len(packet.items) > 1 and _needs_split(ctx, job.recipe_hash):
+                    # The packet failed without ever leaving a marker: cap its items so a later
+                    # pass packs them smaller.
+                    for item in packet.items:
+                        for subject in item.subjects:
+                            ledger.set_pack_cap(
+                                subject, item.question.id, model, len(packet.items) // 2
+                            )
                 if shadow and shadow_blocked[model] < SHADOW_BLOCKED_SKIP_LIMIT:
                     # Nothing was sent, and this packet stays blocked on every later pass, so it
                     # must not hold the shadow sample's slot ahead of packets that can run.

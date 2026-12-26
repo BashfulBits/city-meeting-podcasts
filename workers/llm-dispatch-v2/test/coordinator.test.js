@@ -3874,24 +3874,11 @@ async function completeOutputBudgetCut(policy, transientRetryCount) {
   return sql.exec("SELECT state FROM jobs WHERE id = 'j-cut'")[0].state;
 }
 
-test("a job pinned to one model gets one output-limit retry, then fails to its producer", async () => {
-  // review/49 dispatch requirement 1: the cut-off is the model's, so it recurs on every retry.
+test("an output-limit cut uses up the route's turn and the job moves to the next one", async () => {
   const pinned = { allowed_models: ["google/gemma-4-26b-a4b-it"] };
   assert.equal(await completeOutputBudgetCut(pinned, 0), "queued");
-  assert.equal(await completeOutputBudgetCut(pinned, 1), "failed");
-  // The count is shared with other transient classes: a job past it keeps failing, not retrying.
-  assert.equal(await completeOutputBudgetCut(pinned, 5), "failed");
-});
-
-test("a job that can move to another model keeps the upstream output-limit budget", async () => {
-  const pooled = { allowed_models: ["google/gemma-4-31b-it", "google/gemma-4-26b-a4b-it"] };
-  assert.equal(await completeOutputBudgetCut(pooled, 1), "queued");
-  const withBackup = {
-    allowed_models: ["google/gemma-4-26b-a4b-it"],
-    backup_models: ["google/gemma-4-31b-it"],
-    backup_after_attempts: 3,
-  };
-  assert.equal(await completeOutputBudgetCut(withBackup, 1), "queued");
+  // Earlier transient failures no longer matter: only the routes left do.
+  assert.equal(await completeOutputBudgetCut(pinned, 5), "queued");
   // No allowed_models: zero routes are eligible, so failing prevents stranding.
   assert.equal(await completeOutputBudgetCut({}, 1), "failed");
 });
@@ -3987,7 +3974,7 @@ test("output_budget_exhausted excludes the cut-off route and fails once no route
     "SELECT state, terminal_reason FROM jobs WHERE id = 'j-glm-cut'"
   )][0];
   assert.equal(afterSecond.state, "failed");
-  assert.equal(afterSecond.terminal_reason, "provider_output_budget_exhausted");
+  assert.equal(afterSecond.terminal_reason, "split_required");
 });
 
 test("usage_today keeps a retired job's lane and leaves unmeasured calls out of the percentiles", async () => {
@@ -5127,7 +5114,7 @@ test("Google 429 size refusal preserves rate state and uses size recovery", asyn
     observed_input_tokens: null, observed_output_tokens: null,
   })]);
   const stored = coordinator._getSql().exec("SELECT * FROM jobs WHERE id=?", job.id)[0];
-  assert.equal(stored.terminal_reason, "input_too_large");
+  assert.equal(stored.terminal_reason, "split_required");
   assert.equal(stored.transient_retry_count, 0);
   assert.equal(ledger().blocked_until, before.blocked_until);
 });

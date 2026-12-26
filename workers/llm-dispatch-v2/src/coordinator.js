@@ -59,10 +59,14 @@ import {
   quotaExcludedRoutes,
   responseTimeoutCounts,
   routeFitsContext,
+  routeTurns,
+  splitWorthy,
+  turnedRouteIds,
   routeIdsOutsideModelPool,
   routesEligibleFor,
   sizeExcludedRoutes,
   timeoutExcludedRoutes,
+  withoutLearnedCeilings,
 } from "./routes.js";
 import {
   availableTokenCredit,
@@ -461,6 +465,7 @@ const CURRENT_SCHEMA_ADDED_COLUMNS = {
     "quota_excluded_routes",
     "response_timeout_routes",
     "busy_ms",
+    "route_turns",
     "decision_batch_mode",
     "token_reservation",
     "purpose",
@@ -548,6 +553,14 @@ const RETIRED_SCHEMA_OBJECTS = [
 // Routes whose largest inputs are within this ratio count as the same size class.
 const ROUTE_SIZE_BAND_RATIO = 1.5;
 
+/** A job that ran out of routes while queued: did a reply or a deadline fail, so that smaller
+ * packets could help? A job refused only for size keeps `unadmissible`, which producers already
+ * re-plan. */
+function timedOutOrInvalid(job) {
+  return timeoutExcludedRoutes(job).size > 0 ||
+    [...routeTurns(job).values()].some((counts) => counts.invalid > 0);
+}
+
 export class LLMSchedulerDO extends DurableObjectBase {
   constructor(ctx, env) {
     super(ctx, env);
@@ -588,6 +601,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         item === "column:jobs.quota_excluded_routes" ||
         item === "column:jobs.response_timeout_routes" ||
         item === "column:jobs.busy_ms" ||
+        item === "column:jobs.route_turns" ||
         item === "column:jobs.terminal_diagnostic" ||
         item === "column:jobs.stranded_since" ||
         item === "column:jobs.decision_batch_mode" ||
@@ -622,6 +636,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
         }
         if (readiness.missing.includes("column:jobs.response_timeout_routes")) {
           this._ensureColumn("jobs", "response_timeout_routes", "TEXT");
+        }
+        if (readiness.missing.includes("column:jobs.route_turns")) {
+          this._ensureColumn("jobs", "route_turns", "TEXT");
         }
         if (readiness.missing.includes("column:jobs.busy_ms")) {
           this._ensureColumn("jobs", "busy_ms", "INTEGER NOT NULL DEFAULT 0");
@@ -1348,6 +1365,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         quota_excluded_routes       TEXT,
         response_timeout_routes     TEXT,
         busy_ms                     INTEGER NOT NULL DEFAULT 0,
+        route_turns                 TEXT,
         created_at                  INTEGER NOT NULL,
         updated_at                  INTEGER NOT NULL
       );
@@ -1564,6 +1582,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
     this._ensureColumn("jobs", "quota_excluded_routes", "TEXT");
     this._ensureColumn("jobs", "response_timeout_routes", "TEXT");
     this._ensureColumn("jobs", "busy_ms", "INTEGER NOT NULL DEFAULT 0");
+    this._ensureColumn("jobs", "route_turns", "TEXT");
     this._runSchemaInitStep("cluster job_models", () => this._migrateJobModelsClustered());
     this._runSchemaInitStep("replace job priority trigger", () => {
       const [trigger] = [...sql.exec(
@@ -1878,6 +1897,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       ["quota_excluded_routes", "TEXT"],
       ["response_timeout_routes", "TEXT"],
       ["busy_ms", "INTEGER NOT NULL DEFAULT 0"],
+      ["route_turns", "TEXT"],
       ["decision_batch_mode", "TEXT"],
       ["active_bundles_json", "TEXT NOT NULL DEFAULT '{}'"],
       ["recovery_stats_json", "TEXT NOT NULL DEFAULT '{}'"],
@@ -2237,6 +2257,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
     if (sizeExcludedRoutes(job).has(route.route_id)) return "excluded_after_size_refusal";
     if (quotaExcludedRoutes(job).has(route.route_id)) return "excluded_after_quota_refusal";
     if (timeoutExcludedRoutes(job).has(route.route_id)) return "excluded_after_timeouts";
+    if (turnedRouteIds(job).has(route.route_id)) return "excluded_after_failures";
     if (policy.allowed_route_ids && !policy.allowed_route_ids.includes(route.route_id)) {
       return "not_in_allowed_route_ids";
     }
@@ -2352,6 +2373,17 @@ export class LLMSchedulerDO extends DurableObjectBase {
     return true;
   }
 
+  /** Routes that still owe `job` a turn: the full catalog at its configured limits and measured
+   * ratios, not the pause-filtered claim catalog, live ledger or learned ceilings. A route that is
+   * busy, paused or out of quota still has its turn. */
+  _routesOwingATurn(job, catalog, now) {
+    return routesEligibleFor(job, catalog, catalog, this._sizingResolver(
+      now,
+      (route) => withoutLearnedCeilings({ ...route, ...this._routeRow(route.route_id) }),
+      new Map()
+    ));
+  }
+
   _maxJobsPerRoutePerBundle() {
     return this._envInt("MAX_JOBS_PER_ROUTE_PER_BUNDLE", 4);
   }
@@ -2450,9 +2482,6 @@ export class LLMSchedulerDO extends DurableObjectBase {
   }
 
   /** Output-limit retries for a job pinned to one model: the cut-off is the model's, so it recurs. */
-  _maxSingleModelOutputBudgetRetries() {
-    return this._envInt("MAX_SINGLE_MODEL_OUTPUT_BUDGET_RETRIES", 1);
-  }
 
   /** Maximum route-only cooldown applied after a final post-Gateway 5xx. */
   _max5xxBackoffMs() {
@@ -3541,7 +3570,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
                  lease_expires_at = NULL, bundle_id = NULL, attempts = 0,
                  transient_retry_count = 0, queue_models = ?, size_excluded_routes = NULL,
                  quota_excluded_routes = NULL,
-                 response_timeout_routes = NULL, busy_ms = 0,
+                 response_timeout_routes = NULL, busy_ms = 0, route_turns = NULL,
                  decision_batch_mode = ?,
                  created_at = ?, updated_at = ?
                WHERE id = ?`,
@@ -6516,9 +6545,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
     const routesByModel = dispatchLimits?.model_routes_map || {};
     const catalog = dispatchLimits?.routes_by_id || {};
 
-    const sizeExcluded = sizeExcludedRoutes(job);
+    const turned = turnedRouteIds(job);
     const quotaExcluded = quotaExcludedRoutes(job);
-    const timeoutExcluded = timeoutExcludedRoutes(job);
     const models = new Set();
     for (const rawModel of allowedModels) {
       if (typeof rawModel !== "string" || rawModel.trim() === "") continue;
@@ -6530,9 +6558,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
         if (!route) return false;
         // A route that already rejected this job for size can no longer take it, so a model all of
         // whose routes did is not an index entry for it.
-        if (sizeExcluded.has(routeId)) return false;
+        if (turned.has(routeId)) return false;
         if (quotaExcluded.has(routeId)) return false;
-        if (timeoutExcluded.has(routeId)) return false;
         if (!allowPaid && !route.free && route.dispatch_mode !== "cloud_run_batch") return false;
         // Index by context capability only. The claim path has live calibration and accepted
         // sizes; a static ceiling here can hide a route that has actually served this input.
@@ -7105,7 +7132,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         sql.exec(
           `UPDATE jobs SET state='failed', terminal_reason=?, terminal_catalog_digest=?,
            updated_at=? WHERE id=? AND state='queued'`,
-          timeoutExcludedRoutes(job).size > 0 ? "timeout_recovery_exhausted"
+          timedOutOrInvalid(job) ? "split_required"
             : quotaExcludedRoutes(job).size > 0
               ? (job.purpose === "topic-tags:tagger"
                 ? "tag_quota_recovery_exhausted" : "quota_recovery_exhausted")
@@ -8430,6 +8457,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       const drainCandidates = [];
       const drainJobIds = new Set();
       // Jobs too large for every route that can serve them now, even with the ceiling tolerance.
+      const unlearnedJobIds = new Set(); // jobs tried past learned ceilings (review/78 §4.1)
       const oversizeJobs = [];
       const oversizeJobIds = new Set();
       // Queued jobs this claim read that no route would take at all: job id -> the model index it
@@ -8552,12 +8580,28 @@ export class LLMSchedulerDO extends DurableObjectBase {
           // Stable sort preserves the caller's allowed_models order when live capacity ties.
           const sizeBand = (route) =>
             this._routeSizeBand(getMergedRoute(route), job.prompt_family, calibrationCache, now);
-          const eligibleRoutes = this._preferredModelRoutes(job, routesEligibleFor(
+          let jobRoutes = routesEligibleFor(
+            job, dispatchLimits, this._dispatchLimits(), sizingFor
+          );
+          // Refused everywhere by learned ceilings alone: they come from other jobs, so this job
+          // gets its own try against the configured limits (review/78 §4.1).
+          let unlearned = false;
+          if (jobRoutes.length === 0 && this._exceedsEveryLiveCeiling(
             job,
-            dispatchLimits,
-            this._dispatchLimits(),
-            sizingFor
-          ), dispatchLimits, (route) =>
+            routesEligibleFor(job, structuralCatalog, structuralCatalog,
+              (route, candidate) => ({ ...sizingFor(route, candidate), skipSizeGate: true })
+            ).map(getMergedRoute),
+            calibrationCache
+          )) {
+            jobRoutes = routesEligibleFor(job, dispatchLimits, this._dispatchLimits(),
+              (route, candidate) => {
+                const sizing = sizingFor(route, candidate);
+                return { ...sizing, route: withoutLearnedCeilings(sizing.route || route) };
+              });
+            unlearned = jobRoutes.length > 0;
+          }
+          const asGated = (route) => (unlearned ? withoutLearnedCeilings(route) : route);
+          const eligibleRoutes = this._preferredModelRoutes(job, jobRoutes, dispatchLimits, (route) =>
             Boolean(healthGate(route, chosen.filter((c) => c.route.route_id === route.route_id).length))
           ).sort((left, right) => {
             const leftPlan = modelPlansByModel.get(left.model);
@@ -8661,7 +8705,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
               continue;
             }
 
-            const merged = provisionalRoutes.get(route.route_id) || getMergedRoute(route);
+            const ledgered = provisionalRoutes.get(route.route_id) || getMergedRoute(route);
+            const merged = asGated(ledgered);
             const options = capacityOptions(route, job);
             const gate = {};
             if (!routeHasCapacityFor(merged, job, now, windowSeconds, { ...options, gate })) {
@@ -8685,19 +8730,20 @@ export class LLMSchedulerDO extends DurableObjectBase {
                   ceilingTolerance: true,
                 })
               ) {
-                drainCandidates.push({ job, route });
+                drainCandidates.push({ job, route, unlearned });
                 drainJobIds.add(job.id);
               }
               continue;
             }
             chosen.push({ job, route });
+            if (unlearned) unlearnedJobIds.add(job.id);
             chosenJobIds.add(job.id);
             seenRoutes.add(route.route_id);
             const waitResult = computeRouteLaneWait(merged, job, now, now, options);
             if (waitResult !== null) {
               provisionalRoutes.set(
                 route.route_id,
-                this._applyProvisionalReservation(merged, waitResult.reservation, waitResult.not_before_at)
+                this._applyProvisionalReservation(ledgered, waitResult.reservation, waitResult.not_before_at)
               );
             }
             acceptedForModel += 1;
@@ -8738,7 +8784,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
               (route, candidate) => ({ ...sizingFor(route, candidate), skipSizeGate: true })
             )
               .map(getMergedRoute);
-            if (this._exceedsEveryLiveCeiling(job, structuralRoutes, calibrationCache)) {
+            if (this._exceedsEveryLiveCeiling(
+              job, structuralRoutes.map(withoutLearnedCeilings), calibrationCache
+            )) {
               // A job indexed under several models can be read once per model; fail it once.
               oversizeJobs.push({ job, eligibleRoutes: structuralRoutes });
               oversizeJobIds.add(job.id);
@@ -8806,7 +8854,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         sql.exec(
           `UPDATE jobs SET state='failed', terminal_reason=?,
            terminal_catalog_digest=?, updated_at=? WHERE id=?`,
-          timeoutExcludedRoutes(job).size > 0 ? "timeout_recovery_exhausted"
+          timedOutOrInvalid(job) ? "split_required"
             : quotaExcludedRoutes(job).size > 0
               ? (job.purpose === "topic-tags:tagger"
                 ? "tag_quota_recovery_exhausted" : "quota_recovery_exhausted") : "unadmissible",
@@ -8873,7 +8921,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       // route down, which bounds the cost of a wrong guess to one call.
       if (chosen.length === 0 && drainCandidates.length > 0) {
         const drainedByProvider = new Map();
-        for (const { job, route } of drainCandidates) {
+        for (const { job, route, unlearned } of drainCandidates) {
           if (chosen.length >= bundleJobLimit) break;
           if (seenRoutes.has(route.route_id)) continue;
           if (seenRoutes.size >= maxConcurrentLanes) break;
@@ -8891,6 +8939,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
             continue;
           }
           chosen.push({ job, route, drain: true });
+          if (unlearned) unlearnedJobIds.add(job.id);
           chosenJobIds.add(job.id);
           seenRoutes.add(route.route_id);
           drainedByProvider.set(route.provider, providerDrained + 1);
@@ -8956,7 +9005,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
           const providerLedger = route.provider
             ? getMergedProvider(route.provider, providerCfg)
             : null;
-          const waitResult = computeRouteLaneWait(workingRoute, job, laneTime, now, {
+          const laneRoute = unlearnedJobIds.has(job.id)
+            ? withoutLearnedCeilings(workingRoute) : workingRoute;
+          const waitResult = computeRouteLaneWait(laneRoute, job, laneTime, now, {
             estimateFloor,
             inputRatio,
             admitRatio,
@@ -9619,18 +9670,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
         const busyMs = Number.isFinite(result.actual_start_at) && Number.isFinite(result.actual_end_at)
           ? Math.max(0, Math.round(result.actual_end_at - result.actual_start_at)) : 0;
 
-        // A job with configured backup_models must actually survive long enough to try them.
-        // Every class-specific retry ceiling below (MAX_5XX_RETRIES, MAX_UPSTREAM_CAPACITY_RETRIES)
-        // is tuned for a job with no fallback -- confirmed live: a raw 5xx (e.g. NVIDIA's own
-        // "Service temporarily overloaded" 503) classifies as `server_error` (classify.js's HTTP
-        // 5xx rule runs before any 429/400 check), gated by MAX_5XX_RETRIES=1, i.e. only 2 total
-        // attempts before terminal failure -- nowhere near a `backup_after_attempts` in the 5-20
-        // range backupModelsActive (routes.js) expects. Without this, backups configured for
-        // exactly this failure mode would almost never actually be reached. Once backups are
-        // configured, every ceiling below is raised to `backup_after_attempts + <its own normal
-        // budget>`: the job survives (at minimum) to backup eligibility on `attempts` alone, then
-        // gets its ordinary per-class retry allowance again while a backup model is in play,
-        // rather than an untested, unbounded extension.
+        // Whether a job is retried depends on the routes that still owe it a turn (review/78 §4.1).
+        // The counted ceilings below bound only calls that never reached a provider; a job with
+        // backups gets at least `backup_after_attempts` of them.
         const backupPolicy = jobPolicy(job);
         const backupAfterAttempts =
           Array.isArray(backupPolicy?.backup_models) &&
@@ -9662,14 +9704,6 @@ export class LLMSchedulerDO extends DurableObjectBase {
           result.provider_status_code >= 500 &&
           result.provider_status_code <= 599 &&
           !isUpstreamClass;
-        // A 402 requeues rather than failing: the route is blocked below, so the job cannot
-        // re-probe it, and it runs on an overflow route or once the cooldown clears. It shares
-        // the 5xx retry budget so a route that stays 402 across every cooldown cannot requeue a
-        // job forever -- v1 bounds the same case with `attempts < maxAttempts`.
-        const isPaymentRequired =
-          result.outcome === "retryable_error" &&
-          result.provider_status_code === 402 &&
-          job.transient_retry_count < _retryCeiling(this._max5xxRetries());
         // A 400 only ever arrives as `retryable_error` when the dispatcher read the body and found
         // the provider blaming its own upstream (see gateway.js's upstreamCapacityFailure). The DO
         // never sees payloads, so the pair (retryable_error, 400) is the whole signal here. The
@@ -9707,7 +9741,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         const isSizeRejection = result.failure_class === "route_input_limit";
         const isRouteInputLimit = isSizeRejection || isPromptCap;
         const isRouteExcluded =
-          isSizeRejection || isContentPolicyViolation || isOutputBudgetExhausted;
+          isRouteInputLimit || isContentPolicyViolation || isOutputBudgetExhausted;
         // The route's model is retired (410 -- classify.js rule 8). Not this job's fault, so it
         // draws on the larger upstream budget and the route itself is stood down for hours.
         const isRouteUnavailable = result.failure_class === "route_unavailable";
@@ -9754,113 +9788,77 @@ export class LLMSchedulerDO extends DurableObjectBase {
             ...route, ...this._getOrCreateRouteLedger(route.route_id, now, route),
           }), new Map())
         ).length : 0;
-        // Providers have different execution speeds. Two deadlines exhaust only this physical
-        // route for this packet; try fitting siblings without consuming their timeout allowance.
-        // Full-catalog checks keep temporarily busy/paused siblings queued until they can start.
-        const timeoutRoutesLeft = isResponseTimeout ? routesEligibleFor(
-          { ...job, response_timeout_routes: nextResponseTimeoutRoutes }, catalog, catalog,
-          this._sizingResolver(now, route => ({
-            ...route,
-            ...this._routeRow(route.route_id),
-          }), new Map())
-        ).length : 0;
-        // Routes of the job's model pool that have not yet rejected it. None left: it fails to its
-        // producer (terminal_reason input_too_large or content_policy_violation), which re-plans.
-        const sizeRoutesLeft = isRouteExcluded
-          ? routesEligibleFor(
-              { ...job, size_excluded_routes: nextSizeExcludedRoutes,
-                quota_excluded_routes: nextQuotaExcludedRoutes,
-                response_timeout_routes: nextResponseTimeoutRoutes },
-              this._dispatchLimits(),
-              this._dispatchLimits(),
-              this._sizingResolver(
-                now,
-                (route) => ({
-                  ...route,
-                  ...this._getOrCreateRouteLedger(route.route_id, now, route),
-                }),
-                new Map()
-              )
-            ).length
-          : 0;
-        // An upstream/gateway failure is by definition not this job's fault and recurs on its own
-        // schedule, so it gets its own, larger budget rather than sharing the single 5xx slot.
-        // With MAX_5XX_RETRIES=1 shared across every transient cause, two unrelated upstream
-        // blips destroyed a job that had done nothing wrong -- 26 such events landed on just two
-        // routes on 2026-09-09 alone.
-        // A provider saying its pool is full (upstream_capacity: a capacity 429, 503 or 529) is
-        // retried without limit and without spending the job's transient budget: NVIDIA answered
-        // 4 of 7 calls with 529 "Service temporarily overloaded" and the 5th went through
-        // (2026-11-19 probe), and a production MiniMax run took 8 capacity 503s beside 6
-        // successes. Failing such a job only sends it back to the producer, whose terminal-failure
-        // limit then blocks the recipe. The route's escalating cooldown (below) bounds the call
-        // rate instead. Gateway limits and empty/invalid structured replies keep the budget.
+        // Which of this job's route turns the failure uses up (review/78 §4.1). Capacity, rate
+        // limits, gateway limits, payment and a withdrawn route are the provider's state, not a
+        // verdict on the job: it waits, however long, and those never use a turn.
+        const status = result.provider_status_code;
+        const failedCall = result.outcome === "retryable_error" || result.outcome === "terminal_error";
+        const reachedProvider = uncountedAttempt === 0 && failedCall;
+        const isInvalidReply = result.failure_class === "structured_output_empty" ||
+          result.failure_class === "structured_output_invalid";
+        const isRequestDefect = result.failure_class === "request_defect" || (!result.failure_class &&
+          Number.isInteger(status) && status >= 400 && status < 500 &&
+          ![402, 429].includes(status) && !isUpstreamCapacityFailure);
+        const isProviderWait = failedCall && !isRouteExcluded && !isResponseTimeout &&
+          !isInvalidReply && !isRequestDefect &&
+          (result.failure_class === "upstream_capacity" || result.failure_class === "gateway_limit" ||
+            isUpstreamCapacityFailure || isRouteUnavailable || status === 429 || status === 402);
+        const turnKind = isResponseTimeout ? "timeout"
+          : isRouteExcluded ? "size"
+          : !reachedProvider || isProviderWait || isQuotaRejection ? null
+          : isInvalidReply ? "invalid"
+          : isRequestDefect ? "defect"
+          : "server_error";
+        const turns = routeTurns(job);
+        const hadDefect = [...turns.values()].some((counts) => counts.defect > 0);
+        if (job.lease_route_id &&
+            (["invalid", "defect", "server_error"].includes(turnKind) || isContentPolicyViolation)) {
+          const counts = { ...turns.get(job.lease_route_id) };
+          const key = isContentPolicyViolation ? "policy" : turnKind;
+          counts[key] = (counts[key] || 0) + 1;
+          turns.set(job.lease_route_id, counts);
+        }
+        // A provider wait uses no turn, but the route has had its first try: it must not go on
+        // holding back a timed-out sibling's second one.
+        if (job.lease_route_id && reachedProvider && isProviderWait && !turns.has(job.lease_route_id)) {
+          turns.set(job.lease_route_id, { tried: 1 });
+        }
+        const nextRouteTurns = turns.size > 0 ? JSON.stringify(Object.fromEntries(turns)) : null;
+        const afterFailure = {
+          ...job,
+          size_excluded_routes: nextSizeExcludedRoutes,
+          quota_excluded_routes: nextQuotaExcludedRoutes,
+          response_timeout_routes: nextResponseTimeoutRoutes,
+          route_turns: nextRouteTurns,
+        };
+        // Full catalog at its configured limits, not the pause-filtered claim catalog, live ledger
+        // or learned ceilings: a route that is busy, paused or out of quota still has its turn.
+        const turnRoutesLeft = turnKind && job.lease_route_id
+          ? this._routesOwingATurn(afterFailure, catalog, now).length : 0;
+        // What is left are calls that never reached a provider (an unreadable payload, an unknown
+        // route, a transport failure): nothing to move on from, so they keep a bounded budget.
         const isUpstreamCapacity = result.failure_class === "upstream_capacity";
-        const isUpstreamRetryable =
-          isUpstreamClass &&
-          (isUpstreamCapacity ||
-            job.transient_retry_count < _retryCeiling(this._maxUpstreamCapacityRetries()));
-        const isRateLimitTerminal =
-          result.provider_status_code === 429 &&
-          job.transient_retry_count < _retryCeiling(this._max5xxRetries());
-        const shouldRetry5xx =
-          isTransientRouteFailure &&
-          job.transient_retry_count < _retryCeiling(this._max5xxRetries());
-        const shouldRetryRouteInputLimit = isSizeRejection
-          ? sizeRoutesLeft > 0
-          : isPromptCap &&
-            job.transient_retry_count < _retryCeiling(this._maxUpstreamCapacityRetries());
-        const shouldRetryContentPolicy = isContentPolicyViolation && sizeRoutesLeft > 0;
-        const shouldRetryRouteUnavailable =
-          isRouteUnavailable &&
-          job.transient_retry_count < _retryCeiling(this._maxUpstreamCapacityRetries());
-        // A job pinned to one model (every per_model judge lane, review/49 "Dispatch
-        // requirements") has no other route or model to move to, so the same cut-off recurs on
-        // each retry: it gets a small ceiling and fails to its producer, which re-plans it. The
-        // ceiling reads the shared transient count, so an earlier upstream blip can spend it; that
-        // only fails the job one retry sooner, and the producer's re-plan is the intended recovery.
-        const allowedModels = Array.isArray(backupPolicy?.allowed_models)
-          ? new Set(backupPolicy.allowed_models)
-          : null;
-        const isSingleModelJob =
-          allowedModels !== null && allowedModels.size === 1 && backupAfterAttempts === 0;
-        const shouldRetryOutputBudget =
-          isOutputBudgetExhausted &&
-          sizeRoutesLeft > 0 &&
-          job.transient_retry_count < (isSingleModelJob
-            ? this._maxSingleModelOutputBudgetRetries()
-            : _retryCeiling(this._maxUpstreamCapacityRetries()));
-        // A classified size rejection is decided only by whether a sibling route is left: it may
-        // arrive as a retryable 4xx/5xx outcome, and the transient predicates must not requeue a
-        // job with no route left (or spend their budget on one that has).
-        const shouldRequeue = isSizeRejection
-          ? shouldRetryRouteInputLimit
-          : isContentPolicyViolation
-            ? shouldRetryContentPolicy
-            : isQuotaRejection ? quotaRoutesLeft > 0
-            : isResponseTimeout ? timeoutRoutesLeft > 0
-            : shouldRetryOutputBudget ||
-              shouldRetryRouteUnavailable ||
-              shouldRetry5xx ||
-              shouldRetryRouteInputLimit ||
-              isPaymentRequired ||
-              isRateLimitTerminal ||
-              isUpstreamRetryable;
+        const shouldRetryUnsent =
+          (isUpstreamClass &&
+            job.transient_retry_count < _retryCeiling(this._maxUpstreamCapacityRetries())) ||
+          (isTransientRouteFailure &&
+            job.transient_retry_count < _retryCeiling(this._max5xxRetries()));
+        const shouldRequeue = turnKind
+          ? turnRoutesLeft > 0
+          : isQuotaRejection ? quotaRoutesLeft > 0
+          : isProviderWait || shouldRetryUnsent;
 
         // Route health ladder class (review/58 WP3b, route_health.js): only a call that reached
         // the provider counts. A 4xx with no class is the request_defect the failure cells below
         // record; a 429 is pacing, not route health (an upstream_capacity 429 still counts).
-        const status = result.provider_status_code;
-        const reachedProvider = uncountedAttempt === 0 &&
-          (result.outcome === "retryable_error" || result.outcome === "terminal_error");
+        // A job's second request defect is evidently the job's, so it does not count against the
+        // route: trying every route must not stand healthy ones down.
         const healthClass = reachedProvider ? healthClassFor({
           isResponseTimeout,
           // Checked after the timeout class, so a gateway 504/524 counts as a timeout only.
           isCapacity: result.failure_class === "upstream_capacity" || isUpstreamCapacityFailure ||
             isFinal5xx,
-          isDefect: result.failure_class === "request_defect" || (!result.failure_class &&
-            Number.isInteger(status) && status >= 400 && status < 500 &&
-            ![402, 429].includes(status) && !isUpstreamCapacityFailure),
+          isDefect: isRequestDefect && !hadDefect,
         }) : null;
 
         if (result.outcome === "retryable_error" || result.outcome === "terminal_error") {
@@ -9952,22 +9950,25 @@ export class LLMSchedulerDO extends DurableObjectBase {
             size_excluded_routes: nextSizeExcludedRoutes,
             quota_excluded_routes: nextQuotaExcludedRoutes,
             response_timeout_routes: nextResponseTimeoutRoutes,
+            route_turns: nextRouteTurns,
           });
           sql.exec(
             `UPDATE jobs SET state='queued', lease_token=NULL, lease_route_id=NULL,
                              lease_expires_at=NULL, bundle_id=NULL, transient_retry_count=?,
                              queue_models=?, size_excluded_routes=?, quota_excluded_routes=?,
-                             response_timeout_routes=?,
+                             response_timeout_routes=?, route_turns=?,
                              attempts = MAX(0, attempts - ?), busy_ms = busy_ms + ?, updated_at=?
              WHERE id=?`,
             // Job-local exclusions have a finite route bound, and a capacity refusal is the
             // provider's, not the job's: both preserve the transient budget.
-            isRouteExcluded || isQuotaRejection || isResponseTimeout || isUpstreamCapacity
+            isRouteExcluded || isQuotaRejection || isResponseTimeout || isUpstreamCapacity ||
+              turnKind === "invalid" || turnKind === "defect"
               ? (job.transient_retry_count || 0) : nextTransientRetryCount,
             JSON.stringify(queueModels),
             nextSizeExcludedRoutes,
             nextQuotaExcludedRoutes,
             nextResponseTimeoutRoutes,
+            nextRouteTurns,
             attemptRefund,
             busyMs,
             now,
@@ -9990,23 +9991,20 @@ export class LLMSchedulerDO extends DurableObjectBase {
                              updated_at=?,
                              terminal_reason = COALESCE(?, terminal_reason), terminal_diagnostic=?,
                              size_excluded_routes=?, quota_excluded_routes=?,
-                             response_timeout_routes=?
+                             response_timeout_routes=?, route_turns=?
              WHERE id=?`,
             newState,
             attemptRefund,
             busyMs,
             now,
-            isContentPolicyViolation && newState === "failed"
-              ? "content_policy_violation"
-              : newState === "failed" && (isResponseTimeout ||
-                isSizeRejection && [...timeoutCounts.values()].some(count => count >= 2))
-                ? "timeout_recovery_exhausted"
-                : newState === "failed" &&
-                  (isQuotaRejection || isSizeRejection && quotaExcluded.size > 0)
+            newState !== "failed" ? null
+              : isQuotaRejection || isSizeRejection && quotaExcluded.size > 0
                 ? (job.purpose === "topic-tags:tagger"
                     ? "tag_quota_recovery_exhausted" : "quota_recovery_exhausted")
-                : isSizeRejection && newState === "failed" ? "input_too_large"
-                : newState === "failed" && /^[a-z0-9_]{1,60}$/.test(result.failure_class || "")
+                // Every route had its turn and smaller packets could help (review/78 §4.1).
+                : turnKind && splitWorthy(afterFailure) ? "split_required"
+                : isContentPolicyViolation ? "content_policy_violation"
+                : /^[a-z0-9_]{1,60}$/.test(result.failure_class || "")
                   ? `provider_${result.failure_class}` : null,
             newState === "failed" ? JSON.stringify({
               outcome: result.outcome,
@@ -10021,6 +10019,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
             nextSizeExcludedRoutes,
             nextQuotaExcludedRoutes,
             nextResponseTimeoutRoutes,
+            nextRouteTurns,
             result.job_id
           );
         }
@@ -10905,27 +10904,30 @@ export class LLMSchedulerDO extends DurableObjectBase {
         });
       }
 
-      const backupPolicy = parseJsonObject(job.policy_json, {});
-      const backupAfterAttempts =
-        Number.isInteger(backupPolicy.backup_after_attempts) &&
-        backupPolicy.backup_after_attempts > 0
-          ? backupPolicy.backup_after_attempts
-          : 0;
-      const retryCeiling =
-        backupAfterAttempts > 0
-          ? backupAfterAttempts + this._maxUpstreamCapacityRetries()
-          : this._maxUpstreamCapacityRetries();
-      const shouldRequeue = (job.transient_retry_count || 0) < retryCeiling;
+      const catalog = this._dispatchLimits();
+      const turns = routeTurns(job);
+      if (routeId) {
+        const counts = { ...turns.get(routeId) };
+        counts.invalid = (counts.invalid || 0) + 1;
+        turns.set(routeId, counts);
+      }
+      const nextRouteTurns = turns.size > 0 ? JSON.stringify(Object.fromEntries(turns)) : null;
+      const afterFailure = { ...job, route_turns: nextRouteTurns };
+      // With no route on record there is no turn to use, so a bounded count stands in.
+      const shouldRequeue = routeId
+        ? this._routesOwingATurn(afterFailure, catalog, now).length > 0
+        : (job.transient_retry_count || 0) < this._maxUpstreamCapacityRetries();
 
       if (shouldRequeue) {
         const nextTransientRetryCount = (job.transient_retry_count || 0) + 1;
-        const queueModels = this._modelsToIndex(job);
+        const queueModels = this._modelsToIndex(afterFailure);
         sql.exec(
           `UPDATE jobs SET state='queued', result_key=NULL, lease_token=NULL, lease_route_id=NULL,
                            lease_expires_at=NULL, bundle_id=NULL, transient_retry_count=?,
-                           queue_models=?, updated_at=?
+                           route_turns=?, queue_models=?, updated_at=?
            WHERE id=? AND state='completed' AND result_key=?`,
           nextTransientRetryCount,
+          nextRouteTurns,
           JSON.stringify(queueModels),
           now,
           id,
@@ -10941,8 +10943,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
         return { status: "requeued", id, failure_class: failureClass };
       }
 
-      const catalog = this._dispatchLimits();
       const leasedModel = routeId ? modelForRouteId(routeId, catalog) : null;
+      const terminalReason = routeId ? "split_required" : `provider_${failureClass}`;
       const diagnostic = JSON.stringify({
         outcome: "retryable_error",
         status: 200,
@@ -10952,10 +10954,11 @@ export class LLMSchedulerDO extends DurableObjectBase {
         attempts: job.attempts,
       });
       sql.exec(
-        `UPDATE jobs SET state='failed', result_key=NULL, terminal_reason=?,
+        `UPDATE jobs SET state='failed', result_key=NULL, terminal_reason=?, route_turns=?,
                          terminal_diagnostic=?, updated_at=?
          WHERE id=? AND state='completed' AND result_key=?`,
-        `provider_${failureClass}`,
+        terminalReason,
+        nextRouteTurns,
         diagnostic,
         now,
         id,
@@ -10965,7 +10968,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         "failed_today = failed_today + ?, completed_today = MAX(0, completed_today - 1)",
         1
       );
-      return { status: "failed", id, failure_class: failureClass };
+      return { status: "failed", id, failure_class: failureClass, terminal_reason: terminalReason };
     });
   }
 

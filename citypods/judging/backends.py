@@ -50,6 +50,8 @@ class Item:
     order: str = ""
     # Set when an answer is collected from a pending marker: the qid the question was asked with.
     asked_qid: str = ""
+    # Most items a packet holding this one may carry, after a larger one failed; 0 means no cap.
+    max_items: int = 0
 
     @property
     def qid(self) -> str:
@@ -372,7 +374,7 @@ class JevBackend:
             inputs={
                 "systemone": {"state": {}, "questions": questions},
                 "llm_policy": _policy(packet.purpose, packet.judge_model),
-                "packet": {"items": len(packet.items)},
+                "packet": {"items": len(packet.items), "splittable": len(packet.items) > 1},
                 "max_tokens": self.output_reservation,
             },
             recipe_hash=packet.recipe_hash,
@@ -665,7 +667,7 @@ class ChatJudgeBackend:
                 "messages": self._messages(packet.items),
                 "structured_output": JUDGE_REQUEST_CONTRACT,
                 "llm_policy": _policy(packet.purpose, packet.judge_model),
-                "packet": {"items": len(packet.items)},
+                "packet": {"items": len(packet.items), "splittable": len(packet.items) > 1},
                 "max_tokens": self.output_reservation,
                 "max_tokens_mode": "route_max",
             },

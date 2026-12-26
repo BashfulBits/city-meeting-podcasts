@@ -103,6 +103,24 @@ def drop_pending(subject: Any, marker: Mapping[str, Any]) -> None:
         entry.pop("pending", None)
 
 
+def pack_cap(subject: Any, question_id: str, judge_model: str) -> int:
+    """Most items a packet holding this question for this judge may carry; 0 means no cap."""
+    entry = _entry(subject, create=False)
+    caps = (entry or {}).get("pack_cap")
+    return int(caps.get(f"{question_id}|{judge_model}") or 0) if isinstance(caps, dict) else 0
+
+
+def set_pack_cap(subject: Any, question_id: str, judge_model: str, cap: int) -> None:
+    """Record that a larger packet failed; a later cap only ever gets smaller."""
+    current = pack_cap(subject, question_id, judge_model)
+    entry = _entry(subject, create=True)
+    caps = entry.get("pack_cap")
+    entry["pack_cap"] = {
+        **(caps if isinstance(caps, dict) else {}),
+        f"{question_id}|{judge_model}": min(cap, current) if current else cap,
+    }
+
+
 def unbuildable_key(question_id: str, judge_model: str, prompt_version: str, tier: str) -> str:
     return f"{question_id}|{judge_model}|{prompt_version}|{tier}"
 

@@ -47,3 +47,11 @@ def test_write_rows_writes_one_object_per_call_outside_state():
 def test_write_failure_never_raises(capsys):
     llm_packing.write_rows(_Storage(fail=True), [{"job_id": "a"}])
     assert "could not write 1 outcome row" in capsys.readouterr().out
+
+
+def test_only_a_packet_declared_splittable_is_splittable():
+    from citypods.compute.llm_packing import splittable
+
+    assert splittable({"packet": {"items": 2, "splittable": True}}) is True
+    assert splittable({"packet": {"items": 2}}) is False
+    assert splittable({}) is False

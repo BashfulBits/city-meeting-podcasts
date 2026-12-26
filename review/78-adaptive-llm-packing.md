@@ -266,9 +266,14 @@ has no local copy of. Rows carry no prompts or replies; readers de-duplicate by 
 per packet need each lane's own validation and come with Phase 2. Audit remedy is one evidence set
 per call and reports no item count. Deleting old rows comes with the Phase 3 report.
 
-### 8.2 PR 2: every eligible route first
+### 8.2 PR 2: every eligible route first (built)
 
-All in `workers/llm-dispatch-v2/src`.
+All in `workers/llm-dispatch-v2/src`. As built: claim-time failures keep `unadmissible` when only
+size refusals are recorded, because producers re-plan on that reason today; `max_tokens` and quota
+rules are unchanged; `MAX_SINGLE_MODEL_OUTPUT_BUDGET_RETRIES` is gone; a second request defect on
+one job does not move another route's health ladder. Until PR 3, `split_required` is an ordinary
+producer failure, so **merge PR 3 before or with this one**: a single-route lane now fails after one
+invalid reply instead of retrying eight times.
 
 | Where | Change |
 |---|---|
@@ -289,27 +294,29 @@ routes reaches all three before failing; paused, cooling and out-of-quota routes
 backup model is tried; second timeouts wait for first tries; learned ceilings never fail a job
 untried; a single-route job still ends; one defective job leaves route health unchanged.
 
-### 8.3 PR 3: split on failure
+### 8.3 PR 3: split on failure (built)
 
-| File | Change |
-|---|---|
-| `compute/llm.py` (~434) | Accept `terminal_reason` `split_required`. |
-| `compute/llm_deferred.py` | Marker gains `split_required: true`; new `needs_split()` is true for that or today's `unadmissible`. The parent does not count against the children. |
-| `tags.py` (~530) | Use `needs_split()`; `split_unadmissible_tag_request` already halves. |
-| `stages.py` moments (~2127) | Use `needs_split()`; `resplit_window` already halves. |
-| `stages.py` locator (~12962, ~13251) | Use `needs_split()`; `plan_split` already cuts the part budget to 70%. |
-| `judging/runner.py` (~660) | On `needs_split()`, keep `max_items` (half the parent's) and `split_depth` on each question; `PackedItem` packing honors them. |
-| `chapter-titles` (agenda and transcript), audit remedy | No split found. Add halving of the chapter or finding list at the packer. |
+A marker records `split_required: true`; `needs_split()` is true for that or `unadmissible`. A lane
+that can still make a packet smaller declares `inputs["packet"]["splittable"]`, and
+`terminal_failure_retry_allowed` then refuses the unchanged recipe, so the lane's refusal handler
+splits it. A packet that cannot shrink is retried as before. The parent's failures never count
+against the children.
 
-Depth limit 3. A single item that still needs a split is parked and listed in the record. A lane
-without a split function keeps today's behaviour, so lanes can land one at a time.
+| Lane | How it splits | Stops at |
+|---|---|---|
+| `tags.py` | `split_unadmissible_tag_request` halves chapters, then one chapter's segments | 3 generations, or one segment |
+| Moments, unsplit (`stages.py`) | Forced into time-window parts at 60% of the failed size, with `CITYPODS_MOMENTS_SPLIT` on | Too few segments |
+| Moments, split part | `resplit_window` halves it | Depth 3 or the segment floor |
+| Locator | `plan_split` cuts the part budget to 70% | One unit, a part budget of 20k tokens, or no smaller cut |
+| Judges | Each question of the failed packet keeps `pack_cap` (half the items) in the ledger; packing honors it | One item |
 
-Release old failures: `scripts/llm_release_split_markers.py`, dry run by default, clears
-`exhausted` markers whose reason is size-related. It runs in Actions, since the laptop key cannot
-write state.
+**Not splitting yet:** `chapter-titles` (agenda and transcript) and the audit remedy. No split
+function exists for them; a failed packet still moves to other routes and retries under the old
+rules. Splits are not yet listed in the outcome record (no `parent_recipe` or `split_depth`).
 
-Tests: per lane, a `split_required` marker yields two smaller recipes and never the parent again;
-depth limit parks; a marker from before this change behaves as today.
+Release old failures: `scripts/llm_release_split_markers.py`, or the `llm-release-split-markers`
+workflow (the laptop key cannot write state). Reports only unless applied. It deletes `exhausted`
+markers for invalid replies, output cuts and response timeouts, which other routes can now take.
 
 ### 8.4 Acceptance for Phase 1
 

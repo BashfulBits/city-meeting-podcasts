@@ -6,10 +6,24 @@ import { createMockSqlStorage, withTestReservations } from "./helpers.js";
 
 const LIMITS = {
   model_aliases: {},
-  model_routes_map: { "beatapi/glm-5.3-flash": ["beat-glm"] },
+  model_routes_map: { "beatapi/glm-5.3-flash": ["beat-glm", "beat-glm-2"] },
   routes_by_id: {
     "beat-glm": {
       route_id: "beat-glm",
+      model: "beatapi/glm-5.3-flash",
+      provider: "beatapi",
+      upstream_model: "glm-5.3-flash-free",
+      account_id: "primary",
+      rpm: 1,
+      rpd: 100,
+      tpm: 100000,
+      free: true,
+      input_context_limit: 128000,
+      output_context_limit: 65536,
+      stream_response: true,
+    },
+    "beat-glm-2": {
+      route_id: "beat-glm-2",
       model: "beatapi/glm-5.3-flash",
       provider: "beatapi",
       upstream_model: "glm-5.3-flash-free",
@@ -129,9 +143,9 @@ test("rejectResult requeues only matching completed rows, counts failure, and co
     { status: "ignored", reason: "stale" }
   );
 
-  // Exhausting retry ceiling fails the job terminally.
+    // A rejection from the last route left fails the job for splitting.
   sql.exec(
-    "UPDATE jobs SET state='completed', result_key='results/j1/tok2.sse', lease_route_id='beat-glm', transient_retry_count=2 WHERE id=?",
+    "UPDATE jobs SET state='completed', result_key='results/j1/tok2.sse', lease_route_id='beat-glm-2' WHERE id=?",
     jobId
   );
   const failed = await coordinator.rejectResult({
@@ -143,11 +157,12 @@ test("rejectResult requeues only matching completed rows, counts failure, and co
     status: "failed",
     id: jobId,
     failure_class: "structured_output_invalid",
+    terminal_reason: "split_required",
   });
   const finalRow = sql.exec("SELECT state, result_key, terminal_reason FROM jobs WHERE id=?", jobId)[0];
   assert.equal(finalRow.state, "failed");
   assert.equal(finalRow.result_key, null);
-  assert.equal(finalRow.terminal_reason, "provider_structured_output_invalid");
+  assert.equal(finalRow.terminal_reason, "split_required");
 });
 
 test("POST /v2/jobs:reject-result validates request and delegates to coordinator", async () => {
