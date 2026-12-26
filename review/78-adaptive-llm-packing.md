@@ -101,11 +101,12 @@ eligible route is left.
 |---|---|
 | Size refusal, output cut-off, content policy, request defect | after 1 |
 | Invalid or empty structured reply (including a rejected result) | after 1 |
-| Response timeout | after 2 |
+| Response timeout | after 2, and only once every other eligible route has had a first try |
 | Capacity, rate limit, server error, gateway limit, payment, route unavailable | never; the job waits |
 
-A job that only ever meets the last row ends on an age limit (proposed 72 h) as `expired`, which is
-not split.
+Waiting never fails a job: there is no age limit, because it could end a job that no route has
+tried. Long waits are reported by the Worker health report (`llm-worker-health-report.yml`), which
+lists queued age and healthy routes by lane, for a maintainer to act on.
 
 Where today's Worker breaks the rule (`coordinator.js`, 2026-12-25):
 
@@ -134,7 +135,20 @@ marked superseded and does not spend their retry budget. Depth limit 3. A single
 fails is parked and reported, never dropped. Lanes without a split function add one and, where
 replies must be joined, a merge.
 
-### 4.3 Packet ledger
+### 4.3 Keep the good answers
+
+Where a reply is a list of answers keyed by item, one bad answer must not discard the rest. Today
+`ChatJudgeBackend.parse` returns nothing if the reply fails validation, and the structured-output
+check before it rejects the whole reply.
+
+- Validate each item. Accept the valid ones, and re-plan only the missing or invalid ones.
+- Re-planned items try a route that has not answered them badly before going back to one that has.
+  An item that fails on every eligible route is parked and reported.
+- Split (§4.2) applies only when nothing in the reply is usable.
+- Both validation layers change. Lanes whose reply is one indivisible object are unaffected.
+- Cut-off replies come second: the Worker does not store them today.
+
+### 4.4 Packet ledger
 
 One record per packet, written payload-free to `state/llm_packing/`, one object per run.
 
@@ -147,7 +161,7 @@ Worker change: `jobs:poll-batch` returns `response_timeout_routes` and a new per
 written in the update that already touches the row, so it adds no row writes. Without it, a
 timeout followed by a successful failover looks free.
 
-### 4.4 Rungs
+### 4.5 Rungs
 
 A rung is a pair (maximum items, maximum input tokens). Each lane has a ladder with steps of about
 1.4x. Bounds:
@@ -165,7 +179,7 @@ affects all of them alike.
 recipes, so re-packing pending or finished work would submit it again. Each lane must show that a
 rung change does not do this before it is enabled.
 
-### 4.5 Score
+### 4.6 Score
 
 For each route that served a rung:
 
@@ -178,21 +192,21 @@ resource binds without being told. With no backlog, the same ratio (cost per val
 applies. If the Worker's row or request budget nears its stop, packet count is charged against it
 too.
 
-### 4.6 Moves
+### 4.7 Moves
 
 - Recent data counts more (half-life 3 days).
 - Move one step when a neighbor scores at least 10% better with at least 50 packets on each.
 - Fast step down: more than 30% size-related failures in the last 20 packets.
 - Too few samples: keep the current rung. Low-volume lanes may stay at their defaults for good.
 
-### 4.7 Per route
+### 4.8 Per route
 
 One packet may run on any route in its pool, so the packer sizes for the pool. The ledger also
 shows each route's success by rung. A route that keeps failing a rung that others complete gets a
 per-lane size preference, and the Worker tries it last for larger packets. It stays eligible
 (§4.1). The preference expires after 7 days.
 
-### 4.8 Failure of the tuner
+### 4.9 Failure of the tuner
 
 A missing, stale or invalid rung table means today's constants. `CITYPODS_ADAPTIVE_PACKING=0`
 disables it. Output caps stay fixed runaway guards and are not tuned.
@@ -203,12 +217,13 @@ Each ships and is useful alone.
 
 1. **Every eligible route first** (Worker, §4.1), then **split on failure** (§4.2) for every lane
    in §3. Release exhausted size-related markers for re-planning.
-2. **Ledger**, with the Worker fields and a report: success rate, time and items by lane, route
+2. **Keep the good answers** (§4.3), judge lanes first.
+3. **Ledger**, with the Worker fields and a report: success rate, time and items by lane, route
    and size.
-3. **Controlled sizes** on `judge:sibling` (most volume), all three rungs, no automatic moves.
+4. **Controlled sizes** on `judge:sibling` (most volume), all three rungs, no automatic moves.
    Answers whether smaller or larger wins.
-4. **Tuner** for `judge:sibling`, then one lane at a time.
-5. **Per-route preferences** (§4.7), only if the ledger shows routes that differ.
+5. **Tuner** for `judge:sibling`, then one lane at a time.
+6. **Per-route preferences** (§4.8), only if the ledger shows routes that differ.
 
 ## 6. Acceptance
 
@@ -223,7 +238,7 @@ Each ships and is useful alone.
 
 ## 7. Open questions
 
-- Does reply size follow item count, per lane? (Phase 3.)
-- Do bad-format replies fall with smaller packets? (Phases 1 and 2.)
+- Does reply size follow item count, per lane? (Phase 4.)
+- Do bad-format replies fall with smaller packets? (Phases 1 to 3.)
 - Why NVIDIA slots look about a third busy in gateway logs while work is queued. If slots sit
   idle, claim pacing limits throughput more than packet size does.
