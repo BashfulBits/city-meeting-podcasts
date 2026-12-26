@@ -3448,7 +3448,8 @@ def test_a_rule_subject_keeps_the_second_slot_sibling_it_already_has():
     assert runner._sibling_pool(ctx, NEMOTRON, DECISION, {NEMOTRON}) == SECOND_POOL
 
 
-def test_a_later_anchor_packs_first_but_takes_only_its_share_of_the_run_cap(monkeypatch):
+@pytest.mark.parametrize("limit, expected", [(2, 2), (36, 4)])  # its own limit; half the cap
+def test_a_later_anchor_packs_first_but_takes_only_its_limit(monkeypatch, limit, expected):
     from citypods.judging.backends import DeciderBackend
 
     monkeypatch.setattr(DeciderBackend, "max_items", 1)  # one packet per item
@@ -3456,10 +3457,11 @@ def test_a_later_anchor_packs_first_but_takes_only_its_share_of_the_run_cap(monk
     eps = [
         _episode(uid=f"ep-{i}", tags=[_rule_tag()], llm=[_llm_tag(id=f"g-{i}")]) for i in range(8)
     ]
-    stats = runner.run(eps, _two_anchor_ctx(dispatch, max_outstanding={"judge:anchor": 8}))
+    ctx = _two_anchor_ctx(dispatch, max_outstanding={"judge:anchor": 8}, later_anchor_packets=limit)
+    stats = runner.run(eps, ctx)
     anchors = [p.judge_model for p, _j in dispatch.submitted.values() if p.role == "anchor"]
     assert anchors[0] == DECIDER  # ahead of the primary's backlog
-    assert anchors.count(DECIDER) == 2  # 8 x 0.25
+    assert anchors.count(DECIDER) == expected
     assert anchors.count(DECISION) == 1  # the primary's one packet still goes
     assert stats.counts[f"run_cap_share:{DECIDER}"] == 1
 
