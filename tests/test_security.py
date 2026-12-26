@@ -36,6 +36,14 @@ def test_subprocess_redaction_strips_signed_queries_and_bearer_values():
     assert "Bearer <redacted>" in rendered_command
 
 
+def test_subprocess_redaction_strips_url_userinfo():
+    redacted = redact_subprocess_text(
+        "GET https://user:secret@example.gov/roster?token=secret-query failed"
+    )
+    assert redacted == "GET https://example.gov/roster failed"
+    assert "secret" not in redacted
+
+
 def _resolver(ip):
     return lambda host: [ip]
 

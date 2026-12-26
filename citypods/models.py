@@ -394,6 +394,8 @@ class MembershipRecord:
     sources: tuple[str, ...] = ()
     # Date the claim was observed when the source gives no term dates (minutes/agenda rows).
     observed_on: date | None = None
+    # True when the row is one current-roster snapshot, not a dated appointment term.
+    snapshot: bool = False
 
     def is_current(self, on: date | None = None) -> bool:
         """Return whether the term covers ``on`` (today by default).

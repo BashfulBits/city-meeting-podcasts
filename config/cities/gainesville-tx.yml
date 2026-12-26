@@ -9,4 +9,8 @@ aux_source:
   agenda_url: https://www.gainesville.tx.us/Archive.aspx?AMID=36
   minutes_url: https://www.gainesville.tx.us/Archive.aspx?AMID=37
   body: City Council
+membership_sources:
+- provider: citycouncil
+  source:
+    page_url: https://gainesville.tx.us/132/City-Council
 state: TX

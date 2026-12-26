@@ -12,7 +12,7 @@ membership_sources:
 - provider: legistar
   source:
     calendar_url: https://cityofdallas.legistar.com/Calendar.aspx
-- provider: ballotpedia
+- provider: citycouncil
   source:
-    page_url: https://ballotpedia.org/Dallas,_Texas
+    page_url: https://dallascityhall.com/government/Pages/contact_mcc.aspx
 state: TX

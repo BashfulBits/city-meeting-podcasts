@@ -8,6 +8,7 @@ import pytest
 
 from citypods.audit import (
     AGENDA_SETTLED_CHECK,
+    MEMBERSHIP_SOURCE_EMPTY_CHECK,
     WARN,
     ArchiveDiff,
     Finding,
@@ -20,6 +21,7 @@ from citypods.audit import (
     check_dormant_resumed,
     check_empty,
     check_meetings_url,
+    check_membership_sources,
     check_provider_error_rates,
     check_rehost_backlog,
     check_roster_quality,
@@ -34,6 +36,7 @@ from citypods.audit import (
     unique_audio_records,
 )
 from citypods.bodies import BodyInclusion
+from citypods.membership import MembershipRecord, MembershipSourceResult
 from citypods.models import Episode, FeedLifecycle
 from citypods.providers.base import ProviderError
 from citypods.records import audio_retry_stalled
@@ -249,6 +252,44 @@ def test_check_empty_message_includes_counts_and_cause():
     assert f is not None  # archive < min_meetings, so still files
     assert "fetched=1" in f.message
     assert "inferred:" in f.message
+
+
+def test_check_membership_sources_flags_a_zero_row_source():
+    outcomes = [
+        MembershipSourceResult("citycouncil", "https://example.gov/council"),
+        MembershipSourceResult(
+            "legistar",
+            "client=demo",
+            rows=(MembershipRecord(body="City Council", full_name="Pat Lee"),),
+        ),
+    ]
+    finding = check_membership_sources("demo-tx-council", outcomes)
+    assert finding is not None
+    assert finding.slug == "demo-tx-council"
+    assert finding.check == MEMBERSHIP_SOURCE_EMPTY_CHECK
+    assert finding.severity == WARN
+    assert "citycouncil" in finding.message
+    assert "https://example.gov/council" in finding.message
+    assert "returned 0 rows" in finding.message
+    assert "legistar" not in finding.message
+
+
+def test_check_membership_sources_passes_nonempty_sources_and_reports_errors():
+    ok = MembershipSourceResult(
+        "citycouncil",
+        "https://example.gov/council",
+        rows=(MembershipRecord(body="City Council", full_name="Pat Lee"),),
+    )
+    assert check_membership_sources("demo-tx-council", [ok]) is None
+
+    failed = MembershipSourceResult(
+        "citycouncil",
+        "https://example.gov/council",
+        error="ProviderError: 503",
+    )
+    finding = check_membership_sources("demo-tx-council", [failed])
+    assert finding is not None
+    assert "error=ProviderError: 503" in finding.message
 
 
 # ---------------------------------------------------------------------------
@@ -1157,6 +1198,104 @@ def test_audit_all_unexpected_evidence_only_skips_view_counts(monkeypatch, tmp_p
         now=NOW,
     )
     assert len(view_count_calls) == 0
+
+
+def test_audit_all_flags_empty_configured_membership_source(monkeypatch, tmp_path):
+    city = _city()
+    city.membership_sources = [
+        {"provider": "citycouncil", "source": {"page_url": "https://example.gov/council"}}
+    ]
+
+    class FeedProvider:
+        def fetch_episodes(self, source, **kwargs):
+            return []
+
+    class MembershipProvider:
+        capabilities = frozenset({"membership"})
+
+        def fetch_membership(self, source):
+            return []
+
+    monkeypatch.setattr("citypods.providers.get_provider", lambda _name: FeedProvider())
+    monkeypatch.setattr("citypods.membership.get_provider", lambda _name: MembershipProvider())
+
+    findings = audit_all([city], site_config={}, output_dir=tmp_path, now=NOW)
+    membership = [f for f in findings if f.check == MEMBERSHIP_SOURCE_EMPTY_CHECK]
+    assert len(membership) == 1
+    assert membership[0].slug == "x-tx"
+    assert "citycouncil" in membership[0].message
+    assert "https://example.gov/council" in membership[0].message
+
+
+def test_audit_all_fetches_distinct_sibling_membership_sources(monkeypatch, tmp_path):
+    council = _city()
+    council.slug = "town-council"
+    council.city_entity = "town-tx"
+    council.membership_sources = [
+        {"provider": "citycouncil", "source": {"page_url": "https://example.gov/council"}}
+    ]
+    library = _city()
+    library.slug = "town-library"
+    library.city_entity = "town-tx"
+    library.source = {"feed_url": "v"}
+    library.membership_sources = [
+        {"provider": "citycouncil", "source": {"page_url": "https://example.gov/library"}}
+    ]
+    seen: list[str] = []
+
+    class FeedProvider:
+        def fetch_episodes(self, source, **kwargs):
+            return []
+
+    class MembershipProvider:
+        capabilities = frozenset({"membership"})
+
+        def fetch_membership(self, source):
+            url = source["page_url"]
+            seen.append(url)
+            if url.endswith("/library"):
+                return []
+            return [MembershipRecord(body="City Council", full_name="Pat Lee")]
+
+    monkeypatch.setattr("citypods.providers.get_provider", lambda _name: FeedProvider())
+    monkeypatch.setattr("citypods.membership.get_provider", lambda _name: MembershipProvider())
+
+    findings = audit_all([council, library], site_config={}, output_dir=tmp_path, now=NOW)
+    membership = [f for f in findings if f.check == MEMBERSHIP_SOURCE_EMPTY_CHECK]
+    assert len(membership) == 1
+    assert membership[0].slug == "town-council"
+    assert "https://example.gov/library" in membership[0].message
+    assert sorted(seen) == [
+        "https://example.gov/council",
+        "https://example.gov/library",
+    ]
+
+
+def test_audit_all_skips_retired_city_membership_sources(monkeypatch, tmp_path):
+    city = _city()
+    city.lifecycle = FeedLifecycle(status="retired")
+    city.membership_sources = [
+        {"provider": "citycouncil", "source": {"page_url": "https://example.gov/council"}}
+    ]
+    calls: list[str] = []
+
+    class FeedProvider:
+        def fetch_episodes(self, source, **kwargs):
+            return []
+
+    class MembershipProvider:
+        capabilities = frozenset({"membership"})
+
+        def fetch_membership(self, source):
+            calls.append("membership")
+            return []
+
+    monkeypatch.setattr("citypods.providers.get_provider", lambda _name: FeedProvider())
+    monkeypatch.setattr("citypods.membership.get_provider", lambda _name: MembershipProvider())
+
+    findings = audit_all([city], site_config={}, output_dir=tmp_path, now=NOW)
+    assert [f for f in findings if f.check == MEMBERSHIP_SOURCE_EMPTY_CHECK] == []
+    assert calls == []
 
 
 _COUNCIL = ["Jane Doe", "Bob Chair", "Alice Smith"]

@@ -10,10 +10,12 @@ from pathlib import Path
 import pytest
 
 from citypods.config import load_city_configs
+from citypods.http import LIBRARY_USER_AGENT, USER_AGENT
 from citypods.membership import (
     DOCUMENT_MEMBERSHIP_LOOKBACK_DAYS,
     ballotpedia_city_page_url,
     fetch_city_membership,
+    fetch_configured_membership_source_outcomes,
     ingest_document_roster,
     ingest_provider_membership,
     load_membership,
@@ -26,6 +28,7 @@ from citypods.models import City, MembershipRecord
 from citypods.providers import get_provider
 from citypods.providers.ballotpedia import BallotpediaProvider, parse_city_page
 from citypods.providers.base import ProviderError
+from citypods.providers.citycouncil import CityCouncilProvider, parse_council_page
 from citypods.providers.clerkbase import ClerkBaseProvider, parse_board_members
 from citypods.providers.granicus import (
     GranicusProvider,
@@ -499,13 +502,24 @@ def test_actual_city_configs_configure_membership_sources():
     for city in cities:
         if city.membership_sources:
             sources[city.city_entity] = city.membership_sources
+    assert [row["provider"] for row in sources["addison-tx"]] == ["citycouncil"]
     assert [row["provider"] for row in sources["arlington-tx"]] == ["granicus", "ballotpedia"]
     assert [row["provider"] for row in sources["austin-tx"]] == ["legistar", "granicus"]
-    assert [row["provider"] for row in sources["dallas-tx"]] == ["legistar", "ballotpedia"]
+    assert [row["provider"] for row in sources["dallas-tx"]] == ["legistar", "citycouncil"]
     assert [row["provider"] for row in sources["denton-tx"]] == ["legistar", "granicus"]
     assert [row["provider"] for row in sources["fort-worth-tx"]] == ["clerkbase", "ballotpedia"]
+    assert [row["provider"] for row in sources["gainesville-tx"]] == ["citycouncil"]
     assert [row["provider"] for row in sources["pflugerville-tx"]] == ["legistar"]
     assert [row["provider"] for row in sources["san-antonio-tx"]] == ["ballotpedia"]
+    assert sources["addison-tx"][0]["source"]["page_url"] == (
+        "https://www.addisontx.gov/Government/City-Council"
+    )
+    assert sources["gainesville-tx"][0]["source"]["page_url"] == (
+        "https://gainesville.tx.us/132/City-Council"
+    )
+    assert sources["dallas-tx"][1]["source"]["page_url"] == (
+        "https://dallascityhall.com/government/Pages/contact_mcc.aspx"
+    )
     assert sources["san-antonio-tx"][0]["source"]["page_url"] == (
         "https://ballotpedia.org/San_Antonio,_Texas"
     )
@@ -590,6 +604,127 @@ def test_membership_feed_form_overrides_entity_form(tmp_path):
     city = load_city_configs(tmp_path, {})[0]
     assert [row["provider"] for row in city.membership_sources] == ["legistar"]
     assert city.membership_provider == "legistar"
+
+
+def test_citycouncil_city_domain_is_allowed_for_membership_source():
+    hosts = allowed_hosts_for_city("citycouncil", "https://www.gainesville.tx.us")
+    assert "*.gainesville.tx.us" in hosts
+    validate_city_sources(
+        "citycouncil",
+        {"page_url": "https://gainesville.tx.us/132/City-Council"},
+        "https://www.gainesville.tx.us",
+    )
+    with pytest.raises(SecurityError, match="not in the allowlist"):
+        validate_city_sources(
+            "citycouncil",
+            {"page_url": "https://evil.example/council"},
+            "https://www.gainesville.tx.us",
+        )
+
+
+def test_citycouncil_parses_opencities_directory_table_and_contact_list():
+    addison = b"""<div class="elected-official-list-container"><div class="grid">
+        <article><header><a href="https://www.addisontx.gov/Government/City-Council/Bruce-Arfsten">
+        <h2 class="list-item-title">Bruce Arfsten</h2></a> Mayor</header>
+        <p>Profile</p></article>
+        <article><header><a href="/Government/City-Council/Chris-DeFrancisco">
+        <h2 class="list-item-title">Chris DeFrancisco</h2></a> Mayor Pro Tempore</header>
+        <p>Profile</p></article></div></div>"""
+    rows = parse_council_page(addison, "https://www.addisontx.gov/Government/City-Council")
+    assert [(row.full_name, row.title) for row in rows] == [
+        ("Bruce Arfsten", "Mayor"),
+        ("Chris DeFrancisco", "Mayor Pro Tempore"),
+    ]
+    assert rows[0].source_url.endswith("/Government/City-Council/Bruce-Arfsten")
+    assert rows[1].source_url == (
+        "https://www.addisontx.gov/Government/City-Council/Chris-DeFrancisco"
+    )
+
+    gainesville = b"""<table><tr><th>Name</th><th>Position</th></tr>
+        <tr><td><a href="/Directory.aspx?EID=3"></a>
+        <a href="https://www.gainesville.tx.us/directory.aspx?EID=3">Linda Lewis</a></td>
+        <td>Ward 1</td><td>(940) 297-9414</td></tr>
+        <tr><td><a href="/Directory.aspx?EID=4">Dakota Nichols</a></td>
+        <td>Ward 2, Mayor Pro Tem</td><td>(940) 284-0398</td></tr></table>"""
+    rows = parse_council_page(gainesville, "https://gainesville.tx.us/132/City-Council")
+    assert [(row.full_name, row.title, row.person_id) for row in rows] == [
+        ("Linda Lewis", "Ward 1", "3"),
+        ("Dakota Nichols", "Ward 2, Mayor Pro Tem", "4"),
+    ]
+    assert rows[0].source_url == "https://www.gainesville.tx.us/directory.aspx?EID=3"
+    assert rows[1].source_url == "https://gainesville.tx.us/Directory.aspx?EID=4"
+
+    dallas = """<ul><li><a href="/government/citymayor/Pages/contact.aspx">
+        M\u200b\u200b\u200bayor&#58;&#160;Eric Johnson</a></li>
+        <li><a href="/government/citycouncil/district2/Pages/Contacts.aspx">
+        District 2\u200b&#58; Jesse Moreno (Mayor Pro Tem\u200b)</a></li></ul>""".encode()
+    rows = parse_council_page(
+        dallas, "https://dallascityhall.com/government/Pages/contact_mcc.aspx"
+    )
+    assert [(row.full_name, row.title) for row in rows] == [
+        ("Eric Johnson", "Mayor"),
+        ("Jesse Moreno", "District 2"),
+    ]
+    assert rows[1].source_url.endswith("/government/citycouncil/district2/Pages/Contacts.aspx")
+    assert all(row.snapshot for row in rows)
+    assert parse_council_page(b"<html><body>No roster</body></html>", "https://x.gov") == []
+
+
+def test_citycouncil_validation_and_fetch(monkeypatch):
+    provider = get_provider("citycouncil")
+    assert isinstance(provider, CityCouncilProvider)
+    assert "membership" in provider.capabilities
+    provider.validate_membership_source({"page_url": "https://example.gov/council"})
+    with pytest.raises(ValueError, match="page_url"):
+        provider.validate_membership_source({"page_url": "http://example.gov/council"})
+    with pytest.raises(ValueError, match="body"):
+        provider.validate_membership_source(
+            {"page_url": "https://example.gov/council", "body": "  "}
+        )
+
+    url = "https://www.addisontx.gov/Government/City-Council"
+    content = (
+        b'<article><header><a href="/council/Bruce-Arfsten">'
+        b'<h2 class="list-item-title">Bruce Arfsten</h2></a> Mayor</header></article>'
+    )
+
+    class _RecordingSession(_Session):
+        def __init__(self, get_map=None):
+            super().__init__(get_map)
+            self.headers: list[dict] = []
+
+        def get(self, target, **kwargs):
+            self.headers.append(kwargs.get("headers", {}))
+            return super().get(target, **kwargs)
+
+    session = _RecordingSession({url: _Response(content=content, url=url)})
+    monkeypatch.setattr("citypods.providers.citycouncil.make_session", lambda: session)
+    rows = provider.fetch_membership({"page_url": url, "body": "City Council"})
+    assert [(row.body, row.full_name, row.title) for row in rows] == [
+        ("City Council", "Bruce Arfsten", "Mayor")
+    ]
+    assert session.headers == [{"User-Agent": USER_AGENT}]
+
+    class _FallbackSession(_Session):
+        def __init__(self):
+            super().__init__()
+            self.headers: list[dict] = []
+
+        def get(self, target, **kwargs):
+            self.headers.append(kwargs.get("headers", {}))
+            if len(self.headers) == 1:
+                return _Response(status_code=403)
+            return _Response(content=content, url=url)
+
+    fallback = _FallbackSession()
+    monkeypatch.setattr("citypods.providers.citycouncil.make_session", lambda: fallback)
+    assert len(provider.fetch_membership({"page_url": url})) == 1
+    assert fallback.headers == [
+        {"User-Agent": USER_AGENT},
+        {"User-Agent": LIBRARY_USER_AGENT},
+    ]
+    assert provider.fetch_episodes({}) == []
+    assert provider.video_deeplink("x", 1) is None
 
 
 def test_clerkbase_city_domain_is_allowed_for_membership_source():
@@ -850,6 +985,66 @@ def test_membership_name_key_preserves_unicode_letters(tmp_path):
     assert names == {"Zoë Martin", "Zoé Martin", "李 娜"}
 
 
+def test_provider_snapshot_replaces_previous_current_roster(tmp_path):
+    assert (
+        ingest_provider_membership(
+            tmp_path,
+            "demo-tx",
+            [
+                MembershipRecord(
+                    body="City Council",
+                    full_name="Alice First",
+                    snapshot=True,
+                    observed_on=date(2026, 1, 1),
+                ),
+                MembershipRecord(
+                    body="City Council",
+                    full_name="Bob Old",
+                    snapshot=True,
+                    observed_on=date(2026, 1, 1),
+                ),
+            ],
+            provider="citycouncil",
+        )
+        == 2
+    )
+    assert query_members(tmp_path, "demo-tx", body="City Council", on=date(2025, 12, 31)) == []
+    assert {
+        row.full_name
+        for row in query_members(tmp_path, "demo-tx", body="City Council", on=date(2026, 2, 1))
+    } == {"Alice First", "Bob Old"}
+    assert (
+        ingest_provider_membership(
+            tmp_path,
+            "demo-tx",
+            [
+                MembershipRecord(
+                    body="City Council",
+                    full_name="Alice First",
+                    snapshot=True,
+                    observed_on=date(2026, 6, 1),
+                ),
+                MembershipRecord(
+                    body="City Council",
+                    full_name="Carol New",
+                    snapshot=True,
+                    observed_on=date(2026, 6, 1),
+                ),
+            ],
+            provider="citycouncil",
+        )
+        == 2
+    )
+    assert {
+        row.full_name
+        for row in query_members(tmp_path, "demo-tx", body="City Council", on=date(2026, 3, 1))
+    } == {"Alice First", "Bob Old"}
+    assert {
+        row.full_name
+        for row in query_members(tmp_path, "demo-tx", body="City Council", on=date(2026, 7, 1))
+    } == {"Alice First", "Carol New"}
+
+
 def test_membership_query_closes_a_superseded_open_ended_term(tmp_path):
     for end_date in (None, date(2024, 12, 31)):
         ingest_provider_membership(
@@ -934,6 +1129,41 @@ def test_sync_city_membership_uses_all_sources(tmp_path, monkeypatch):
     }
     assert names == {"City Council": "Sam Park", "Library Board": "Pat Lee"}
     assert sync_city_membership(city, tmp_path) == 0
+
+
+def test_configured_membership_source_outcomes_report_empty_sources(monkeypatch):
+    class _FakeProvider:
+        capabilities = frozenset({"membership"})
+
+        def fetch_membership(self, source):
+            if source.get("page_url"):
+                return []
+            return [MembershipRecord(body="City Council", full_name="Pat Lee")]
+
+    monkeypatch.setattr("citypods.membership.get_provider", lambda name: _FakeProvider())
+    city = City(
+        slug="foo-tx-city-council",
+        city_entity="foo-tx",
+        provider="granicus",
+        source={},
+        podcast_title="Foo",
+        podcast_author="Foo",
+        podcast_email="",
+        podcast_description="Foo",
+        membership_sources=[
+            {
+                "provider": "citycouncil",
+                "source": {"page_url": "https://example.gov/council"},
+            },
+            {"provider": "legistar", "source": {"client": "foo"}},
+        ],
+    )
+    outcomes = fetch_configured_membership_source_outcomes(city)
+    assert [(row.provider, row.count) for row in outcomes] == [
+        ("citycouncil", 0),
+        ("legistar", 1),
+    ]
+    assert outcomes[0].reference == "https://example.gov/council"
 
 
 def test_iqm2_board_page_parser_and_provider():

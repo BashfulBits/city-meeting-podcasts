@@ -424,6 +424,15 @@ _GUIDANCE: dict[str, str] = {
         "path — likely the site root, not a real meeting-archive page.\n\n"
         "**Common causes:** the city reorganized its website's page structure.\n\n"
     ),
+    "membership-source-empty": (
+        "**What this means:** a configured membership source in the city YAML returned zero "
+        "rows when the audit fetched it, so the city roster may have silently stopped updating.\n\n"
+        "**Common causes:** the city changed its roster page or API markup, moved or blocked the "
+        "URL, or the provider adapter no longer matches the page.\n\n"
+        "**Resolution:** check the configured source in the city YAML and run "
+        "`citypods doctor --city <slug>` locally to reproduce. Update the source URL or the "
+        "provider parser, then confirm a sync returns rows again."
+    ),
     "embedded-chapter-sync": (
         "**What this means:** a chaptered MP3's ID3 chapter tag, `<podcast:chapters>` JSON "
         "sidecar, notes TOC, or stored chapter plan disagree (or the hosted MP3 is unreadable).\n\n"
