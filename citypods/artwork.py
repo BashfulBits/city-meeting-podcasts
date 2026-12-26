@@ -170,14 +170,34 @@ def _resolve_colors(city: City) -> tuple[tuple[int, int, int], tuple[int, int, i
     return palette["primary"], palette["accent"]
 
 
+def _hue_gap(a: tuple[int, int, int], b: tuple[int, int, int]) -> float:
+    ha = colorsys.rgb_to_hls(*(channel / 255 for channel in a))[0] * 360
+    hb = colorsys.rgb_to_hls(*(channel / 255 for channel in b))[0] * 360
+    gap = abs(ha - hb)
+    return min(gap, 360 - gap)
+
+
+def _saturation(rgb: tuple[int, int, int]) -> float:
+    return colorsys.rgb_to_hls(*(channel / 255 for channel in rgb))[2]
+
+
 def logo_palette(logo: Image.Image, colors: Sequence[str] = (), seed: str = "") -> Palette:
     """Normal banner uses detected logo colors; duotone uses the city palette."""
     base = palette_from_colors(colors, seed)
-    detected = dominant_colors(logo, 2)
+    detected = [_hex_to_rgb(value) for value in dominant_colors(logo, 4)]
     if not detected:
         return base
-    primary = _hex_to_rgb(detected[0])
-    accent = _hex_to_rgb(detected[1]) if len(detected) > 1 else base["accent"]
+    primary = detected[0]
+    if colors and _hue_gap(primary, base["primary"]) <= 35:
+        primary = base["primary"]
+    accent = next(
+        (
+            cand
+            for cand in detected[1:]
+            if _saturation(cand) >= 0.25 and _hue_gap(cand, primary) >= 25
+        ),
+        base["accent"],
+    )
     return _finish_palette(primary, accent, base["duotone_dark"], base["duotone_light"])
 
 
