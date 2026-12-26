@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+fix: use a logo's own background color for the cover card
+
+Detect uniform opaque logo backgrounds from the border and fill the cover
+title area with that color instead of adding a brand-color tile inside the
+logo's square, which caused double-background borders.
+
 fix: render SVG logo candidates at high resolution
 
 Render SVG logos at a 1024 px long side (from their vector source) instead
