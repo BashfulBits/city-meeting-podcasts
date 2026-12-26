@@ -67,6 +67,7 @@ APT_PIN_HELPER="${REPO_ROOT}/scripts/ci/apt_pinned.sh"
 # shellcheck disable=SC1091
 . "${REPO_ROOT}/constraints/ffmpeg.env"
 FLAME_COMMIT="${FLAME_COMMIT:?FLAME_COMMIT missing from constraints/ffmpeg.env}"
+FLAME_REPO="${FLAME_REPO:?FLAME_REPO missing from constraints/ffmpeg.env}"
 FFMPEG_PATCH="${REPO_ROOT}/scripts/patches/ffmpeg-libmp3lame-flame.patch"
 # FLAME selects its portable vector quantizer only under Clang on little-endian x86. Keeping
 # this separate from FFmpeg's GCC build lets the quantizer use the intended vector path.
@@ -109,7 +110,7 @@ command -v "${FLAME_CC}" >/dev/null || {
 echo "== Building pinned FLAME libmp3lame ${FLAME_COMMIT:0:12} with ${FLAME_CC} =="
 "${FLAME_CC}" --version | head -1
 git init --quiet "${WORK_DIR}/flame-src"
-git -C "${WORK_DIR}/flame-src" remote add origin https://github.com/marcoarment/flame.git
+git -C "${WORK_DIR}/flame-src" remote add origin "${FLAME_REPO}"
 git -C "${WORK_DIR}/flame-src" fetch --quiet --depth 1 origin "${FLAME_COMMIT}"
 git -C "${WORK_DIR}/flame-src" checkout --quiet --detach FETCH_HEAD
 actual_flame_commit="$(git -C "${WORK_DIR}/flame-src" rev-parse HEAD)"

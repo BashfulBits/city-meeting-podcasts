@@ -2597,7 +2597,7 @@ def test_build_ffmpeg_bundles_runtime_closure_and_pins_apt_packages():
         "-linux64-static",
         "constraints/ffmpeg.env",
         "FLAME_COMMIT",
-        "https://github.com/marcoarment/flame.git",
+        "FLAME_REPO",
         "scripts/patches/ffmpeg-libmp3lame-flame.patch",
         "-flame",
     ):

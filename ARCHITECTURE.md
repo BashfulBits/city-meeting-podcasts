@@ -2811,7 +2811,9 @@ The bitrate is
 `audio_max_kbps` so the M4A recipe does not change); the default LAME/96 key payload is
 unchanged, while a different encoder or bitrate folds into the chapter-set hash so old MP3s
 keep serving until replaced. `embedded_chapters_flame_enabled` (true in production since
-2026-12-21, default false) passes ffmpeg's `-flame 1` on the pinned Clang FLAME bundle; every
+2026-12-21, default false) passes ffmpeg's `-flame 1` on the pinned Clang FLAME bundle (built
+from `FLAME_REPO` at `FLAME_COMMIT`; currently our fork's fix for an encode that never finished
+after very quiet audio, marcoarment/flame#9); every
 existing 96 kbps LAME MP3 is replaced newest-first under `embedded_chapters_per_run`, and old
 objects are left to `audio-gc` after the orphan quarantine. The served encoder/bitrate mix is
 on `/admin/status` (`mp3_by_format`). The plan is the C4 layout: agenda `CHAP` frames span to the next agenda
