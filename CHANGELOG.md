@@ -15,6 +15,16 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **A job fails only when no eligible route is left (review/78 phase 1, #3513).** Size refusals,
+  cut-off or invalid replies, request defects, two timeouts or three server errors use up one
+  route's turn; capacity, rate limits and other provider waits never do. Learned input ceilings no
+  longer fail a job that has not tried a route. Jobs that could fit in smaller packets fail as
+  `split_required`.
+
+- **A packet no route could finish is split and tried again (review/78 phase 1, #3513).** Tags,
+  moments, the chapter locator and the judges plan smaller packets after a `split_required` failure.
+  The `llm-release-split-markers` workflow releases recipes the old retry caps blocked for good.
+
 - **Retry refused budget claims.** A dispatcher VM retries a refused first budget claim before it
   stops, so one lost ledger write no longer ends the VM and delays the next one by six hours.
 
