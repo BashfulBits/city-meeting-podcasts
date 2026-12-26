@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Fewer TPU reloads.** Dispatcher VMs claim 128 recordings per run instead of 32, so state and
+  model are reloaded less often. `gcp-tpu` `max_inflight` is 1000 to match.
+
 - **Reflection Beam Contributor chapter-locator backup.** Added the free Kilo
   `reflection/beam-contributor` route with `json_object` structured output and a 20,000-token
   output budget, plus tokenizer and family entries. The chapter-locator lane pools it with its
