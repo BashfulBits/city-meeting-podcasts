@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **A hung MP3 encode no longer times out an audio shard.** Each transcode is now limited
+  to a twelfth of the recording's length (20 to 100 minutes) instead of a flat 3 hours. On
+  2026-12-25 one FLAME encode ran for 3 hours, the shard passed its 330-minute step limit and the
+  run failed while pushing state.
+
 - **TPU dispatcher runs up to two VMs**, and the `gcp-tpu` cap is $160, so older-version
   transcripts can be redone before the credit expires.
 
