@@ -644,6 +644,15 @@ def _look_up(ctx: JudgingContext, recipe: str, stats: JudgingStats) -> Any:
     return record
 
 
+def _needs_split(ctx: JudgingContext, recipe: str) -> bool | None:
+    """``ctx.needs_split``, or ``None`` when the record cannot be read just now."""
+    try:
+        return ctx.needs_split(recipe)
+    except Exception as exc:  # noqa: BLE001 -- one unreadable record must not abort the lane
+        print(f"[judge] failure record unreadable for {recipe}: {exc}", flush=True)
+        return None
+
+
 def _collect(
     subjects: Sequence[Subject],
     ctx: JudgingContext,
@@ -665,12 +674,14 @@ def _collect(
     outputs: dict[str, Any] = _prefetch_records(subjects, ctx, stats)
     read: set[str] = set()
     collected = [*subjects, *_probe_subjects(subjects)]
-    packet_sizes = Counter(
-        str(marker.get("recipe_hash") or "")
-        for subject in collected
-        for marker in ledger.pending(subject)
-    )
-    split: dict[str, bool] = {}
+    # Items, not markers: one choose item leaves a marker on each subject it compares.
+    packet_items: dict[str, set[str]] = {}
+    for subject in collected:
+        for marker in ledger.pending(subject):
+            recipe = str(marker.get("recipe_hash") or "")
+            packet_items.setdefault(recipe, set()).add(str(marker.get("qid") or ""))
+    packet_sizes = {recipe: len(qids) for recipe, qids in packet_items.items()}
+    split: dict[str, bool | None] = {}
     for subject in collected:
         for marker in ledger.pending(subject):
             recipe = str(marker.get("recipe_hash") or "")
@@ -703,7 +714,10 @@ def _collect(
                 # Slice 3a rebatch branch -- never an unchanged-recipe resubmission.
                 if recipe and packet_sizes[recipe] > 1:
                     if recipe not in split:
-                        split[recipe] = ctx.needs_split(recipe)
+                        split[recipe] = _needs_split(ctx, recipe)
+                    if split[recipe] is None:
+                        stats.counts["still_pending"] += 1  # read again on a later pass
+                        continue
                     if split[recipe]:
                         ledger.set_pack_cap(
                             subject,
@@ -1675,7 +1689,7 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
                 outcome = ctx.submit(packet, job)
             except LLMRetryBlockedError as exc:
                 _return_run_slot(ctx, purpose)
-                if len(packet.items) > 1 and ctx.needs_split(job.recipe_hash):
+                if len(packet.items) > 1 and _needs_split(ctx, job.recipe_hash):
                     # The packet failed without ever leaving a marker: cap its items so a later
                     # pass packs them smaller.
                     for item in packet.items:

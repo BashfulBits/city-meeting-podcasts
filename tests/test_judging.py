@@ -3765,3 +3765,18 @@ def test_a_packet_no_route_could_finish_is_replanned_as_smaller_packets():
     assert not failed & set(dispatch.submitted)
     limit = max(sizes.values()) // 2
     assert max(len(packet.items) for packet, _job in dispatch.submitted.values()) <= max(1, limit)
+
+
+def test_an_unreadable_failure_record_keeps_the_markers_for_a_later_pass():
+    dispatch = FakeDispatch()
+    episodes = [_episode(uid=f"ep-{i}") for i in range(4)]
+    runner.run(episodes, _ctx(dispatch))
+    dispatch.submitted.clear()
+    dispatch.records.clear()
+
+    def unreadable(_recipe):
+        raise OSError("storage down")
+
+    runner.run(episodes, _ctx(dispatch, needs_split=unreadable))
+
+    assert any(_any_pending(ep) for ep in episodes)

@@ -383,7 +383,9 @@ def build_locator_job(
             "packet": {
                 "items": len(locator_items),
                 "splittable": locator_split_enabled()
-                and len(units) > 1
+                # ``units`` is the whole transcript; a split part sends only its window.
+                and (len(units) if split_window is None else split_window.last - split_window.first)
+                > 1
                 and (split_part_budget is None or split_part_budget > MIN_RESPLIT_PART_TOKENS),
             },
             "llm_policy": LLMRequestPolicy(
