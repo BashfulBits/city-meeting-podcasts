@@ -347,6 +347,24 @@ def _svg_is_self_contained(data: bytes) -> bool:
 def _render_svg_png(data: bytes) -> bytes | None:
     if not data or not _svg_is_self_contained(data):
         return None
+    rsvg = shutil.which("rsvg-convert")
+    if rsvg:
+        with tempfile.TemporaryDirectory() as td:
+            svg = Path(td) / "in.svg"
+            png = Path(td) / "out.png"
+            svg.write_bytes(data)
+            try:
+                subprocess.run(
+                    [rsvg, "-f", "png", "-o", str(png), str(svg)],
+                    capture_output=True,
+                    timeout=30,
+                    check=False,
+                )
+            except Exception:
+                pass
+            else:
+                if png.exists():
+                    return png.read_bytes()
     try:
         import cairosvg
     except ImportError:
