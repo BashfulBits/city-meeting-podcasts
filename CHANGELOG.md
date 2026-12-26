@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **The blocked-recipe release finishes (#3513).** It reads failure records in parallel; read one at
+  a time, the workflow hit its 60-minute limit without reporting.
+
 - **A job fails only when no eligible route is left (review/78 phase 1, #3513).** Size refusals,
   cut-off or invalid replies, request defects, two timeouts or three server errors use up one
   route's turn; capacity, rate limits and other provider waits never do. Learned input ceilings no
