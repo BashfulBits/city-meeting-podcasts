@@ -4,4 +4,11 @@ colors:
 - '#045b9b'
 - '#6294be'
 meetings_url: https://www.fortworthtexas.gov/departments/communications/fwtv
+membership_sources:
+- provider: clerkbase
+  source:
+    board_members_url: https://onboardgov.fortworthtexas.gov/board-members/
+- provider: ballotpedia
+  source:
+    page_url: https://ballotpedia.org/Fort_Worth,_Texas
 state: TX

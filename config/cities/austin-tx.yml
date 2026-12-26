@@ -5,3 +5,11 @@ colors:
 - '#D7A900'
 meetings_url: https://www.austintexas.gov/council/meetings
 state: TX
+membership_sources:
+- provider: legistar
+  source:
+    client: austintexas
+- provider: granicus
+  source:
+    membership_url: https://austintexas.granicus.com/boards/w/646f003b92a5c198/members
+    include_history: false

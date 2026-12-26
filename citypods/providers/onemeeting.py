@@ -12,13 +12,13 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from urllib.parse import quote, urlsplit
 
 import requests
 
 from citypods.http import DEFAULT_TIMEOUT, make_session
-from citypods.models import AgendaRecord, ChangeToken, Episode
+from citypods.models import AgendaRecord, ChangeToken, Episode, MembershipRecord
 from citypods.providers.base import ProviderError
 from citypods.security import validate_source_url
 
@@ -122,9 +122,63 @@ def parse_archived_meetings(content: bytes, portal_url: str) -> list[AgendaRecor
     return records
 
 
+def _clean_member(value: object) -> str:
+    return re.sub(r"\s+", " ", str(value or "")).strip()
+
+
+def _parse_member_date(value: object) -> date | None:
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(str(value).strip()[:10])
+    except ValueError:
+        return None
+
+
+def parse_committee_members(
+    rows: object, committee_name: str, source_url: str
+) -> list[MembershipRecord]:
+    """Normalize one PrimeGov ``GetMembers`` response into membership rows."""
+    if not isinstance(rows, list):
+        raise ProviderError("PrimeGov response did not contain a member list")
+    records: list[MembershipRecord] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        person = row.get("person") if isinstance(row.get("person"), dict) else {}
+        name = _clean_member(person.get("fullName"))
+        if not name:
+            name = " ".join(
+                part
+                for part in (
+                    _clean_member(person.get("firstName")),
+                    _clean_member(person.get("middleName")),
+                    _clean_member(person.get("lastName")),
+                )
+                if part
+            )
+        committee = _clean_member(row.get("committeeName") or committee_name)
+        if not name or not committee:
+            continue
+        person_id = row.get("personId") or person.get("id")
+        records.append(
+            MembershipRecord(
+                body=committee,
+                full_name=name,
+                title=_clean_member(row.get("positionName")),
+                start_date=_parse_member_date(row.get("serviceStart")),
+                end_date=_parse_member_date(row.get("serviceEnd")),
+                person_id=str(person_id) if person_id not in (None, "") else None,
+                member_type="Member",
+                source_url=source_url,
+            )
+        )
+    return records
+
+
 class OneMeetingProvider:
     name = "onemeeting"
-    capabilities: frozenset[str] = frozenset()
+    capabilities: frozenset[str] = frozenset({"membership"})
 
     def validate(self, source: dict) -> None:
         portal = source.get("portal_url")
@@ -163,6 +217,48 @@ class OneMeetingProvider:
                 f"GET {url} returned {response.status_code}", status_code=response.status_code
             )
         return response.content
+
+    def validate_membership_source(self, source: dict) -> None:
+        self.validate(source)
+
+    def _get_json(self, session: requests.Session, url: str) -> object:
+        try:
+            response = session.get(url, timeout=DEFAULT_TIMEOUT)
+        except requests.RequestException as exc:
+            raise ProviderError(f"GET {url} failed: {exc}") from exc
+        if response.status_code >= 400:
+            raise ProviderError(
+                f"GET {url} returned {response.status_code}", status_code=response.status_code
+            )
+        try:
+            return json.loads(response.content)
+        except (TypeError, ValueError) as exc:
+            raise ProviderError(f"invalid PrimeGov JSON from {url}: {exc}") from exc
+
+    def fetch_membership(self, source: dict) -> list[MembershipRecord]:
+        """Fetch current committee members from the public PrimeGov portal API."""
+        self.validate_membership_source(source)
+        portal = source["portal_url"].rstrip("/")
+        records: list[MembershipRecord] = []
+        with make_session() as session:
+            committees = self._get_json(session, f"{portal}/api/committee/GetForPortal")
+            if not isinstance(committees, list):
+                raise ProviderError("PrimeGov response did not contain a committee list")
+            for committee in committees:
+                if not isinstance(committee, dict) or committee.get("id") is None:
+                    continue
+                committee_id = quote(str(committee["id"]), safe="")
+                url = (
+                    f"{portal}/api/v1/CommitteeManager/Portal/GetMembers?committeeId={committee_id}"
+                )
+                try:
+                    rows = self._get_json(session, url)
+                except ProviderError as exc:
+                    if exc.status_code == 404:
+                        continue
+                    raise
+                records.extend(parse_committee_members(rows, str(committee.get("name") or ""), url))
+        return records
 
     def fetch_agenda_index(self, source: dict) -> list[AgendaRecord]:
         start = int(source.get("backfill_since", datetime.now(UTC).year))

@@ -8,7 +8,7 @@ from typing import Literal, Protocol, runtime_checkable
 
 import requests
 
-from citypods.models import ChangeToken, Episode
+from citypods.models import ChangeToken, Episode, MembershipRecord
 
 # Standard transient HTTP status codes: rate limits (429), timeouts (408), early data (425),
 # standard server errors (500, 502, 503, 504), and Cloudflare origin/edge errors (520..527).
@@ -97,6 +97,8 @@ class MeetingProvider(Protocol):
     - ``"deeplink"`` — :meth:`video_deeplink` returns a non-None, time-anchored player URL
       that a human can click or a bot can download from. Features that deep-link back to the
       source video (newsletter, soundbites, per-meeting pages) check this before calling.
+    - ``"membership"`` — the provider implements :class:`MembershipSource` and can return
+      public board/commission members (current and sometimes historical).
 
     Providers that cannot produce a time-anchored URL set ``capabilities = frozenset()`` and
     return ``None`` from :meth:`video_deeplink`; callers fall back to the plain ``watch_url``.
@@ -147,6 +149,23 @@ class MeetingProvider(Protocol):
         calling, and treat ``None`` as "no time-anchored link available — fall back
         to ``watch_url``."
         """
+        ...
+
+
+@runtime_checkable
+class MembershipSource(Protocol):
+    """Optional provider capability for public board and commission rosters.
+
+    Membership is additive and best-effort: callers treat an empty list or a provider
+    error as "no roster from this source" and keep their existing name sources.
+    """
+
+    def validate_membership_source(self, source: dict) -> None:
+        """Raise ``ValueError`` if the membership source config is invalid."""
+        ...
+
+    def fetch_membership(self, source: dict) -> list[MembershipRecord]:
+        """Fetch normalized board/commission appointments for this source."""
         ...
 
 

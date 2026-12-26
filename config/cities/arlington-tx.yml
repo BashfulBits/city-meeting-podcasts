@@ -4,4 +4,12 @@ colors:
 - '#082a55'
 - '#990c22'
 meetings_url: https://www.arlingtontx.gov/Government/Meetings-Agendas/Watch-Meetings
+membership_sources:
+- provider: granicus
+  source:
+    membership_urls:
+    - https://arlingtontx.granicus.com/boards/w/43683af8b2b75c7d/members
+- provider: ballotpedia
+  source:
+    page_url: https://ballotpedia.org/Arlington,_Texas
 state: TX
