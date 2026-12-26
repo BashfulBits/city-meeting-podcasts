@@ -402,6 +402,42 @@ def test_refresh_proposes_for_city_with_existing_seal_without_changing_it(tmp_pa
     assert store.approved(subj.key) is None
 
 
+def test_refresh_adds_existing_seal_as_last_option_and_allows_approval(tmp_path):
+    store = LogoStore(tmp_path)
+    subj = subject()
+    seal_bytes = logo_png(800, "b")
+    seal = store.seal_dir / f"{subj.key}.png"
+    seal.parent.mkdir(parents=True, exist_ok=True)
+    seal.write_bytes(seal_bytes)
+    home = (
+        b"<html><body><header><a href='/'><img class='header-site-logo' "
+        b"src='/logo.png' alt='City logo'></a></header></body></html>"
+    )
+    fetcher = FakeFetcher(
+        {
+            "https://city.example.gov": home,
+            "https://city.example.gov/logo.png": logo_png(800, "a"),
+        }
+    )
+    results = run_refresh(store, [subj], fetcher, now=NOW)
+    assert results[0].status == "proposed"
+    proposal = store.list_proposals()[0]
+    assert [o["method"] for o in proposal["options"]] == ["site_crawl", "existing_seal"]
+    seal_opt = proposal["options"][-1]
+    assert seal_opt["id"] == 2 and seal_opt["recommended"] is False
+    pdir = store.proposal_dir(subj.key)
+    assert (pdir / seal_opt["image"]).exists()
+    assert (pdir / seal_opt["covers"]["normal"]).exists()
+    assert (pdir / seal_opt["covers"]["duotone"]).exists()
+    assert seal.read_bytes() == seal_bytes
+
+    entry = store.approve(subj.entity, option="2", approved_by="reviewer", now=NOW)
+    assert entry["method"] == "existing_seal"
+    assert entry["source_url"] == ""
+    assert seal.read_bytes() == seal_bytes
+    assert city_logos.check_source(entry, FakeFetcher({}))[0] == "unchanged"
+
+
 def test_proposal_shows_all_three_method_options_and_approves_selected(tmp_path):
     store = LogoStore(tmp_path)
     subj = subject()
