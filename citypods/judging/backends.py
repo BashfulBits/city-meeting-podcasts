@@ -83,7 +83,8 @@ class Item:
 
 # Bump when what a chat judge is asked changes in a way that must not reuse earlier results
 # (see Packet.recipe_hash). "3": required per-kind reply fields, including choose letters.
-CHAT_REQUEST_REVISION = "3"
+# "4": one flat answer object in the sent schema (see ``_wire_schema``).
+CHAT_REQUEST_REVISION = "4"
 
 
 @dataclass(frozen=True)
@@ -184,16 +185,27 @@ def ensure_contract():
             kind: Literal["choose"]
             choice: str = Field(pattern="^[A-Z]$")
 
+        kinds: dict[str, type[BaseModel]] = {
+            "validate": ValidateAnswer,
+            "gate": GateAnswer,
+            "grade": GradeAnswer,
+            "choose": ChooseAnswer,
+        }
+
         class TypedResponse(BaseModel):
             model_config = ConfigDict(extra="forbid")
             answers: list[ValidateAnswer | GateAnswer | GradeAnswer | ChooseAnswer] = Field(
                 max_length=100
             )
 
+            @classmethod
+            def model_json_schema(cls, *_args: Any, **_kwargs: Any) -> dict[str, Any]:
+                return _wire_schema()
+
             @model_validator(mode="before")
             @classmethod
-            def collapse_repeats(cls, data: Any) -> Any:
-                return _collapse_repeated_answers(data)
+            def keep_good_answers(cls, data: Any) -> Any:
+                return _collapse_repeated_answers(_drop_malformed_answers(data, kinds))
 
             @model_validator(mode="after")
             def unique_ids(self):
@@ -206,6 +218,62 @@ def ensure_contract():
     if lenient is None:
         lenient = register_response_model(JUDGE_CONTRACT, Response)
     return lenient
+
+
+def _wire_schema() -> dict[str, Any]:
+    """The schema sent with a judge request: one flat answer object for every kind.
+
+    Replies are still validated per kind. A union of per-kind objects (``anyOf``) is not enforced
+    faithfully by every provider's decoder: Nemotron on NVIDIA never produced the fourth branch,
+    so it answered no ``choose`` question (0 of 252 sampled, 2026-12-26; 10 of 10 with this one).
+    """
+    text = {"type": "string", "minLength": 1}
+    answer = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["id", "reason", "kind"],
+        "properties": {
+            "id": {**text, "maxLength": 200},
+            "reason": {**text, "maxLength": REASON_CONTRACT_MAX},
+            "kind": {"type": "string", "enum": list(ANSWER_FIELD)},
+            "verdict": {"type": "boolean"},
+            "level": {"type": "integer", "minimum": 0, "maximum": 10},
+            "choice": {"type": "string"},
+        },
+    }
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["answers"],
+        "properties": {"answers": {"type": "array", "items": answer, "maxItems": 100}},
+    }
+
+
+def _drop_malformed_answers(data: Any, kinds: Mapping[str, Any]) -> Any:
+    """Keep the answers that satisfy their own kind, so one bad answer does not lose a packet.
+
+    A dropped question is asked again. Other kinds' value fields are removed first. A reply with no
+    good answer is returned unchanged and fails validation.
+    """
+    answers = data.get("answers") if isinstance(data, Mapping) else None
+    if not isinstance(answers, list):
+        return data
+    kept = []
+    for answer in answers:
+        if not isinstance(answer, Mapping) or not isinstance(answer.get("kind"), str):
+            continue
+        model = kinds.get(answer["kind"])
+        if model is None:
+            continue
+        own = ANSWER_FIELD[answer["kind"]]
+        others = {"verdict", "level", "choice"} - {own}
+        answer = {key: value for key, value in answer.items() if key not in others}
+        try:
+            model.model_validate(answer)
+        except ValueError:
+            continue
+        kept.append(answer)
+    return {**data, "answers": kept} if kept else data
 
 
 def _collapse_repeated_answers(data: Any) -> Any:
