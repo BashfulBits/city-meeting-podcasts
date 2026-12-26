@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **FLAME no longer hangs on very quiet audio.** The FFmpeg bundle is now `7.1.6-flame3`, with
+  FLAME built from our fork's fix (marcoarment/flame#9). One 15-hour recording made the encoder
+  run until the 3-hour limit; it now encodes with the same `-flame 1` settings.
+
 - **San Antonio, TX feeds and PrimeGov companion.** Added 27 San Antonio SWAGIT feeds (City
   Council, Council committees, boards and commissions, and public-input/public-briefing
   families) with the PrimeGov `onemeeting` auxiliary source for agendas and minutes. English
