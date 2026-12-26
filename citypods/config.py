@@ -509,9 +509,7 @@ def _build_city(
                     "does not support membership"
                 )
             validate_membership_source(membership_source)
-            validate_city_sources(
-                membership_provider_name, membership_source, _get("city_website")
-            )
+            validate_city_sources(membership_provider_name, membership_source, _get("city_website"))
             membership_sources = [
                 {"provider": membership_provider_name, "source": dict(membership_source)}
             ]
