@@ -16,6 +16,7 @@ from citypods.artwork import (
     is_light_logo,
     logo_background_color,
     palette_from_colors,
+    palette_hex,
     render_cover,
     render_logo_cover,
     two_tone_logo,
@@ -225,6 +226,30 @@ def test_opaque_colored_logo_background_fills_the_card(tmp_path):
     img = Image.open(dest)
     tile_px = img.getpixel((300, 100))
     assert all(abs(a - b) <= 4 for a, b in zip(tile_px, (0, 62, 135), strict=True))
+
+
+def test_logo_palette_uses_brand_colors_for_monochrome_logo():
+    from citypods.artwork import logo_palette
+
+    logo = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(logo)
+    draw.rectangle([0, 0, 199, 199], fill=(25, 38, 80, 255))
+    draw.rectangle([40, 40, 160, 160], fill=(98, 107, 136, 255))
+    palette = logo_palette(logo, ["#070353", "#eecc1e"], seed="Waco")
+    assert palette_hex(palette)["primary"] == "#070353"
+    assert palette_hex(palette)["accent"] == "#eecc1e"
+
+
+def test_logo_palette_keeps_a_distinct_logo_accent():
+    from citypods.artwork import logo_palette
+
+    logo = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(logo)
+    draw.rectangle([0, 0, 199, 199], fill=(25, 38, 80, 255))
+    draw.rectangle([100, 100, 190, 190], fill=(238, 204, 30, 255))
+    palette = logo_palette(logo, ["#070353", "#eecc1e"], seed="Waco")
+    assert palette_hex(palette)["primary"] == "#070353"
+    assert palette_hex(palette)["accent"] == "#eecc1e"
 
 
 def test_duotone_uses_city_brand_color_scheme(tmp_path):
