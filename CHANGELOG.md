@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+feat: add the existing seal as a review option
+
+When a city has a legacy committed seal, the refresh proposal adds it as a
+last `existing_seal` option so the reviewer can choose the current seal. This
+choice approves without a remote source URL and refreshes as unchanged.
+
 - **Catalog issue no longer promises to remove a listed model.** A route whose model the provider
   still lists is reported as kept, matching what the removal job already does.
 
