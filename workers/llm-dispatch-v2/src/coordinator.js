@@ -5761,7 +5761,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
     this._detailedStatsComputed += 1;
     // The in-flight computation is what is cached, so concurrent callers (the 2026-10-13 evaluation
     // sent them in pairs) share one scan; a failed one is dropped so it is not served as a copy.
-    const computing = this.detailedStats(now, limit, { failureClasses });
+    const computing = this.detailedStats(now, limit, { failureClasses, utcDay });
     this._detailedStatsCache.set(key, { at: now, payload: computing });
     try {
       return await computing;
