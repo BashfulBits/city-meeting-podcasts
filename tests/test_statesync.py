@@ -1018,14 +1018,31 @@ def test_pull_state_skips_key_with_transient_download_error(tmp_path, monkeypatc
     _seed_remote(bucket, "good", {"u": {"uid": "u"}})
 
     state_dir = tmp_path / "state"
+    local_copy = state_dir / "sources" / "bad" / "episodes.json"
+    local_copy.parent.mkdir(parents=True)
+    local_copy.write_text('{"old": {}}')
     warnings = []
     restored = pull_state(bucket, state_dir, log=warnings.append)
 
     # The flaky key is skipped (not raised through) and the rest of the snapshot still restores.
     assert restored == 1
     assert (state_dir / "sources" / "good" / "episodes.json").exists()
-    assert not (state_dir / "sources" / "bad" / "episodes.json").exists()
+    assert local_copy.read_text() == '{"old": {}}'
     assert any("bad" in w for w in warnings)
+
+
+def test_pull_state_fails_when_a_record_file_has_no_local_copy(tmp_path, monkeypatch):
+    """Without it the run would rebuild the source from the listing and overwrite the records."""
+    from citypods.storage import s3 as s3_module
+
+    monkeypatch.setattr(s3_module, "transient_download_errors", lambda: (_FlakyKeyError,))
+
+    bucket = _FlakyBucket(root=tmp_path / "bucket", url_prefix="https://x")
+    bucket.flaky_key = f"{STATE_PREFIX}/sources/bad/episodes.json"
+    _seed_remote(bucket, "bad", {"u": {"uid": "u"}})
+
+    with pytest.raises(StorageReadUnavailable, match="sources/bad/episodes.json"):
+        pull_state(bucket, tmp_path / "state", log=lambda _: None)
 
 
 def test_pull_state_propagates_non_transient_error(tmp_path, monkeypatch):
