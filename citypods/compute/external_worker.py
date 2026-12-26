@@ -1602,9 +1602,18 @@ class ExternalTranscribeWorker:
                 flush=True,
             )
 
+    def _load_source_records(self, source_key: str) -> dict:
+        return load_records(self.state_dir, source_key)
+
+    def _save_queued_records(self, source_key: str, records: dict) -> None:
+        save_records(self.state_dir, source_key, records)
+
+    def _batch_max_items(self) -> int:
+        return _TRANSCRIPT_BATCH_MAX_ITEMS
+
     def _episode_for(self, item: WorkItem) -> tuple[City, Episode, dict]:
         city = self._city_for(item)
-        records = load_records(self.state_dir, item.source_key)
+        records = self._load_source_records(item.source_key)
         rec = records.get(item.episode_uid)
         if rec is None:
             raise KeyError(f"missing record {item.source_key}/{item.episode_uid}")
@@ -1867,7 +1876,7 @@ class ExternalTranscribeWorker:
         transcript artifact is already on canonical storage and a later run's adoption path
         re-queues (and eventually flushes) the same record."""
         records[item.episode_uid] = episode_to_record(ep)
-        save_records(self.state_dir, item.source_key, records)
+        self._save_queued_records(item.source_key, records)
         self._pending_transcript_records.setdefault(item.source_key, {})[item.episode_uid] = (
             records[item.episode_uid]
         )
@@ -1875,7 +1884,7 @@ class ExternalTranscribeWorker:
             self._pending_transcript_since = time.monotonic()
         pending_count = sum(len(uids) for uids in self._pending_transcript_records.values())
         elapsed = time.monotonic() - self._pending_transcript_since
-        if pending_count >= _TRANSCRIPT_BATCH_MAX_ITEMS or elapsed >= _TRANSCRIPT_BATCH_MAX_SECONDS:
+        if pending_count >= self._batch_max_items() or elapsed >= _TRANSCRIPT_BATCH_MAX_SECONDS:
             self._flush_pending_transcripts(ref_uid=ref_uid)
 
     def _flush_pending_transcripts(
