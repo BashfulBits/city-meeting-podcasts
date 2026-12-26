@@ -315,6 +315,8 @@ def test_chain_is_the_configured_lane():
         "openrouter/nvidia/nemotron-3.5-super-vl:free",
         # Added 2026-12-02 (review/62 §14.18): the window-prompt standby behind Nemotron.
         "minimaxai/minimax-m3.1-flash",
+        # Added 2026-12-26 (review/62 §14.33) beside MiniMax, whose route was timing out.
+        "deepseek/deepseek-v4.1-flash",
     )
 
 
@@ -1404,5 +1406,5 @@ def test_a_stale_locator_version_sends_the_meeting_back_to_the_lane():
 def test_only_the_single_route_model_names_fallbacks():
     chain = pct.chain_models()
     minimax = "minimaxai/minimax-m3.1-flash"
-    assert pct._job_models(minimax) == (minimax, *(m for m in chain if m != minimax))
-    assert pct._job_models(chain[0]) == (chain[0],)
+    assert pct.job_models(minimax) == (minimax, *(m for m in chain if m != minimax))
+    assert pct.job_models(chain[0]) == (chain[0],)

@@ -32,7 +32,8 @@ the combined feed (no `body:` filter). Title it `"<City> — All Meetings"`.
 ### Pick the city logo (three reviewed options)
 
 Run the reviewed logo tool for the new entity. It runs the three benchmark methods
-(`site_crawl`, `site_metadata`, `logo_cdn`), writes one image option per method to a local
+(`site_crawl`, `site_metadata`, `logo_cdn`), adds the legacy committed seal as an
+`existing_seal` option when one exists, writes one image option per method to a local
 proposal (`.citypods-state/city-logos/`, gitignored), and renders a normal and duotone cover
 preview for each option.
 

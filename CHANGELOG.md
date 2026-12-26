@@ -15,6 +15,38 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+feat: add the existing seal as a review option
+
+When a city has a legacy committed seal, the refresh proposal adds it as a
+last `existing_seal` option so the reviewer can choose the current seal. This
+choice approves without a remote source URL and refreshes as unchanged.
+
+- **Catalog issue no longer promises to remove a listed model.** A route whose model the provider
+  still lists is reported as kept, matching what the removal job already does.
+
+- **DeepSeek V4.1 Flash as a fourth chapter-title model.** It scored best on the frozen dev set and
+  gives MiniMax's title jobs another model to run on while MiniMax is unavailable.
+
+- **Transcript title jobs fall back while MiniMax is unavailable.** They named only MiniMax, so
+  about 150 queued behind its one timing-out route. They now carry the same fallback models as
+  agenda title jobs, and the queued ones are cancelled and asked again on the lane's next pass.
+
+fix: use a logo's own background color for the cover card
+
+Detect uniform opaque logo backgrounds from the border and fill the cover
+title area with that color instead of adding a brand-color tile inside the
+logo's square, which caused double-background borders.
+
+fix: render SVG logo candidates at high resolution
+
+Render SVG logos at a 1024 px long side (from their vector source) instead
+of the small width/height declared in the SVG, so small site logos stay sharp.
+
+fix: show light logo options on a brand-color tile in the review issue
+
+Detect semi-transparent white logos as light and upload a tile-backed preview
+for the issue detail image, so white logos no longer vanish on the white page.
+
 - **LLM dispatch: a missing model counts as a down primary.** Routes blocked because the provider
   says the model is not found, gone or forbidden now turn on a queued job's backups too.
 

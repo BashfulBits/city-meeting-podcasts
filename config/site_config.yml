@@ -269,10 +269,13 @@ llm_lanes:
     # 2026-11-15, review/58 §12.5) and the BeatAPI legs are stood down.
     # 2026-12-02: MiniMax M3.1 flash added third (review/62 §14.18). On the window prompt it never
     # failed a dev call; Nemotron failed 9 of 13 test calls. It runs at its route default.
+    # 2026-12-26: DeepSeek V4.1 Flash added fourth (review/62 §14.33), the best model on the dev
+    # split. MiniMax's one route was only timing out; its jobs may also run on the other three.
     models:
       - "zai/glm-5.3-flash"
       - "openrouter/nvidia/nemotron-3.5-super-vl:free"
       - "minimaxai/minimax-m3.1-flash"
+      - "deepseek/deepseek-v4.1-flash"
     dispatch_shape: per_model
     # Measured in the eval (review/62 §11): Nemotron with thinking on fills its budget and returns
     # nothing, and GLM at its default reasons for minutes. Each route declares its own switch.

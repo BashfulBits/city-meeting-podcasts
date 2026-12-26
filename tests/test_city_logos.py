@@ -402,6 +402,42 @@ def test_refresh_proposes_for_city_with_existing_seal_without_changing_it(tmp_pa
     assert store.approved(subj.key) is None
 
 
+def test_refresh_adds_existing_seal_as_last_option_and_allows_approval(tmp_path):
+    store = LogoStore(tmp_path)
+    subj = subject()
+    seal_bytes = logo_png(800, "b")
+    seal = store.seal_dir / f"{subj.key}.png"
+    seal.parent.mkdir(parents=True, exist_ok=True)
+    seal.write_bytes(seal_bytes)
+    home = (
+        b"<html><body><header><a href='/'><img class='header-site-logo' "
+        b"src='/logo.png' alt='City logo'></a></header></body></html>"
+    )
+    fetcher = FakeFetcher(
+        {
+            "https://city.example.gov": home,
+            "https://city.example.gov/logo.png": logo_png(800, "a"),
+        }
+    )
+    results = run_refresh(store, [subj], fetcher, now=NOW)
+    assert results[0].status == "proposed"
+    proposal = store.list_proposals()[0]
+    assert [o["method"] for o in proposal["options"]] == ["site_crawl", "existing_seal"]
+    seal_opt = proposal["options"][-1]
+    assert seal_opt["id"] == 2 and seal_opt["recommended"] is False
+    pdir = store.proposal_dir(subj.key)
+    assert (pdir / seal_opt["image"]).exists()
+    assert (pdir / seal_opt["covers"]["normal"]).exists()
+    assert (pdir / seal_opt["covers"]["duotone"]).exists()
+    assert seal.read_bytes() == seal_bytes
+
+    entry = store.approve(subj.entity, option="2", approved_by="reviewer", now=NOW)
+    assert entry["method"] == "existing_seal"
+    assert entry["source_url"] == ""
+    assert seal.read_bytes() == seal_bytes
+    assert city_logos.check_source(entry, FakeFetcher({}))[0] == "unchanged"
+
+
 def test_proposal_shows_all_three_method_options_and_approves_selected(tmp_path):
     store = LogoStore(tmp_path)
     subj = subject()
@@ -440,7 +476,7 @@ def test_proposal_shows_all_three_method_options_and_approves_selected(tmp_path)
     pdir = store.proposal_dir(subj.key)
     assert (pdir / options[1]["image"]).exists()
     for opt in options:
-        assert set(opt["covers"]) == {"normal", "duotone"}
+        assert {"normal", "duotone"} <= set(opt["covers"])
         assert (pdir / opt["covers"]["normal"]).exists()
         assert (pdir / opt["covers"]["duotone"]).exists()
         assert set(opt["palette"]) == {
@@ -463,6 +499,44 @@ def test_proposal_shows_all_three_method_options_and_approves_selected(tmp_path)
         method="site_metadata",
     )
     assert (store.logo_dir / f"{subj.key}.png").read_bytes() == selected.png_bytes
+
+
+def test_light_logo_option_gets_a_brand_tile_preview(tmp_path):
+    store = LogoStore(tmp_path)
+    subj = subject(colors=("#082a55", "#990c22"))
+    img = Image.new("RGBA", (400, 400), (0, 0, 0, 0))
+    ImageDraw.Draw(img).rectangle([80, 80, 320, 320], fill=(255, 255, 255, 127))
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    cand = decode_image(
+        buf.getvalue(), source_url="https://city.example.gov/logo.png", method="site_crawl"
+    )
+    assert cand is not None
+    proposal = store.save_proposal(subj, cand, reason="no_approved_logo", now=NOW)
+    opt = proposal["options"][0]
+    assert opt["light_logo"] is True
+    assert opt["covers"]["logo"] == "covers/option-1-logo.png"
+    pdir = store.proposal_dir(subj.key)
+    preview = Image.open(pdir / opt["covers"]["logo"]).convert("RGB")
+    assert preview.getpixel((0, 0)) == (0x08, 0x2A, 0x55)
+    assert preview.getpixel((200, 200)) != (0x08, 0x2A, 0x55)
+
+
+def test_opaque_background_logo_is_not_marked_as_a_light_tile_logo(tmp_path):
+    store = LogoStore(tmp_path)
+    subj = subject(colors=("#082a55", "#990c22"))
+    img = Image.new("RGBA", (400, 400), (254, 254, 254, 255))
+    ImageDraw.Draw(img).rectangle([120, 120, 280, 280], fill=(10, 60, 140, 255))
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    cand = decode_image(
+        buf.getvalue(), source_url="https://city.example.gov/logo.png", method="site_crawl"
+    )
+    assert cand is not None
+    proposal = store.save_proposal(subj, cand, reason="no_approved_logo", now=NOW)
+    opt = proposal["options"][0]
+    assert opt["light_logo"] is False
+    assert "logo" not in opt["covers"]
 
 
 def test_guarded_fetcher_rejects_unsafe_urls():
@@ -562,6 +636,41 @@ def test_svg_rendering_prefers_rsvg_convert_when_available(monkeypatch):
     svg = b'<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>'
     assert city_logos._render_svg_png(svg) == b"png-bytes"
     assert calls and calls[0][0] == "/usr/bin/rsvg-convert"
+    assert "-w" not in calls[0] and "-h" not in calls[0]
+
+
+def test_svg_rendering_upscales_small_svg_to_high_resolution(monkeypatch):
+    class Result:
+        returncode = 0
+
+    calls: list[list[str]] = []
+
+    def fake_which(name: str) -> str | None:
+        return "/usr/bin/rsvg-convert" if name == "rsvg-convert" else None
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        Path(cmd[cmd.index("-o") + 1]).write_bytes(b"png-bytes")
+        return Result()
+
+    monkeypatch.setattr(city_logos.shutil, "which", fake_which)
+    monkeypatch.setattr(city_logos.subprocess, "run", fake_run)
+    svg = (
+        b'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="48" '
+        b'viewBox="0 0 64 48"><rect width="1" height="1"/></svg>'
+    )
+    assert city_logos._render_svg_png(svg) == b"png-bytes"
+    assert calls and calls[0][0] == "/usr/bin/rsvg-convert"
+    assert "-w" in calls[0] and calls[0][calls[0].index("-w") + 1] == "1024"
+    assert "-h" in calls[0] and calls[0][calls[0].index("-h") + 1] == "768"
+
+
+def test_svg_render_size_falls_back_to_viewbox_when_sized_in_percent():
+    svg = (
+        b'<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" '
+        b'viewBox="0 0 512 256"></svg>'
+    )
+    assert city_logos._svg_render_size(svg) == (1024, 512)
 
 
 def test_manifest_icon_resolves_against_manifest_url():
