@@ -1227,7 +1227,7 @@ def similar_image_search(
         ]
         others = [item for item in results if item not in official]
         checked: list[dict] = []
-        for url, page_url in (official + others)[:16]:
+        for url, page_url in (official + others)[:30]:
             if url == seed.source_url:
                 continue
             cand = _download_candidate(fetcher, url, method=seed.method, source_page_url=page_url)
@@ -1241,7 +1241,7 @@ def similar_image_search(
                 status = "matched"
                 matches.append(("web_image_search", cand))
             checked.append({"url": url[:200], "status": status})
-            if len(matches) >= 3:
+            if len(matches) >= 5:
                 break
         info["web_checked"] = checked
     if not matches:

@@ -141,6 +141,37 @@ def test_opaque_white_logo_background_fills_the_card_without_a_tile(tmp_path):
     assert logo_px[2] > logo_px[0]
 
 
+def test_transparent_padded_white_logo_card_fills_without_a_tile(tmp_path):
+    logo = Image.new("RGBA", (877, 587), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(logo)
+    draw.rectangle([145, 0, 732, 586], fill=(255, 255, 255, 255))
+    draw.rectangle([300, 200, 500, 380], fill=(3, 86, 164, 255))
+    draw.rectangle([500, 300, 680, 380], fill=(239, 59, 67, 255))
+    assert logo_background_color(logo) == (255, 255, 255)
+    src = tmp_path / "padded-white-card.png"
+    logo.save(src)
+    dest = tmp_path / "cover.jpg"
+    render_logo_cover(
+        src,
+        dest,
+        author="City of Denton, TX",
+        feed_title="Denton \u2014 City Council",
+        colors=["#03428b", "#94a1b9"],
+    )
+    img = Image.open(dest)
+    tile_px = img.getpixel((300, 100))
+    assert all(abs(channel - 255) <= 4 for channel in tile_px)
+    logo_px = img.getpixel((592, 431))
+    assert logo_px[2] > logo_px[0]
+
+
+def test_solid_white_logo_has_no_background_color():
+    logo = Image.new("RGBA", (200, 100), (0, 0, 0, 0))
+    ImageDraw.Draw(logo).rectangle([20, 20, 180, 80], fill=(255, 255, 255, 255))
+    assert logo_background_color(logo) is None
+    assert is_light_logo(logo) is True
+
+
 def test_opaque_colored_logo_background_fills_the_card(tmp_path):
     logo = Image.new("RGBA", (400, 400), (0, 62, 135, 255))
     ImageDraw.Draw(logo).rectangle([80, 80, 320, 320], fill=(255, 255, 255, 255))
