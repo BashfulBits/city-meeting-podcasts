@@ -2,17 +2,23 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PIL import Image, ImageDraw
 
 from citypods.artwork import (
+    DUOTONE_MIN_CONTRAST,
     _contrast,
+    _contrast_ratio,
     _hex_to_rgb,
     _resolve_colors,
     banner_title,
     is_light_logo,
+    palette_from_colors,
     render_cover,
     render_logo_cover,
 )
+from citypods.config import load_city_configs, load_site_config
 from citypods.models import City
 
 
@@ -117,3 +123,17 @@ def test_duotone_uses_city_brand_color_scheme(tmp_path):
     assert normal_px != duotone_px
     assert normal_px[0] > normal_px[2]  # normal cover keeps the red logo color
     assert duotone_px[2] > duotone_px[0]  # duotone maps to the city navy scheme
+
+
+def test_every_catalog_city_duotone_palette_has_enough_contrast():
+    root = Path(__file__).resolve().parents[1]
+    site = load_site_config(root / "config" / "site_config.yml")
+    cities = load_city_configs(root / "config", site.get("defaults", {}))
+    by_entity = {}
+    for city in cities:
+        by_entity.setdefault(city.city_entity or city.slug, city)
+    assert len(by_entity) >= 5
+    for entity, city in sorted(by_entity.items()):
+        palette = palette_from_colors(city.colors, city.podcast_author or city.slug)
+        ratio = _contrast_ratio(palette["duotone_dark"], palette["duotone_light"])
+        assert ratio >= DUOTONE_MIN_CONTRAST, f"{entity}: duotone contrast {ratio:.2f}"

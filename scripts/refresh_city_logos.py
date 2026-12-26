@@ -33,12 +33,23 @@ from citypods.http import make_session
 from citypods.logo_review_issues import (
     GitHubClient,
     apply_review_body,
+    approval_branch,
+    approval_pr_body,
+    find_review_marker,
     publish_proposal,
+    render_approval_previews,
 )
 from citypods.models import City
 from citypods.storage.s3 import b2_from_env
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def _selector_tokens(selector: list[str] | None) -> list[str]:
+    tokens: list[str] = []
+    for item in selector or []:
+        tokens.extend(part.strip() for part in str(item).split(",") if part.strip())
+    return tokens
 
 
 def _load_subjects(selector: list[str] | None = None) -> list[LogoSubject]:
@@ -49,17 +60,27 @@ def _load_subjects(selector: list[str] | None = None) -> list[LogoSubject]:
         entity = city.city_entity or city.slug
         first_by_entity.setdefault(entity, city)
     subjects = [subject_from_city(city) for city in first_by_entity.values()]
-    if selector:
-        wanted = set(selector)
-        subjects = [s for s in subjects if s.entity in wanted or s.key in wanted]
-    return sorted(subjects, key=lambda s: s.entity)
+    if selector is None:
+        return sorted(subjects, key=lambda s: s.entity)
+    tokens = _selector_tokens(selector)
+    if not tokens:
+        raise ValueError("no city selection: pass --city values or 'all'")
+    if any(token.lower() in ("all", "*") for token in tokens):
+        return sorted(subjects, key=lambda s: s.entity)
+    wanted = set(tokens)
+    matched = [s for s in subjects if s.entity in wanted or s.key in wanted]
+    known = {s.entity for s in matched} | {s.key for s in matched}
+    unknown = sorted(wanted - known)
+    if unknown:
+        raise ValueError(f"unknown city entity or key: {', '.join(unknown)}")
+    return sorted(matched, key=lambda s: s.entity)
 
 
 def _find_subject(identifier: str) -> LogoSubject:
     for subject in _load_subjects():
         if identifier in (subject.entity, subject.key):
             return subject
-    raise SystemExit(f"unknown city entity or key: {identifier}")
+    raise ValueError(f"unknown city entity or key: {identifier}")
 
 
 def _print_refresh(result: RefreshResult) -> None:
@@ -78,7 +99,7 @@ def _print_refresh(result: RefreshResult) -> None:
 
 
 def _cmd_refresh(args) -> int:
-    if args.publish and not args.city:
+    if args.publish and not _selector_tokens(args.city):
         print("error: --publish requires at least one --city selection", file=sys.stderr)
         return 2
     subjects = _load_subjects(args.city)
@@ -103,7 +124,13 @@ def _cmd_refresh(args) -> int:
     for result in results:
         _print_refresh(result)
         if args.publish and result.proposal is not None:
-            outcome = publish_proposal(store, result.entity, storage=storage, github=github)
+            outcome = publish_proposal(
+                store,
+                result.entity,
+                storage=storage,
+                github=github,
+                skip_unchanged=True,
+            )
             _print_publish(outcome)
     errors = sum(1 for r in results if r.status == "error")
     return 1 if errors else 0
@@ -211,16 +238,27 @@ def _cmd_publish(args) -> int:
 def _cmd_apply_review(args) -> int:
     body = Path(args.body_file).read_text(encoding="utf-8")
     store = LogoStore(work_dir=args.work_dir) if args.work_dir else LogoStore()
+    storage = b2_from_env()
     result = apply_review_body(
         store,
         body,
         key=args.key,
         actor=args.actor,
         issue_url=args.issue_url or "",
-        storage=b2_from_env(),
+        storage=storage,
     )
     entry = result["entry"]
     decision = result["decision"]
+    covers: dict[str, str] = {}
+    if storage is not None:
+        marker = find_review_marker(body) or {}
+        stamp = str(marker.get("stamp") or "approval")
+        try:
+            subject = _find_subject(str(entry.get("entity") or entry.get("key") or ""))
+            covers = render_approval_previews(store, subject, entry, storage, stamp=stamp)
+        except Exception as exc:
+            print(f"warning: could not render approval covers: {exc}", file=sys.stderr)
+    entity = str(entry.get("entity") or "")
     if args.result_file:
         payload = {
             "entity": entry.get("entity"),
@@ -230,10 +268,20 @@ def _cmd_apply_review(args) -> int:
             "source_url": entry.get("source_url"),
             "option": decision["option"],
             "duotone": bool(decision["duotone"]),
+            "branch": approval_branch(entity),
+            "covers": covers,
         }
         Path(args.result_file).write_text(
             json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
+    if args.pr_body_file:
+        text = approval_pr_body(
+            args.issue_url or "",
+            option=decision["option"],
+            duotone=bool(decision["duotone"]),
+            cover_urls=covers,
+        )
+        Path(args.pr_body_file).write_text(text, encoding="utf-8")
     print(f"approved {entry['entity']} [{entry['key']}]: {entry['image']}")
     print(f"method: {entry.get('method', '')}")
     print(f"option: {decision['option']} duotone: {decision['duotone']}")
@@ -248,12 +296,16 @@ def build_parser() -> argparse.ArgumentParser:
     work.add_argument("--work-dir", help="proposal work dir (default .citypods-state/city-logos)")
 
     p = sub.add_parser("refresh", parents=[work], help="check sources and write proposals")
-    p.add_argument("--city", action="append", help="city entity slug or key (repeatable)")
+    p.add_argument(
+        "--city",
+        action="append",
+        help="city entity slug or key (repeatable or comma-separated), or 'all' for every city",
+    )
     p.add_argument(
         "--publish",
         action="store_true",
         help="publish each selected city proposal as a GitHub sub-issue (needs --city, B2, "
-        "GITHUB_TOKEN)",
+        "GITHUB_TOKEN; unchanged open reviews skip uploads)",
     )
     p.set_defaults(func=_cmd_refresh)
 
@@ -311,6 +363,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--issue-url", default="", help="review issue URL for the approval record")
     p.add_argument("--actor", default="operator")
     p.add_argument("--result-file", help="write the approved result as JSON")
+    p.add_argument("--pr-body-file", help="write the approval PR body markdown")
     p.set_defaults(func=_cmd_apply_review)
     return ap
 

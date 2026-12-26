@@ -55,16 +55,24 @@ fits the cover card best, yet a wide wordmark can be the better current official
 `logo-reviews/<entity>/<stamp>/`) and creates or updates the open `city-logo` sub-issue. If
 `--parent-issue` is omitted, it links under the matching open `Add city: <City, ST>` issue.
 `refresh --publish --city <entity-slug>` does the same for the selected cities only (repeat
-`--city` for more than one; `--publish` without `--city` fails before any network call). The
-**City logo reviews** workflow can run this dispatch for a selected city. Both need B2
+`--city`, pass a comma-separated list, or use `all` for every catalog city; `--publish`
+without `--city` fails before any network call). Unchanged open reviews skip the B2 upload,
+and older duplicate open review issues for the same logo are closed. The **City logo
+reviews** workflow can dispatch this for a city list or `all`, and runs `--city all` on the
+first of each month so every catalog city is checked at least monthly. Both need B2
 credentials plus `GITHUB_TOKEN` and `GITHUB_REPOSITORY`.
 
 The review issue has one checkbox per logo option and one `Convert logo to duotone` checkbox.
 The banner always shows the city name and the feed-title part without it; light logos are shown
 on a brand-color tile so they stay visible. Duotone maps the logo to the city's brand colors,
 while the normal banner uses detected logo colors. Tick one option and close the review issue
-to let the workflow apply it and open an approval PR; or approve from the issue body with
-`apply-review`, or approve locally with `--option <number|method>` and optional `--duotone`.
+to let the workflow apply it and open an approval PR. The PR body shows normal and duotone
+cover previews rendered from the approved logo, and the workflow removes the
+`needs:logo-review` label from the review issue. If apply fails, dispatch the **City logo
+reviews** workflow with the review issue number in `issue_number` to retry; a retry that still
+fails comments the error and reopens the issue. You can also approve from the issue body
+with `apply-review`, or approve locally with `--option <number|method>` and optional
+`--duotone`.
 Use `reject <key>` to discard a proposal. To pin an image from a brand guide, use
 `override <key> --file <image> --source-url <url> --note "<reason>"` (with optional
 `--duotone`). Approval saves the image under `citypods/assets/logos/` with its source URL and

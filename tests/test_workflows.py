@@ -2882,13 +2882,23 @@ def test_llm_worker_health_report_runs_once_daily():
 def test_city_logo_workflow_publishes_selected_city_and_applies_closed_review():
     wf = yaml.safe_load((WORKFLOWS / "city-logos.yml").read_text())
     triggers = _on(wf)
-    assert set(triggers) == {"workflow_dispatch", "issues"}
+    assert set(triggers) == {"schedule", "workflow_dispatch", "issues"}
     assert triggers["issues"] == {"types": ["closed"]}
+    cron = triggers["schedule"][0]["cron"].split()
+    assert len(cron) == 5 and cron[2] == "1" and cron[4] == "*"
     assert wf["permissions"] == {}
+
+    inputs = triggers["workflow_dispatch"]["inputs"]
+    assert set(inputs) == {"city", "issue_number"}
+    assert inputs["city"]["required"] is False
+    assert inputs["issue_number"]["required"] is False
+    assert "'monthly'" in wf["concurrency"]["group"]
 
     publish = wf["jobs"]["publish"]
     assert publish["permissions"] == {"contents": "read", "issues": "write"}
-    assert "workflow_dispatch" in publish["if"]
+    assert "github.event_name == 'schedule'" in publish["if"]
+    assert "github.event_name == 'workflow_dispatch'" in publish["if"]
+    assert "inputs.issue_number == ''" in publish["if"]
     install = next(s for s in publish["steps"] if s.get("name") == "Install")
     assert 'pip install -e ".[storage]" -c constraints/prod.txt' in install["run"]
     step = next(
@@ -2896,7 +2906,7 @@ def test_city_logo_workflow_publishes_selected_city_and_applies_closed_review():
         for s in publish["steps"]
         if s.get("name") == "Refresh and publish city logo review sub-issue"
     )
-    assert step["env"]["CITY"] == "${{ inputs.city }}"
+    assert step["env"]["CITY"] == "${{ github.event_name == 'schedule' && 'all' || inputs.city }}"
     assert 'refresh --city "$CITY" --publish' in step["run"]
     for name in ("GH_TOKEN", "GITHUB_TOKEN", "GITHUB_REPOSITORY"):
         assert name in step["env"]
@@ -2912,13 +2922,24 @@ def test_city_logo_workflow_publishes_selected_city_and_applies_closed_review():
     assert "github.event.action == 'closed'" in apply["if"]
     assert "contains(github.event.issue.labels.*.name, 'city-logo')" in apply["if"]
     assert "<!-- citypods:city-logo-review " in apply["if"]
+    assert "github.event_name == 'workflow_dispatch' && inputs.issue_number != ''" in apply["if"]
     apply_step = next(
         s for s in apply["steps"] if s.get("name") == "Apply checked boxes and open approval PR"
     )
+    env = apply_step["env"]
+    assert env["EVENT_NAME"] == "${{ github.event_name }}"
+    assert "inputs.issue_number" in env["ISSUE_NUMBER"]
+    assert "inputs.issue_number" in env["ISSUE_URL"]
     run = apply_step["run"]
     assert "collaborators/$ACTOR/permission" in run
     assert "apply-review" in run
     assert "--result-file apply-result.json" in run
+    assert "--pr-body-file pr-body.md" in run
+    assert "apply.log" in run and "tail -c 1200 apply.log" in run
+    assert "gh issue comment" in run and '"$FAILURE"' in run
+    assert 'if [ "$EVENT_NAME" = "workflow_dispatch" ]; then' in run
+    assert 'gh issue reopen "$ISSUE_NUMBER"' in run
     assert "gh auth setup-git" in run
-    assert "feat/city-logo-${ENTITY}" in run
-    assert "gh pr create" in run
+    assert "jq -r .branch apply-result.json" in run
+    assert '--remove-label "needs:logo-review"' in run
+    assert "gh pr create" in run and "--body-file pr-body.md" in run

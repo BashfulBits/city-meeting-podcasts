@@ -24,15 +24,32 @@ Flow:
 2. **Refresh.** When `run_refresh` writes a proposal (`source_changed_proposed`, `proposed`, or
    `missing_source_url_proposed`), the same publisher creates or updates the open `city-logo`
    sub-issue for that entity. `refresh --publish --city <entity>` publishes the selected cities
-   only; `--publish` refuses to run without at least one `--city`. Existing catalog cities
-   without an add-city issue stay standalone. Run it from the **City logo reviews** workflow
-   (`workflow_dispatch` with a `city` input) or locally.
+   only; `--publish` refuses to run without at least one `--city`. `--city` accepts repeatable
+   or comma-separated entity slugs/keys, or `all` for every catalog city. Existing catalog
+   cities without an add-city issue stay standalone. Run it from the **City logo reviews**
+   workflow (`workflow_dispatch` with a `city` input) or locally.
+
+   The workflow also runs on the first of each month with `--city all --publish`, so every
+   catalog city gets a source check at least once a month. Approved and override cities only
+   fetch their stored source URL; B2 uploads happen only when a proposal is new or changed.
+   The review issue marker stores a `digest` of the proposal content. When the open issue
+   already has the same digest, `refresh --publish` skips the upload and the issue edit. The
+   publisher also closes older duplicate open review issues for the same key and removes
+   their `needs:logo-review` label.
 3. **Approve.** The maintainer ticks one logo option and optionally the duotone box, then
    closes the review issue. The **City logo reviews** workflow then runs
    `apply-review --body-file <issue-body.md>`, opens or updates the
    `feat/city-logo-<entity>` PR with the manifest and logo change, and comments the PR link on
-   the issue. Locally, `apply-review <key> --body-file <issue-body.md>` does the same without
-   opening a PR. Until then, the active logo or legacy seal stays unchanged.
+   the issue. The approval PR body embeds normal and duotone covers rendered from the approved
+   logo (`pr-cover-normal.jpg`, `pr-cover-duotone.jpg`) so the reviewer sees the result before
+   merge. After the PR opens, the workflow removes the `needs:logo-review` label from the
+   review issue. Locally, `apply-review <key> --body-file <issue-body.md>` does the same
+   without opening a PR. Until then, the active logo or legacy seal stays unchanged.
+
+   To retry a failed apply on a closed review issue, run the **City logo reviews** workflow
+   with `issue_number` set to that issue and leave `city` empty. If the retry still fails, the
+   workflow adds a comment with the error output and reopens the issue so the failure is
+   visible.
 
 GitHub REST links sub-issues with the child's numeric database `id` (not the issue number):
 
@@ -72,7 +89,7 @@ and cover previews to the existing public B2 bucket (`B2_PUBLIC_BASE_URL`) under
 keeps a hidden marker:
 
 ```html
-<!-- citypods:city-logo-review {"entity":"fort-worth-tx","key":"city-of-fort-worth-tx","parent_issue":123,"reason":"existing_seal_review","stamp":"20261226T120000","options":["site_crawl","site_metadata","logo_cdn"]} -->
+<!-- citypods:city-logo-review {"entity":"fort-worth-tx","key":"city-of-fort-worth-tx","parent_issue":123,"reason":"existing_seal_review","stamp":"20261226T120000","digest":"0123456789abcdef","options":["site_crawl","site_metadata","logo_cdn"]} -->
 ```
 
 The publisher also uploads `proposal.json` to the same B2 prefix. A fresh Actions checkout
@@ -89,10 +106,13 @@ for duotone shadows and highlights. Legacy seals keep the configured city colors
 ```bash
 PYTHONPATH=. python scripts/refresh_city_logos.py refresh --city <entity>
 PYTHONPATH=. python scripts/refresh_city_logos.py refresh --city <entity> --publish
+PYTHONPATH=. python scripts/refresh_city_logos.py refresh --city <entity-a>,<entity-b> --publish
+PYTHONPATH=. python scripts/refresh_city_logos.py refresh --city all --publish
 PYTHONPATH=. python scripts/refresh_city_logos.py list
 PYTHONPATH=. python scripts/refresh_city_logos.py publish <entity> [--parent-issue N]
 PYTHONPATH=. python scripts/refresh_city_logos.py apply-review <entity> \
-    --body-file issue-body.md --actor <name> --issue-url <url>
+    --body-file issue-body.md --actor <name> --issue-url <url> \
+    [--result-file apply-result.json] [--pr-body-file pr-body.md]
 PYTHONPATH=. python scripts/refresh_city_logos.py approve <entity> \
     --option <number|method> [--duotone]
 ```

@@ -7,6 +7,7 @@ the add-city issue when one exists, and reads the checked boxes back to approve 
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -17,8 +18,9 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
-from citypods.city_logos import LogoStore
+from citypods.city_logos import LogoStore, LogoSubject
 
 REVIEW_LABEL = "city-logo"
 NEEDS_LABEL = "needs:logo-review"
@@ -74,6 +76,36 @@ def _proposal_stamp(proposal: dict) -> str:
     return re.sub(r"[^0-9A-Za-z]+", "", created)[:15] or "pending"
 
 
+def proposal_digest(proposal: dict) -> str:
+    """Stable content hash so an unchanged monthly proposal skips B2 uploads."""
+    fields = (
+        "method",
+        "source_url",
+        "source_page_url",
+        "source_sha256",
+        "sha256",
+        "dhash",
+        "color_signature",
+        "width",
+        "height",
+        "kind",
+    )
+    options = []
+    for opt in proposal.get("options") or []:
+        if isinstance(opt, dict):
+            options.append([opt.get(name) for name in fields])
+    payload = {
+        "entity": proposal.get("entity"),
+        "key": proposal.get("key"),
+        "label": proposal.get("label"),
+        "reason": proposal.get("reason"),
+        "selected": [proposal.get(name) for name in fields],
+        "options": options,
+    }
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+
 def _proposal_files(proposal: dict) -> list[str]:
     rels: list[str] = []
     for option in proposal.get("options") or []:
@@ -110,6 +142,7 @@ def render_issue_body(
         "parent_issue": parent_issue,
         "reason": reason,
         "stamp": _proposal_stamp(proposal),
+        "digest": proposal_digest(proposal),
         "options": [str(o.get("method") or "") for o in options],
     }
     lines = [
@@ -294,7 +327,9 @@ class GitHubClient:
         self.api_base = api_base.rstrip("/")
         self._request = request
 
-    def _call(self, method: str, path: str, payload: dict | None = None) -> Any:
+    def _call(
+        self, method: str, path: str, payload: dict | None = None, *, not_found_ok: bool = False
+    ) -> Any:
         if self._request is not None:
             return self._request(method, path, payload)
         if not self.token or not self.repo:
@@ -315,6 +350,8 @@ class GitHubClient:
             with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
                 raw = response.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
+            if not_found_ok and exc.code == 404:
+                return {}
             detail = exc.read().decode("utf-8", "replace")[:300]
             raise GitHubError(f"GitHub API {method} {path} failed ({exc.code}): {detail}") from exc
         except OSError as exc:
@@ -367,6 +404,30 @@ class GitHubClient:
             raise GitHubError("GitHub issue update returned an unexpected response")
         return result
 
+    def find_other_review_issues(self, key: str, keep_number: int) -> list[dict]:
+        """Open review issues for the same key, except the issue being updated."""
+        out: list[dict] = []
+        for issue in self.list_issues(labels=REVIEW_LABEL, state="open"):
+            number = issue.get("number")
+            if not isinstance(number, int) or number == keep_number:
+                continue
+            marker = find_review_marker(str(issue.get("body") or ""))
+            if marker and marker.get("key") == key:
+                out.append(issue)
+        return out
+
+    def comment_issue(self, number: int, body: str) -> dict:
+        result = self._call("POST", self._repo_path(f"/issues/{number}/comments"), {"body": body})
+        return result if isinstance(result, dict) else {}
+
+    def remove_label(self, number: int, label: str) -> None:
+        path = self._repo_path(f"/issues/{number}/labels/{quote(label, safe='')}")
+        self._call("DELETE", path, not_found_ok=True)
+
+    def close_issue(self, number: int) -> dict:
+        result = self._call("PATCH", self._repo_path(f"/issues/{number}"), {"state": "closed"})
+        return result if isinstance(result, dict) else {}
+
     def add_sub_issue(self, parent_number: int, child_id: int) -> dict:
         result = self._call(
             "POST",
@@ -374,6 +435,23 @@ class GitHubClient:
             {"sub_issue_id": int(child_id)},
         )
         return result if isinstance(result, dict) else {}
+
+
+def close_superseded_review_issues(github: GitHubClient, key: str, keep_number: int) -> list[int]:
+    """Close older open review issues for the same logo and clear their pending label."""
+    closed: list[int] = []
+    for issue in github.find_other_review_issues(key, keep_number):
+        number = int(issue["number"])
+        try:
+            github.comment_issue(
+                number, f"Superseded by #{keep_number}. Closing this older logo review."
+            )
+            github.remove_label(number, NEEDS_LABEL)
+            github.close_issue(number)
+            closed.append(number)
+        except Exception:
+            continue
+    return closed
 
 
 def publish_proposal(
@@ -384,6 +462,7 @@ def publish_proposal(
     github: GitHubClient,
     parent_issue: int | None = None,
     now: datetime | None = None,
+    skip_unchanged: bool = False,
 ) -> dict[str, Any]:
     """Upload previews and create/update the open review sub-issue for a proposal."""
     found = store.find_proposal(identifier)
@@ -394,6 +473,8 @@ def publish_proposal(
     if not key:
         raise ValueError("proposal has no key")
     label = _text(proposal.get("label") or proposal.get("entity") or key)
+    digest = proposal_digest(proposal)
+    proposal["digest"] = digest
     existing = github.find_review_issue(key)
     existing_marker = (
         find_review_marker(str(existing.get("body") or "")) if existing is not None else None
@@ -402,6 +483,20 @@ def publish_proposal(
         raw_parent = existing_marker.get("parent_issue")
         if isinstance(raw_parent, int):
             parent_issue = raw_parent
+    prior_issue = proposal.get("review_issue") or {}
+    prior_parent = prior_issue.get("parent_issue")
+    already_linked = bool(prior_issue.get("linked")) and prior_parent == parent_issue
+    if existing is not None and existing_marker and skip_unchanged:
+        if existing_marker.get("digest") == digest:
+            return _keep_published_issue(
+                store,
+                pdir,
+                proposal,
+                existing,
+                github,
+                parent_issue=parent_issue,
+                already_linked=already_linked,
+            )
     if existing is None and parent_issue is None:
         parent_issue = github.find_parent_add_city_issue(label)
     prefix = f"logo-reviews/{_entity_slug(str(proposal.get('entity') or ''))}/"
@@ -424,9 +519,6 @@ def publish_proposal(
         action = "created"
     linked = False
     link_error = ""
-    prior_issue = proposal.get("review_issue") or {}
-    prior_parent = prior_issue.get("parent_issue")
-    already_linked = bool(prior_issue.get("linked")) and prior_parent == parent_issue
     child_id = issue.get("id")
     if parent_issue and isinstance(child_id, int) and not already_linked:
         try:
@@ -447,13 +539,129 @@ def publish_proposal(
     proposal["published_at"] = _iso(now)
     store._write_json(pdir / "proposal.json", proposal)
     storage.put_file(f"{prefix}/proposal.json", pdir / "proposal.json", "application/json")
+    superseded = close_superseded_review_issues(github, key, int(issue.get("number") or 0))
     return {
         "action": action,
         "issue": review_issue,
         "linked": linked,
         "link_error": link_error,
         "image_urls": image_urls,
+        "superseded": superseded,
     }
+
+
+def _keep_published_issue(
+    store: LogoStore,
+    pdir: Path,
+    proposal: dict,
+    existing: dict,
+    github: GitHubClient,
+    *,
+    parent_issue: int | None,
+    already_linked: bool,
+) -> dict[str, Any]:
+    """Reuse the open issue and its existing B2 previews when nothing changed."""
+    linked = bool(already_linked)
+    link_error = ""
+    child_id = existing.get("id")
+    if parent_issue and isinstance(child_id, int) and not linked:
+        try:
+            github.add_sub_issue(int(parent_issue), child_id)
+            linked = True
+        except Exception as exc:
+            link_error = str(exc)
+    prior_issue = proposal.get("review_issue") or {}
+    label = _text(proposal.get("label") or proposal.get("entity") or proposal.get("key"))
+    title = existing.get("title") or prior_issue.get("title") or f"City logo review: {label}"
+    review_issue = {
+        "number": existing.get("number"),
+        "id": child_id,
+        "url": existing.get("html_url") or prior_issue.get("url") or "",
+        "title": title,
+        "parent_issue": parent_issue,
+        "linked": linked,
+    }
+    proposal["review_issue"] = review_issue
+    store._write_json(pdir / "proposal.json", proposal)
+    number = int(existing.get("number") or 0)
+    key = str(proposal.get("key") or "")
+    return {
+        "action": "unchanged",
+        "issue": review_issue,
+        "linked": linked,
+        "link_error": link_error,
+        "image_urls": proposal.get("image_urls") or {},
+        "superseded": close_superseded_review_issues(github, key, number),
+    }
+
+
+def render_approval_previews(
+    store: LogoStore,
+    subject: LogoSubject,
+    entry: dict,
+    storage: Any,
+    *,
+    stamp: str,
+) -> dict[str, str]:
+    """Render normal and duotone covers from the approved logo and upload them for the PR."""
+    from PIL import Image
+
+    from citypods.artwork import logo_palette, render_logo_cover
+
+    logo = store.image_path(entry)
+    if storage is None or logo is None or not logo.exists():
+        return {}
+    seed = subject.author or subject.feed_title or subject.name
+    with Image.open(logo) as image:
+        palette = logo_palette(image, subject.colors, seed=seed)
+    safe_stamp = stamp if re.fullmatch(r"[0-9A-Za-z]{6,32}", stamp or "") else "approval"
+    out_dir = store.work_dir / "approval-previews" / str(entry.get("key") or subject.key)
+    urls: dict[str, str] = {}
+    for variant, duotone in (("normal", False), ("duotone", True)):
+        dest = out_dir / f"{variant}.jpg"
+        render_logo_cover(
+            logo,
+            dest,
+            wordmark="",
+            palette=palette,
+            duotone=duotone,
+            author=subject.author,
+            feed_title=subject.feed_title,
+            body=subject.body,
+            colors=subject.colors,
+        )
+        key = f"logo-reviews/{_entity_slug(subject.entity)}/{safe_stamp}/pr-cover-{variant}.jpg"
+        urls[variant] = str(storage.put_file(key, dest, "image/jpeg"))
+    return urls
+
+
+def approval_branch(entity: str) -> str:
+    return f"feat/city-logo-{_entity_slug(entity)}"
+
+
+def approval_pr_body(
+    issue_url: str,
+    *,
+    option: int | str,
+    duotone: bool,
+    cover_urls: dict[str, str] | None = None,
+) -> str:
+    covers = cover_urls or {}
+    normal = _raw_url(covers.get("normal") or "")
+    duo = _raw_url(covers.get("duotone") or "")
+    lines = [
+        f"Approved from {issue_url} (option {option}, duotone: {str(bool(duotone)).lower()}).",
+        "",
+    ]
+    if normal or duo:
+        lines += [
+            "| Normal | Duotone |",
+            "| --- | --- |",
+            f"| ![Normal cover]({normal}) | ![Duotone cover]({duo}) |",
+            "",
+        ]
+    lines.append("Generated by the city logo review workflow.")
+    return "\n".join(lines) + "\n"
 
 
 def hydrate_proposal_from_storage(

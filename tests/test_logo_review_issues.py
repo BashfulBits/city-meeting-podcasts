@@ -13,10 +13,14 @@ from citypods.city_logos import LogoStore, LogoSubject, decode_image
 from citypods.logo_review_issues import (
     GitHubClient,
     apply_review_body,
+    approval_branch,
+    approval_pr_body,
     find_review_marker,
     hydrate_proposal_from_storage,
     parse_issue_body,
+    proposal_digest,
     publish_proposal,
+    render_approval_previews,
     render_issue_body,
     upload_review_images,
 )
@@ -97,25 +101,43 @@ class FakeGitHub:
         self.created: list[dict] = []
         self.updated: list[int] = []
         self.links: list[tuple[int, int]] = []
+        self.comments: list[tuple[int, str]] = []
+        self.removed_labels: list[tuple[int, str]] = []
+        self.closed: list[int] = []
+
+    def _open_issues(self) -> list[dict]:
+        return [issue for issue in self.issues if issue.get("state") != "closed"]
 
     def find_review_issue(self, key: str) -> dict | None:
-        for issue in self.issues:
+        for issue in self._open_issues():
             marker = find_review_marker(str(issue.get("body") or ""))
             if marker and marker.get("key") == key:
                 return issue
         return None
 
+    def find_other_review_issues(self, key: str, keep_number: int) -> list[dict]:
+        out = []
+        for issue in self._open_issues():
+            if issue.get("number") == keep_number:
+                continue
+            marker = find_review_marker(str(issue.get("body") or ""))
+            if marker and marker.get("key") == key:
+                out.append(issue)
+        return out
+
     def find_parent_add_city_issue(self, label: str) -> int | None:
         return self.parent if label == "Fort Worth, TX" else None
 
     def create_issue(self, *, title: str, body: str, labels: list[str]) -> dict:
+        number = 10 + len(self.created)
         issue = {
-            "number": 10,
-            "id": 9910,
-            "html_url": "https://github.com/example/repo/issues/10",
+            "number": number,
+            "id": 9910 + len(self.created),
+            "html_url": f"https://github.com/example/repo/issues/{number}",
             "title": title,
             "body": body,
             "labels": labels,
+            "state": "open",
         }
         self.created.append(issue)
         self.issues.append(issue)
@@ -123,14 +145,29 @@ class FakeGitHub:
 
     def update_issue(self, number: int, *, body: str) -> dict:
         self.updated.append(number)
-        issue = dict(self.issues[0])
-        issue["body"] = body
-        self.issues = [issue]
-        return issue
+        for issue in self.issues:
+            if issue.get("number") == number:
+                issue["body"] = body
+                return dict(issue)
+        raise AssertionError(f"unknown issue {number}")
 
     def add_sub_issue(self, parent_number: int, child_id: int) -> dict:
         self.links.append((parent_number, child_id))
         return {"number": child_id}
+
+    def comment_issue(self, number: int, body: str) -> dict:
+        self.comments.append((number, body))
+        return {"id": len(self.comments)}
+
+    def remove_label(self, number: int, label: str) -> None:
+        self.removed_labels.append((number, label))
+
+    def close_issue(self, number: int) -> dict:
+        self.closed.append(number)
+        for issue in self.issues:
+            if issue.get("number") == number:
+                issue["state"] = "closed"
+        return {"number": number, "state": "closed"}
 
 
 def test_render_issue_body_contains_marker_decisions_and_image_urls(tmp_path):
@@ -151,6 +188,7 @@ def test_render_issue_body_contains_marker_decisions_and_image_urls(tmp_path):
         "parent_issue": 77,
         "reason": "existing_seal_review",
         "stamp": "20261226T120000",
+        "digest": proposal_digest(proposal),
         "options": ["site_crawl", "site_metadata"],
     }
     assert "## City logo review: Fort Worth, TX" in body
@@ -346,6 +384,164 @@ def test_apply_review_body_approves_selected_option_and_duotone(tmp_path):
     assert store.find_proposal(subj.entity) is None
     manifest = json.loads(store.manifest_path.read_text())
     assert manifest["logos"][subj.key]["duotone"] is True
+
+
+def test_publish_skips_b2_uploads_when_the_open_review_is_unchanged(tmp_path):
+    store, subj, proposal, pdir = make_proposal(tmp_path)
+    storage = FakeStorage()
+    github = FakeGitHub()
+    first = publish_proposal(
+        store, proposal["entity"], storage=storage, github=github, now=NOW, skip_unchanged=True
+    )
+    assert first["action"] == "created"
+    uploaded = len(storage.objects)
+
+    saved_path = pdir / "proposal.json"
+    saved = json.loads(saved_path.read_text())
+    saved["created_at"] = "2027-01-01T06:00:00+00:00"
+    saved_path.write_text(json.dumps(saved))
+
+    second = publish_proposal(
+        store, proposal["entity"], storage=storage, github=github, now=NOW, skip_unchanged=True
+    )
+    assert second["action"] == "unchanged"
+    assert len(storage.objects) == uploaded
+    assert github.updated == []
+
+    saved = json.loads(saved_path.read_text())
+    saved["options"][0]["source_sha256"] = "changed-source"
+    saved_path.write_text(json.dumps(saved))
+    third = publish_proposal(
+        store, proposal["entity"], storage=storage, github=github, now=NOW, skip_unchanged=True
+    )
+    assert third["action"] == "updated"
+    assert len(storage.objects) > uploaded
+    assert github.updated == [10]
+
+
+def test_publish_closes_duplicate_open_review_issues_and_clears_label(tmp_path):
+    store, subj, proposal, _pdir = make_proposal(tmp_path)
+    storage = FakeStorage()
+    github = FakeGitHub()
+    body = render_issue_body(proposal, parent_issue=42)
+    for number in (9, 10):
+        github.issues.append(
+            {
+                "number": number,
+                "id": 990 + number,
+                "html_url": f"https://github.com/example/repo/issues/{number}",
+                "title": "City logo review: Fort Worth, TX",
+                "body": body,
+                "labels": ["city-logo", "needs:logo-review"],
+                "state": "open",
+            }
+        )
+    outcome = publish_proposal(store, proposal["entity"], storage=storage, github=github, now=NOW)
+    assert outcome["action"] == "updated"
+    assert github.updated == [9]
+    assert github.closed == [10]
+    assert (10, "needs:logo-review") in github.removed_labels
+    assert any("Superseded by #9" in text for _num, text in github.comments)
+    assert subj.key == proposal["key"]
+
+
+def test_refresh_selection_accepts_lists_and_all_cities(monkeypatch):
+    all_subjects = cli._load_subjects(["all"])
+    assert len(all_subjects) >= 5
+    assert [s.entity for s in all_subjects] == sorted(s.entity for s in all_subjects)
+
+    picked = cli._load_subjects(["fort-worth-tx, arlington-tx"])
+    assert [s.entity for s in picked] == ["arlington-tx", "fort-worth-tx"]
+    repeated = cli._load_subjects(["fort-worth-tx", "arlington-tx"])
+    assert [s.entity for s in repeated] == ["arlington-tx", "fort-worth-tx"]
+
+    with pytest.raises(ValueError, match="unknown city entity or key"):
+        cli._load_subjects(["fort-worth-tx, missing-city"])
+    assert cli.main(["refresh", "--publish", "--city", ""]) == 2
+
+
+def test_apply_review_cli_builds_pr_body_with_approved_cover_previews(tmp_path, monkeypatch):
+    store, _subj, proposal, _pdir = make_proposal(tmp_path)
+    storage = FakeStorage()
+    github = FakeGitHub()
+    publish_proposal(store, proposal["entity"], storage=storage, github=github, now=NOW)
+    checked = (
+        github.created[0]["body"]
+        .replace("- [ ] Option 2 \u2014 site_metadata", "- [x] Option 2 \u2014 site_metadata")
+        .replace("- [ ] Convert logo to duotone", "- [x] Convert logo to duotone")
+    )
+    body_file = tmp_path / "issue-body.md"
+    body_file.write_text(checked, encoding="utf-8")
+    result_file = tmp_path / "apply-result.json"
+    pr_body_file = tmp_path / "pr-body.md"
+
+    fresh_root = tmp_path / "fresh"
+    fresh_store = LogoStore(fresh_root)
+    monkeypatch.setattr(cli, "LogoStore", lambda *args, **kwargs: fresh_store)
+    monkeypatch.setattr(cli, "b2_from_env", lambda: storage)
+    issue_url = "https://github.com/example/repo/issues/10"
+    code = cli.main(
+        [
+            "apply-review",
+            "--body-file",
+            str(body_file),
+            "--actor",
+            "reviewer",
+            "--issue-url",
+            issue_url,
+            "--result-file",
+            str(result_file),
+            "--pr-body-file",
+            str(pr_body_file),
+        ]
+    )
+    assert code == 0
+    result = json.loads(result_file.read_text())
+    assert result["entity"] == "fort-worth-tx"
+    assert result["branch"] == approval_branch("fort-worth-tx")
+    assert result["duotone"] is True
+    assert set(result["covers"]) == {"normal", "duotone"}
+    assert result["covers"]["normal"].endswith(
+        "/logo-reviews/fort-worth-tx/20261226T120000/pr-cover-normal.jpg"
+    )
+    assert result["covers"]["duotone"].endswith(
+        "/logo-reviews/fort-worth-tx/20261226T120000/pr-cover-duotone.jpg"
+    )
+    manifest = json.loads(fresh_store.manifest_path.read_text())
+    entry = manifest["logos"]["city-of-fort-worth-tx"]
+    assert entry["duotone"] is True
+    assert fresh_store.image_path(entry).exists()
+
+    pr_body = pr_body_file.read_text()
+    assert issue_url in pr_body
+    assert "option 2" in pr_body and "duotone: true" in pr_body
+    assert result["covers"]["normal"] in pr_body
+    assert result["covers"]["duotone"] in pr_body
+    assert pr_body == approval_pr_body(
+        issue_url,
+        option=2,
+        duotone=True,
+        cover_urls=result["covers"],
+    )
+
+
+def test_approval_previews_use_city_duotone_scheme(tmp_path):
+    store, subj, _proposal, _pdir = make_proposal(tmp_path)
+    entry = store.approve(
+        subj.entity,
+        option="site_metadata",
+        duotone=True,
+        approved_by="reviewer",
+        now=NOW,
+    )
+    storage = FakeStorage()
+    urls = render_approval_previews(store, subj, entry, storage, stamp="20261226T120000")
+    assert set(urls) == {"normal", "duotone"}
+    for variant in ("normal", "duotone"):
+        key = f"logo-reviews/fort-worth-tx/20261226T120000/pr-cover-{variant}.jpg"
+        assert urls[variant] == f"https://cdn.example.test/{key}"
+        assert len(storage.objects[key]) > 1000
+        assert storage.content_types[key] == "image/jpeg"
 
 
 def test_github_client_posts_issue_and_links_sub_issue_id():

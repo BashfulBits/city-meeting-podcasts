@@ -1,15 +1,26 @@
 name: City logo reviews
 
-# Manual dispatch refreshes and publishes one selected city's logo review sub-issue. Closing a
+# Manual dispatch refreshes and publishes the selected city logos (a list, or `all`). A monthly
+# schedule checks every city in the catalog; unchanged proposals skip B2 uploads. Closing a
 # `city-logo` review issue reads its checked boxes and opens a PR with the approved manifest
-# change. Both paths run with least privilege and verify the maintainer permission first.
+# change. Both paths run with least privilege and verify the maintainer permission first. A
+# dispatch with `issue_number` retries apply for a closed review issue; if the retry still fails,
+# the workflow comments the error and reopens the issue so the reviewer sees it.
 
 on:
+  schedule:
+    - cron: "23 6 1 * *" # first of the month: check every catalog city at least once a month
   workflow_dispatch:
     inputs:
       city:
-        description: "City entity slug or key to refresh and publish (required)"
-        required: true
+        description: >-
+          City entity slugs or keys (comma-separated), or `all` for every city (publish run)
+        required: false
+        type: string
+      issue_number:
+        description: >-
+          Closed city-logo review issue number to apply again (retry run; leave city empty)
+        required: false
         type: string
   issues:
     types: [closed]
@@ -17,12 +28,19 @@ on:
 permissions: {}
 
 concurrency:
-  group: city-logo-${{ github.event_name == 'workflow_dispatch' && inputs.city || github.event.issue.number }}
+  group: >-
+    city-logo-${{ github.event_name == 'issues' && github.event.issue.number ||
+    github.event_name == 'workflow_dispatch' && (inputs.city || inputs.issue_number) || 'monthly' }}
   cancel-in-progress: false
 
 jobs:
   publish:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.city != '' }}
+    if: >-
+      ${{
+        github.event_name == 'schedule' ||
+        (github.event_name == 'workflow_dispatch' && inputs.city != '' &&
+          inputs.issue_number == '')
+      }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -45,7 +63,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          CITY: ${{ inputs.city }}
+          CITY: ${{ github.event_name == 'schedule' && 'all' || inputs.city }}
           B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
@@ -56,10 +74,11 @@ jobs:
   apply:
     if: >-
       ${{
-        github.event_name == 'issues' &&
-        github.event.action == 'closed' &&
-        contains(github.event.issue.labels.*.name, 'city-logo') &&
-        contains(github.event.issue.body, '<!-- citypods:city-logo-review ')
+        (github.event_name == 'issues' &&
+          github.event.action == 'closed' &&
+          contains(github.event.issue.labels.*.name, 'city-logo') &&
+          contains(github.event.issue.body, '<!-- citypods:city-logo-review ')) ||
+        (github.event_name == 'workflow_dispatch' && inputs.issue_number != '')
       }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -86,8 +105,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           ACTOR: ${{ github.event.sender.login }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-          ISSUE_URL: ${{ github.event.issue.html_url }}
+          EVENT_NAME: ${{ github.event_name }}
+          ISSUE_NUMBER: ${{ github.event_name == 'workflow_dispatch' && inputs.issue_number || github.event.issue.number }}
+          ISSUE_URL: ${{ github.event_name == 'workflow_dispatch' && format('https://github.com/{0}/issues/{1}', github.repository, inputs.issue_number) || github.event.issue.html_url }}
           REPOSITORY: ${{ github.repository }}
           B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
@@ -108,15 +128,21 @@ jobs:
           gh api "repos/$REPOSITORY/issues/$ISSUE_NUMBER" --jq .body > issue-body.md
           if ! PYTHONPATH=. python scripts/refresh_city_logos.py apply-review \
             --body-file issue-body.md --actor "$ACTOR" --issue-url "$ISSUE_URL" \
-            --result-file apply-result.json; then
+            --result-file apply-result.json --pr-body-file pr-body.md > apply.log 2>&1; then
+            cat apply.log
+            FAILURE=$(tail -c 1200 apply.log)
             gh issue comment "$ISSUE_NUMBER" --body \
-              "Could not apply this logo review automatically. Tick exactly one logo option (and close the issue again), or run \`apply-review\` locally."
+              "$(printf 'Could not apply this logo review automatically. Tick exactly one logo option and close the issue again, or run `apply-review` locally.\n\n```\n%s\n```' "$FAILURE")"
+            if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+              gh issue reopen "$ISSUE_NUMBER" || true
+            fi
             exit 1
           fi
+          cat apply.log
           ENTITY=$(jq -r .entity apply-result.json)
           OPTION=$(jq -r .option apply-result.json)
           DUOTONE=$(jq -r .duotone apply-result.json)
-          BRANCH="feat/city-logo-${ENTITY}"
+          BRANCH=$(jq -r .branch apply-result.json)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch --force-create "$BRANCH"
@@ -124,6 +150,7 @@ jobs:
           if git diff --cached --quiet; then
             gh issue comment "$ISSUE_NUMBER" --body \
               "Logo review applied, but the logo manifest already has this approval."
+            gh issue edit "$ISSUE_NUMBER" --remove-label "needs:logo-review" || true
             exit 0
           fi
           git diff --cached --check
@@ -137,13 +164,12 @@ jobs:
             git push origin "HEAD:refs/heads/$BRANCH"
           fi
           PR_TITLE="Update city logo: ${ENTITY}"
-          PR_BODY=$(printf 'Approved from %s (option %s, duotone: %s).\n\nGenerated by the city logo review workflow.' \
-            "$ISSUE_URL" "$OPTION" "$DUOTONE")
           PR_URL=$(gh pr list --head "$BRANCH" --state open --json url --jq '.[0].url' 2>/dev/null || true)
           if [ -z "$PR_URL" ] || [ "$PR_URL" = "null" ]; then
-            PR_URL=$(gh pr create --base main --head "$BRANCH" --title "$PR_TITLE" --body "$PR_BODY")
+            PR_URL=$(gh pr create --base main --head "$BRANCH" --title "$PR_TITLE" --body-file pr-body.md)
           else
-            gh pr edit "$PR_URL" --title "$PR_TITLE" --body "$PR_BODY" >/dev/null
+            gh pr edit "$PR_URL" --title "$PR_TITLE" --body-file pr-body.md >/dev/null
           fi
+          gh issue edit "$ISSUE_NUMBER" --remove-label "needs:logo-review" || true
           gh issue comment "$ISSUE_NUMBER" --body \
             "Applied option ${OPTION} (duotone: ${DUOTONE}). Changes are in ${PR_URL}."

@@ -21,3 +21,13 @@
   Approval records the `duotone` choice in the logo manifest for cover rendering. SVG renders
   reject external resource references, manifest icons resolve against the manifest URL, and
   color changes are not mistaken for re-encoding.
+- **Monthly catalog logo check and review cleanup.** The `City logo reviews` workflow now runs
+  monthly with `refresh --city all --publish`, and its manual dispatch accepts a comma-separated
+  city list or `all`. Unchanged open proposals store a content `digest` in the issue marker and
+  skip B2 uploads and issue edits; only new or changed proposals upload. Publishing closes older
+  duplicate open review issues and removes their `needs:logo-review` label. Approval PRs now
+  embed normal and duotone cover previews rendered from the approved logo, and the workflow
+  removes `needs:logo-review` after opening the PR. Duotone palettes keep at least 2:1 contrast
+  between shadow and highlight colors, checked across all catalog cities. The workflow dispatch
+  also accepts an `issue_number` to retry apply on a closed review issue; if the retry still
+  fails, it comments the error output and reopens the issue.

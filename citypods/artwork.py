@@ -30,6 +30,7 @@ FONT_DIR = Path(__file__).resolve().parent / "assets" / "fonts"
 SEAL_DIR = Path(__file__).resolve().parent / "assets" / "seals"
 
 Palette = dict[str, tuple[int, int, int]]
+DUOTONE_MIN_CONTRAST = 2.0
 
 
 def author_key(city: City) -> str:
@@ -72,6 +73,22 @@ def _luma(rgb: tuple[int, int, int]) -> float:
     return (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255
 
 
+def _relative_luminance(rgb: tuple[int, int, int]) -> float:
+    def channel(value: int) -> float:
+        c = value / 255
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+    r, g, b = rgb
+    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+
+
+def _contrast_ratio(a: tuple[int, int, int], b: tuple[int, int, int]) -> float:
+    """WCAG contrast ratio between two colors, used to keep duotone tones distinct."""
+    la, lb = _relative_luminance(a), _relative_luminance(b)
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+
 def _derived_colors(seed: str) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
     """Deterministic, pleasant primary + accent from a name (stable across runs)."""
     h = int(hashlib.sha1(seed.encode()).hexdigest(), 16)
@@ -100,6 +117,12 @@ def _duotone_from_colors(
         light = _lighten(light, 0.55)
     if _luma(light) - _luma(dark) < 0.16:
         light = _lighten(light, 0.4)
+    for _ in range(8):
+        if _contrast_ratio(dark, light) >= DUOTONE_MIN_CONTRAST:
+            break
+        light = _lighten(light, 0.25)
+        if _contrast_ratio(dark, light) < DUOTONE_MIN_CONTRAST:
+            dark = _darken(dark, 0.15)
     return dark, light
 
 
