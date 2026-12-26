@@ -486,6 +486,23 @@ def test_light_logo_option_gets_a_brand_tile_preview(tmp_path):
     assert preview.getpixel((200, 200)) != (0x08, 0x2A, 0x55)
 
 
+def test_opaque_background_logo_is_not_marked_as_a_light_tile_logo(tmp_path):
+    store = LogoStore(tmp_path)
+    subj = subject(colors=("#082a55", "#990c22"))
+    img = Image.new("RGBA", (400, 400), (254, 254, 254, 255))
+    ImageDraw.Draw(img).rectangle([120, 120, 280, 280], fill=(10, 60, 140, 255))
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    cand = decode_image(
+        buf.getvalue(), source_url="https://city.example.gov/logo.png", method="site_crawl"
+    )
+    assert cand is not None
+    proposal = store.save_proposal(subj, cand, reason="no_approved_logo", now=NOW)
+    opt = proposal["options"][0]
+    assert opt["light_logo"] is False
+    assert "logo" not in opt["covers"]
+
+
 def test_guarded_fetcher_rejects_unsafe_urls():
     with pytest.raises(SecurityError):
         GuardedFetcher().get("file:///etc/passwd")

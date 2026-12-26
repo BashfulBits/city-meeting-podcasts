@@ -1512,6 +1512,7 @@ class LogoStore:
         from citypods.artwork import (
             is_light_logo,
             light_logo_preview,
+            logo_background_color,
             logo_palette,
             logo_tile_color,
             palette_from_colors,
@@ -1525,7 +1526,7 @@ class LogoStore:
             image_path = pdir / str(record.get("image") or "image.png")
             logo = Image.open(image_path)
             palette = logo_palette(logo, subject.colors, seed=seed)
-            record["light_logo"] = is_light_logo(logo)
+            record["light_logo"] = logo_background_color(logo) is None and is_light_logo(logo)
             record["palette"] = palette_hex(palette)
             covers = {}
             if record["light_logo"]:
