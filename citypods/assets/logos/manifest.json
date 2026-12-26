@@ -1,4 +1,28 @@
 {
   "version": 1,
-  "logos": {}
+  "logos": {
+    "city-of-fort-worth-tx": {
+      "key": "city-of-fort-worth-tx",
+      "entity": "fort-worth-tx",
+      "image": "citypods/assets/logos/city-of-fort-worth-tx.png",
+      "method": "logo_cdn",
+      "source_url": "https://cdn.brandfetch.io/idhrNpOd0p/w/512/h/512/fallback/lettermark/icon.webp?c=1ax1798358624788bfumLaCV7m8Y0qjbw3",
+      "source_page_url": "",
+      "source_sha256": "da497dd81f76298588487c9420e4f6c0c79295aa1721a0aafd09fb371abbae7f",
+      "sha256": "1a6aefa81baeb960ccbd4fdc950cfdd35aad0b9d360081bf54fc4af132d4f80a",
+      "dhash": "68b24c2b0fcc3189",
+      "color_signature": "c7e6fa,cceafd,ccebfd,c7e6fa,b9d7eb,a9c7dc,a8c6db,b9d9ed,c1e1f3,b0bec5,b0bec5,c0e1f3,c8e7f9,caeafd,cae9fd,c8e7f9",
+      "width": 400,
+      "height": 400,
+      "kind": "raster",
+      "approved_at": "2026-12-26T18:20:04+00:00",
+      "approved_by": "BashfulBits",
+      "approval_ref": "https://github.com/BashfulBits/city-meeting-podcasts/issues/3523",
+      "duotone": false,
+      "similar_search": {},
+      "small": false,
+      "option": 1,
+      "aspect_ratio": 1.0
+    }
+  }
 }
