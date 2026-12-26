@@ -466,6 +466,7 @@ def test_empty_split_part_retries_on_alternate_model_and_adopts_anchors(tmp_path
     assert submitted[0].inputs["llm_policy"].allowed_models == (
         NEMOTRON_LOCATOR_MODEL,
         "moonshotai/kimi-k3.1-pro",
+        "reflection/beam-contributor",
     )
     assert MINIMAX_LOCATOR_MODEL not in submitted[0].inputs["llm_policy"].allowed_models
     assert ep.generated_agenda_candidates["locator_status"] == "completed"
