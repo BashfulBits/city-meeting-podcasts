@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **TPU transcription no longer rereads and rewrites the source record file for every recording.**
+  The worker keeps it in memory and commits every 32 recordings instead of 5.
+- **Source record files are written without indentation**, about a third smaller.
+
 - **A hung MP3 encode no longer times out an audio shard.** Each transcode is now limited
   to a twelfth of the recording's length (20 to 100 minutes) instead of a flat 3 hours. On
   2026-12-25 one FLAME encode ran for 3 hours, the shard passed its 330-minute step limit and the
