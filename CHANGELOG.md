@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Fetch each shared provider listing once in the feed-health audit.** The audit downloaded a
+  city's listing once per feed (253 feeds over 43 sources), most of its 90-minute run.
+
 - **Publish multi-part meetings without their unreadable parts.** (#2781) A part that is missing,
   has no audio or is corrupt is left out once two runs agree, and the episode carries the existing
   partial-recording notice. Each stored audio failure now keeps a short, redacted detail message.
