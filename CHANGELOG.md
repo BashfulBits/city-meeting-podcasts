@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **LLM dispatch: split a refused packet.** A packet refused for its content is now split, so one
+  blocked judge question no longer fails a whole packet again and again. A Gemini Decision safety
+  block is recorded as `content_policy_violation` rather than a request defect.
+
 - **The blocked-recipe release finishes (#3513).** It reads failure records in parallel; read one at
   a time, the workflow hit its 60-minute limit without reporting.
 
