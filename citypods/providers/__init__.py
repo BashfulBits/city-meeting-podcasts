@@ -6,11 +6,14 @@ an instance here. Lookup is by the ``provider:`` key in a city's YAML.
 
 from __future__ import annotations
 
+from citypods.providers.ballotpedia import BallotpediaProvider
 from citypods.providers.base import AgendaSource, MeetingProvider, ProviderError
 from citypods.providers.civicclerk import CivicClerkProvider
 from citypods.providers.civicengage import CivicEngageProvider
 from citypods.providers.civicplus import CivicPlusProvider
+from citypods.providers.clerkbase import ClerkBaseProvider
 from citypods.providers.granicus import GranicusProvider
+from citypods.providers.iqm2 import IQM2Provider
 from citypods.providers.legistar import LegistarProvider
 from citypods.providers.onemeeting import OneMeetingProvider
 from citypods.providers.swagit import SwagitProvider
@@ -46,6 +49,9 @@ register(CivicClerkProvider())
 register(CivicEngageProvider())
 register(SwagitProvider())
 register(OneMeetingProvider())
+register(ClerkBaseProvider())
+register(IQM2Provider())
+register(BallotpediaProvider())
 
 __all__ = [
     "AgendaSource",

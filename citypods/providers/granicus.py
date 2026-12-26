@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
 from html import unescape
 from html.parser import HTMLParser
@@ -24,7 +24,7 @@ import requests
 
 from citypods.bodies import granicus_body
 from citypods.http import DEFAULT_TIMEOUT, make_session
-from citypods.models import ChangeToken, Episode
+from citypods.models import ChangeToken, Episode, MembershipRecord
 from citypods.provider_request import get as provider_get
 from citypods.providers.base import ProviderError
 from citypods.security import SecurityError, validate_source_url
@@ -249,10 +249,202 @@ def parse_archive_page(content: bytes, archive_url: str) -> list[Episode]:
     return episodes
 
 
+_TERM_RANGE_RE = re.compile(
+    r"([A-Z][a-z]{2,8}\.?\s+\d{1,2},\s+\d{4})\s*(?:to|–|—|-)\s*"
+    r"([A-Z][a-z]{2,8}\.?\s+\d{1,2},\s+\d{4})",
+    re.IGNORECASE,
+)
+
+
+def _membership_urls(source: dict) -> list[str]:
+    if source.get("membership_urls"):
+        return list(source["membership_urls"])
+    return [source["membership_url"]] if source.get("membership_url") else []
+
+
+def _membership_https_url(value: object) -> str:
+    if not isinstance(value, str):
+        raise ValueError("granicus membership URLs must be strings")
+    parts = urlsplit(value)
+    if parts.scheme != "https" or not parts.netloc:
+        raise ValueError("granicus membership URLs must be absolute https URLs")
+    return value
+
+
+def _html_text(raw: str) -> str:
+    return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", raw))).strip()
+
+
+def _term_range(raw: str) -> tuple[date | None, date | None]:
+    match = _TERM_RANGE_RE.search(raw)
+    if not match:
+        return None, None
+    parsed: list[date | None] = []
+    for raw_date in match.groups():
+        try:
+            parsed.append(datetime.strptime(raw_date.replace(".", ""), "%b %d, %Y").date())
+        except ValueError:
+            try:
+                parsed.append(datetime.strptime(raw_date.replace(".", ""), "%B %d, %Y").date())
+            except ValueError:
+                parsed.append(None)
+    return parsed[0], parsed[1]
+
+
+def _appointment_label_value(item: str, label: str) -> str:
+    match = re.search(
+        rf"<b>\s*{re.escape(label)}\s*</b>\s*(?:<br\s*/?>)?\s*(.*?)</div>",
+        item,
+        re.IGNORECASE | re.DOTALL,
+    )
+    return _html_text(match.group(1)) if match else ""
+
+
+def _page_heading(text: str) -> str:
+    match = re.search(r"<h1[^>]*>(.*?)</h1>", text, re.IGNORECASE | re.DOTALL)
+    return _html_text(match.group(1)) if match else ""
+
+
+_OFFICE_DATE_RE = re.compile(
+    r"\d{1,4}[/-]\d{1,4}(?:[/-]\d{2,4})?|"
+    r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2},\s+\d{4}",
+    re.IGNORECASE,
+)
+_NON_ROLE_VALUES = frozenset({"", "unknown", "n/a", "none", "see note"})
+
+
+def _simple_label_value(item: str, label: str) -> str:
+    match = re.search(
+        rf"<b>\s*{re.escape(label)}:?\s*(?:&nbsp;)?\s*</b>\s*([^<]*)",
+        item,
+        re.IGNORECASE,
+    )
+    return _html_text(match.group(1)) if match else ""
+
+
+def _portal_member_title(item: str) -> str:
+    value = _simple_label_value(item, "Office") or _simple_label_value(item, "Position")
+    if value.casefold() in _NON_ROLE_VALUES or value.isdigit() or _OFFICE_DATE_RE.search(value):
+        return ""
+    return value
+
+
+def parse_board_members_page(content: bytes, page_url: str) -> tuple[str, list[MembershipRecord]]:
+    """Parse a Granicus board roster widget or portal-wide member directory page."""
+    text = content.decode("utf-8", errors="replace")
+    heading = _page_heading(text)
+    roster_start = text.find("id='roster'")
+    if roster_start == -1:
+        roster_start = text.find('id="roster"')
+    roster = text[roster_start:] if roster_start != -1 else text
+    end = roster.find("id='subcommittees'")
+    if end != -1:
+        roster = roster[:end]
+    records: list[MembershipRecord] = []
+    seen: set[tuple] = set()
+    for item in re.findall(
+        r"<li\b[^>]*class=['\"][^'\"]*hover-highlight[^'\"]*['\"][^>]*>(.*?)</li>",
+        roster,
+        re.IGNORECASE | re.DOTALL,
+    ):
+        link = re.search(
+            r"<a\b[^>]*href=[\"']([^\"']*/members/(\d+))[\"'][^>]*>(.*?)</a>",
+            item,
+            re.IGNORECASE | re.DOTALL,
+        )
+        if link is None:
+            continue
+        href, member_id, name_html = link.groups()
+        name = _html_text(name_html)
+        if not name:
+            continue
+        board_link = re.search(
+            r"<a\b[^>]*href=[\"'][^\"']*/boards/(\d+)[\"'][^>]*>(.*?)</a>",
+            item,
+            re.IGNORECASE | re.DOTALL,
+        )
+        if board_link is not None:
+            board = _html_text(board_link.group(2)).rstrip(":").strip()
+            title = _portal_member_title(item)
+        else:
+            board = heading
+            title = _appointment_label_value(item, "Position")
+        if not board:
+            continue
+        start, end_date = _term_range(item)
+        member_url = urljoin(page_url, unescape(href))
+        if urlsplit(member_url).netloc != urlsplit(page_url).netloc:
+            member_url = page_url
+        marker = (board.casefold(), member_id, start, end_date)
+        if marker in seen:
+            continue
+        seen.add(marker)
+        records.append(
+            MembershipRecord(
+                body=board,
+                full_name=name,
+                title=title,
+                start_date=start,
+                end_date=end_date,
+                person_id=member_id,
+                member_type="Member",
+                source_url=member_url,
+            )
+        )
+    return heading, records
+
+
+def parse_member_appointments_page(content: bytes, page_url: str) -> list[MembershipRecord]:
+    """Parse current + past appointments from a Granicus member detail page."""
+    text = content.decode("utf-8", errors="replace")
+    name = _page_heading(text)
+    path_match = re.search(r"/members/(\d+)", urlsplit(page_url).path)
+    person_id = path_match.group(1) if path_match else None
+    sections = re.findall(
+        r"<div\b[^>]*class=['\"][^'\"]*appointment-time-frame[^'\"]*['\"][^>]*>(.*?)</div>",
+        text,
+        re.IGNORECASE | re.DOTALL,
+    ) or [text]
+    records: list[MembershipRecord] = []
+    for section in sections:
+        for item in re.findall(
+            r"<li\b[^>]*class=['\"][^'\"]*hover-highlight[^'\"]*['\"][^>]*>(.*?)</li>",
+            section,
+            re.IGNORECASE | re.DOTALL,
+        ):
+            board_match = re.search(
+                r"<a\b[^>]*href=[\"'][^\"']*/boards/\d+[\"'][^>]*>(.*?)</a>",
+                item,
+                re.IGNORECASE | re.DOTALL,
+            )
+            if board_match is not None:
+                board = _html_text(board_match.group(1))
+            else:
+                bold = re.search(r"<b[^>]*>(.*?)</b>", item, re.IGNORECASE | re.DOTALL)
+                board = _html_text(bold.group(1)) if bold else ""
+            board = board.rstrip(":").strip()
+            start, end_date = _term_range(item)
+            if not board or not name:
+                continue
+            records.append(
+                MembershipRecord(
+                    body=board,
+                    full_name=name,
+                    title="",
+                    start_date=start,
+                    end_date=end_date,
+                    person_id=person_id,
+                    member_type="Member",
+                    source_url=page_url,
+                )
+            )
+    return records
+
+
 class GranicusProvider:
     name = "granicus"
     # Granicus MediaPlayer.php accepts &starttime=<seconds> for time-anchored deep-links.
-    capabilities: frozenset[str] = frozenset({"deeplink"})
+    capabilities: frozenset[str] = frozenset({"deeplink", "membership"})
 
     def video_deeplink(self, ref: str, t_seconds: float) -> str | None:
         """Append ``&starttime=<t>`` to a Granicus MediaPlayer URL.
@@ -284,6 +476,61 @@ class GranicusProvider:
         # Native archive pages have no reliable validators.  Avoid touching the capped
         # RSS endpoint just to probe it: the archive itself is the source of truth.
         return None
+
+    def validate_membership_source(self, source: dict) -> None:
+        urls = _membership_urls(source)
+        if not urls:
+            raise ValueError(
+                "granicus membership source requires 'membership_url' or 'membership_urls'"
+            )
+        for url in urls:
+            _membership_https_url(url)
+        if "include_history" in source and not isinstance(source["include_history"], bool):
+            raise ValueError("granicus 'include_history' must be a boolean")
+
+    def fetch_membership(self, source: dict) -> list[MembershipRecord]:
+        """Fetch Granicus Boards & Commissions rosters and member appointment history."""
+        self.validate_membership_source(source)
+        include_history = bool(source.get("include_history", True))
+        records: list[MembershipRecord] = []
+        seen: set[tuple] = set()
+
+        def add(rows: list[MembershipRecord]) -> None:
+            for row in rows:
+                marker = (row.body.casefold(), row.person_id, row.start_date, row.end_date)
+                if marker in seen:
+                    continue
+                seen.add(marker)
+                records.append(row)
+
+        with make_session() as session:
+            for url in _membership_urls(source):
+                try:
+                    response = provider_get(session, url, timeout=DEFAULT_TIMEOUT)
+                except requests.RequestException as exc:
+                    raise ProviderError(f"GET {url} failed: {exc}") from exc
+                if response.status_code >= 400:
+                    raise ProviderError(
+                        f"GET {url} returned {response.status_code}",
+                        status_code=response.status_code,
+                    )
+                _, rows = parse_board_members_page(response.content, url)
+                add(rows)
+                if not include_history:
+                    continue
+                page_host = urlsplit(url).netloc
+                for member_url in dict.fromkeys(row.source_url for row in rows if row.source_url):
+                    member_parts = urlsplit(member_url)
+                    if member_parts.netloc != page_host or "/members/" not in member_parts.path:
+                        continue
+                    try:
+                        detail = provider_get(session, member_url, timeout=DEFAULT_TIMEOUT)
+                    except requests.RequestException:
+                        continue
+                    if detail.status_code >= 400:
+                        continue
+                    add(parse_member_appointments_page(detail.content, member_url))
+        return records
 
     def fetch_episodes(self, source: dict) -> list[Episode]:
         episodes: list[Episode] = []

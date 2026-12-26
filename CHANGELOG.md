@@ -15,6 +15,108 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+fix: render SVG logo candidates at high resolution
+
+Render SVG logos at a 1024 px long side (from their vector source) instead
+of the small width/height declared in the SVG, so small site logos stay sharp.
+
+fix: show light logo options on a brand-color tile in the review issue
+
+Detect semi-transparent white logos as light and upload a tile-backed preview
+for the issue detail image, so white logos no longer vanish on the white page.
+
+- **LLM dispatch: a missing model counts as a down primary.** Routes blocked because the provider
+  says the model is not found, gone or forbidden now turn on a queued job's backups too.
+
+- **Yesterday's LLM stats are now really yesterday's.** `GET /v2/stats?detail=1&utc_day=` ignored
+  the day, which would have failed the daily token-budget monitor.
+
+- **Chat judges answer quote-choice questions again.** The judge request now sends one flat answer
+  object, because Nemotron on NVIDIA never produced the fourth branch of the per-kind union and
+  answered no `choose` item. One malformed answer no longer discards the rest of its packet.
+
+- **A judge question Gemini refuses now goes to the second anchor.** When a one-question packet
+  is still content-blocked, the judge ledger records the refusal and the subject takes the next
+  anchor independent of its producer, instead of retrying Gemini until the retry limit.
+
+- **SVG logo rendering in the logo review workflow.** `_render_svg_png` now uses
+  `rsvg-convert` when available, and the `City logo reviews` workflow installs
+  `librsvg2-bin`. Site-crawl SVG logos no longer fail on the Actions runner, so their
+  review issues show the real logo option instead of a lower-ranked raster fallback.
+
+- **City logo review options and two-color duotone.** Logo discovery now retries city-site
+  pages with the default library User-Agent when a municipal firewall returns 403/406 for the
+  browser User-Agent, so `site_crawl` and `site_metadata` options show up beside `logo_cdn` in
+  the review issues. Duotone now turns the logo into a true two-color logo using the city
+  palette (`City.colors`), mapping each visible pixel to the nearest palette color instead of
+  averaging the logo into a grayscale gradient. The duotone cover also uses the city palette
+  for its tile and banner, and opaque white logo backgrounds become transparent.
+
+- **Provider membership scraping and ClerkBase plugin.** Providers can now return normalized
+  current and historical board/commission rosters: Legistar Web API (`bodies` + `officerecords`),
+  PrimeGov committee API, Granicus Boards & Commissions HTML, IQM2 board portals, Ballotpedia
+  city council tables, and a membership-only ClerkBase/OnBoardGOV plugin.
+- **Multi-source membership merge.** City entities can declare `membership_sources` to combine
+  providers. Legistar City Council rosters now merge with Granicus board rosters for Austin and
+  Denton. Ballotpedia supplements Dallas, Arlington and Fort Worth, whose Granicus/ClerkBase
+  portals do not list City Council. Legacy `membership_provider` / `membership_source` remain
+  supported and mirror the first source.
+- **Canonical membership ledger and query API.** Provider scrapes and parsed agenda/minutes
+  rosters write dated term and attendance claims to `<state_dir>/membership/<city>.json`
+  through `citypods.membership`. `query_members` answers who sat on a body on a given date and
+  merges names, titles and sources across providers and documents.
+- **Concurrent-safe membership ledger and state sync.** Ledger writes take a per-city file lock
+  and replace the file atomically. Durable state sync includes `membership/` in shard restores,
+  and runs union remote and local claims under a per-city write lock before upload so concurrent
+  producers do not lose claims.
+- **Document roster parsing across city formats.** Agenda/minutes roster ingestion now reads
+  Waco's `Name – Office` and Austin's title-first agenda cover rosters, IQM2 `Attendee Name ...
+  Status` minutes tables (keeping the table status over later vote lines), Pflugerville's
+  `not in attendance` and late-join prose, Travis County's vertical name/office/precinct agenda
+  rosters and `Commissioner Precinct N Name` attendance lines, Denton's `ARRIVED LATE` members,
+  and wrapped staff-title lines.
+- **Ballotpedia last-resort fallback.** City entities with no configured membership source
+  automatically check the derived Ballotpedia city page for a City Council roster. San Antonio
+  also configures its Ballotpedia page explicitly.
+
+- **Reviewed city-logo refresh.** New `scripts/refresh_city_logos.py` uses the benchmark's
+  winning fallback chain (official-site crawl → site metadata → domain logo CDN), writes
+  proposals for review, and re-runs the chain when an approved or override source URL starts
+  serving a different image. Small found logos (<400 px) automatically search for a larger
+  visually similar copy (same-site candidates, URL size variants, official-domain image
+  search). Each proposal keeps one image option per method (with source URL, size, and aspect
+  ratio); `approve --option <number|method>` picks the reviewed one. Approved images are saved
+  under `citypods/assets/logos/` with their source URLs and hashes in `manifest.json`;
+  operator overrides in `config/city_logos.yml` live in `citypods/assets/logos/overrides/`,
+  take precedence before any legacy seal is changed, and are not overwritten by approvals.
+  Existing committed seals are untouched.
+- **Logo review sub-issues and cover previews.** Proposals now render normal and duotone
+  cover previews per option. The normal banner uses detected logo colors; the duotone preview
+  maps the logo to the city's brand colors (`City.colors`) instead of a muted palette derived
+  from the logo. Light logos get a brand-color tile so they stay visible. The banner always
+  shows the city name and removes the repeated city name from the feed title. `publish`
+  uploads previews plus `proposal.json` to B2 and creates/updates a `city-logo` sub-issue
+  linked to the matching add-city issue. `refresh --publish` requires at least one selected
+  `--city`. The `City logo reviews` workflow publishes a dispatched city and, when a review
+  issue closes, applies its checked boxes from the stored proposal and opens an approval PR.
+  Approval records the `duotone` choice in the logo manifest for cover rendering. SVG renders
+  reject external resource references, manifest icons resolve against the manifest URL, and
+  color changes are not mistaken for re-encoding.
+- **Monthly catalog logo check and review cleanup.** The `City logo reviews` workflow now runs
+  monthly with `refresh --city all --publish`, and its manual dispatch accepts a comma-separated
+  city list or `all`. Unchanged open proposals store a content `digest` in the issue marker and
+  skip B2 uploads and issue edits; only new or changed proposals upload. Publishing closes older
+  duplicate open review issues and removes their `needs:logo-review` label. Approval PRs now
+  embed normal and duotone cover previews rendered from the approved logo, and the workflow
+  removes `needs:logo-review` after opening the PR. Duotone palettes keep at least 2:1 contrast
+  between shadow and highlight colors, checked across all catalog cities. The workflow dispatch
+  also accepts an `issue_number` to retry apply on a closed review issue; if the retry still
+  fails, it comments the error output and reopens the issue.
+
+- **A submitted job can no longer switch on its own backup models with an escaped key.** The
+  dispatcher drops a producer's `primaries_down`, but looked for that text before parsing, so a
+  JSON-escaped spelling of the key was stored and honoured. It now checks the parsed policy.
+
 - **Fetch each shared provider listing once in the feed-health audit.** The audit downloaded a
   city's listing once per feed (253 feeds over 43 sources), most of its 90-minute run.
 

@@ -1,0 +1,289 @@
+{
+  "addison-tx": {
+    "gt": "out/ground_truth/addison-tx.png",
+    "accepted_variants": [],
+    "source_url": "https://www.addisontx.gov/files/oc-templates/00000000-0000-0000-0000-000000000000/2d262739-2bd5-4d94-9df8-7b313348d1d1/v/338/logo2x.png?t=639311629254754033",
+    "width": 424,
+    "height": 424,
+    "note": "Current round ADDISON logo used in site header",
+    "source": "css header-site-logo"
+  },
+  "arlington-tx": {
+    "gt": "out/ground_truth/arlington-tx.png",
+    "accepted_variants": [
+      "out/ground_truth/arlington-tx__alt1.png",
+      "out/ground_truth/arlington-tx__alt3.png"
+    ],
+    "source_url": "https://www.arlingtontx.gov/files/sharedassets/city/v/1/coa-vertical.png",
+    "width": 434,
+    "height": 378,
+    "note": "Current 'Arlington The American Dream City' logo",
+    "source": "site img coa-vertical.png"
+  },
+  "austin-tx": {
+    "gt": "out/ground_truth/austin-tx.png",
+    "accepted_variants": [
+      "out/ground_truth/austin-tx__alt0.png"
+    ],
+    "source_url": "https://www.austintexas.gov/themes/custom/coa_sitestudio_theme/images/COA_logo.png",
+    "width": 660,
+    "height": 450,
+    "note": "Current 'A Austin' logo (not the city seal)",
+    "source": "site theme COA_logo.png"
+  },
+  "dallas-tx": {
+    "gt": "out/ground_truth/dallas-tx.png",
+    "accepted_variants": [
+      "out/ground_truth/dallas-tx__alt4.png"
+    ],
+    "source_url": "https://dallascityhall.com/PublishingImages/style-library/COD-Facebook.jpg",
+    "width": 1200,
+    "height": 630,
+    "note": "Current 'D City of Dallas' logo (not the old seal)",
+    "source": "og:image COD-Facebook.jpg"
+  },
+  "denton-county-tx": {
+    "gt": "out/ground_truth/denton-county-tx.png",
+    "accepted_variants": [],
+    "source_url": "https://www.dentoncounty.gov/ImageRepository/Document?documentID=8320",
+    "width": 393,
+    "height": 86,
+    "note": "Current Denton County wordmark logo",
+    "source": "site header bannerObject"
+  },
+  "denton-tx": {
+    "gt": "out/ground_truth/denton-tx.png",
+    "accepted_variants": [],
+    "source_url": "",
+    "width": 1024,
+    "height": 535,
+    "note": "Current 2025 City of Denton rebrand logo",
+    "source": "city SmugMug brand assets (linked from city Marketing page)"
+  },
+  "fort-worth-tx": {
+    "gt": "out/ground_truth/fort-worth-tx.png",
+    "accepted_variants": [],
+    "source_url": "https://www.fortworthtexas.gov/files/oc-templates/00000000-0000-0000-0000-000000000000/525d1c38-bc79-4b7d-b917-cd56bf30808e/v/4412/fwlogo-c-registered-1.svg?t=639335452767523281",
+    "width": 493,
+    "height": 204,
+    "note": "Current FORT WORTH wordmark logo",
+    "source": "css header-site-logo"
+  },
+  "gainesville-tx": {
+    "gt": "out/ground_truth/gainesville-tx.png",
+    "accepted_variants": [],
+    "source_url": "https://www.gainesville.tx.us/ImageRepository/Document?documentID=12406",
+    "width": 902,
+    "height": 232,
+    "note": "Current Gainesville Texas logo",
+    "source": "site header bannerObject"
+  },
+  "pflugerville-tx": {
+    "gt": "out/ground_truth/pflugerville-tx.png",
+    "accepted_variants": [
+      "out/ground_truth/pflugerville-tx__alt3.png"
+    ],
+    "source_url": "https://content.civicplus.com/api/assets/93ff0e2f-eeaa-42c9-b9bf-834ee145bded",
+    "width": 1000,
+    "height": 234,
+    "note": "Current Pflugerville wordmark logo",
+    "source": "site header asset"
+  },
+  "san-antonio-tx": {
+    "gt": "out/ground_truth/san-antonio-tx.png",
+    "accepted_variants": [
+      "out/ground_truth/san-antonio-tx__alt0.png"
+    ],
+    "source_url": "https://www.sa.gov/files/templates/00000000-0000-0000-0000-000000000000/4324767c-d12a-44cb-8189-d2e4aba0c416/v/1479/print-header.png",
+    "width": 349,
+    "height": 88,
+    "note": "Current City of San Antonio header lockup",
+    "source": "site print-header logo"
+  },
+  "travis-county-tx": {
+    "gt": "out/ground_truth/travis-county-tx.png",
+    "accepted_variants": [],
+    "source_url": "https://www.traviscountytx.gov/images/Logo2025.svg",
+    "width": 1000,
+    "height": 317,
+    "note": "Current 2025 Travis County wordmark logo",
+    "source": "site header Logo2025.svg"
+  },
+  "waco-tx": {
+    "gt": "out/ground_truth/waco-tx.png",
+    "accepted_variants": [
+      "out/ground_truth/waco-tx__alt0.png"
+    ],
+    "source_url": "https://www.waco-texas.com/files/templates/00000000-0000-0000-0000-000000000000/b4195be7-bf9e-4ee9-a24f-89c5652fb44d/v/532/print-header-new.png",
+    "width": 265,
+    "height": 57,
+    "note": "Current City of Waco logo",
+    "source": "site print-header logo"
+  },
+  "houston-tx": {
+    "gt": "out/ground_truth/houston-tx.png",
+    "accepted_variants": [],
+    "source_url": "https://www.houstontx.gov/sites/default/files/Seal_of_Houston%2C_Texas.svg.png",
+    "width": 1280,
+    "height": 1272,
+    "note": "Houston still uses its seal as the current header mark",
+    "source": "site header seal"
+  },
+  "plano-tx": {
+    "gt": "out/ground_truth/plano-tx.png",
+    "accepted_variants": [],
+    "source_url": "https://content.civicplus.com/api/assets/d467eda0-522b-4c2e-8f73-1dd524fca05d",
+    "width": 459,
+    "height": 166,
+    "note": "Current Plano City of Excellence logo",
+    "source": "site header"
+  },
+  "frisco-tx": {
+    "gt": "out/ground_truth/frisco-tx.png",
+    "accepted_variants": [
+      "out/ground_truth/frisco-tx__alt0.png"
+    ],
+    "source_url": "https://www.friscotexas.gov/ImageRepository/Document?documentId=32504",
+    "width": 556,
+    "height": 291,
+    "note": "Current FRISCO Progress in Motion logo",
+    "source": "site header"
+  },
+  "garland-tx": {
+    "gt": "out/ground_truth/garland-tx.png",
+    "accepted_variants": [
+      "out/ground_truth/garland-tx__alt0.png"
+    ],
+    "source_url": "https://www.garlandtx.gov/ImageRepository/Document?documentID=16109",
+    "width": 808,
+    "height": 174,
+    "note": "Current GARLAND logo (horizontal header lockup)",
+    "source": "site header"
+  },
+  "el-paso-tx": {
+    "gt": "out/ground_truth/el-paso-tx.png",
+    "accepted_variants": [],
+    "source_url": "https://www.elpasotexas.gov/_resources/themes/city/images/city-of-el-paso.svg",
+    "width": 833,
+    "height": 760,
+    "note": "Current EP TX City of El Paso logo",
+    "source": "site header svg"
+  },
+  "amarillo-tx": {
+    "gt": "out/ground_truth/amarillo-tx.png",
+    "accepted_variants": [],
+    "source_url": "https://www.amarillo.gov/wp-content/uploads/2024/03/WhiteWebLogo.png",
+    "width": 2676,
+    "height": 510,
+    "note": "Current AMARILLO logo (white version)",
+    "source": "site header"
+  },
+  "corpus-christi-tx": {
+    "gt": "out/ground_truth/corpus-christi-tx.png",
+    "accepted_variants": [],
+    "source_url": "https://www.corpuschristitx.gov/media/o4vfoqsr/corpus-christi-logo.svg",
+    "width": 635,
+    "height": 258,
+    "note": "Current City of Corpus Christi logo",
+    "source": "site header"
+  },
+  "abilene-tx": {
+    "gt": "out/ground_truth/abilene-tx.png",
+    "accepted_variants": [
+      "out/ground_truth/abilene-tx__alt1.png"
+    ],
+    "source_url": "https://www.abilenetx.gov/ImageRepository/Document?documentID=6317",
+    "width": 1500,
+    "height": 539,
+    "note": "Current City of Abilene Texas logo",
+    "source": "site header"
+  },
+  "round-rock-tx": {
+    "gt": "out/ground_truth/round-rock-tx.png",
+    "accepted_variants": [
+      "out/ground_truth/round-rock-tx__alt2.png"
+    ],
+    "source_url": "https://www.roundrocktexas.gov/wp-content/uploads/2020/11/CORR_WEB_LOGO.png",
+    "width": 717,
+    "height": 150,
+    "note": "Current Round Rock Texas wordmark",
+    "source": "site header"
+  },
+  "san-marcos-tx": {
+    "gt": "out/ground_truth/san-marcos-tx.png",
+    "accepted_variants": [],
+    "source_url": "https://www.sanmarcostx.gov/ImageRepository/Document?documentID=33029",
+    "width": 730,
+    "height": 112,
+    "note": "Current San Marcos Texas wordmark",
+    "source": "site header"
+  },
+  "college-station-tx": {
+    "gt": "out/ground_truth/college-station-tx.png",
+    "accepted_variants": [
+      "out/ground_truth/college-station-tx__alt9.png"
+    ],
+    "source_url": "https://www.cstx.gov/media/j5dkouq5/cs_logo_graphic_white-2000px.png",
+    "width": 2000,
+    "height": 860,
+    "note": "Current College Station logo",
+    "source": "site header logo"
+  },
+  "sugar-land-tx": {
+    "gt": "out/ground_truth/sugar-land-tx.png",
+    "accepted_variants": [],
+    "source_url": "https://www.sugarlandtx.gov/ImageRepository/Document?documentID=29774",
+    "width": 361,
+    "height": 89,
+    "note": "Current Sugar Land Texas wordmark",
+    "source": "site header bannerObject"
+  },
+  "grand-prairie-tx": {
+    "gt": "out/ground_truth/grand-prairie-tx.png",
+    "accepted_variants": [
+      "out/ground_truth/grand-prairie-tx__alt1.png",
+      "out/ground_truth/grand-prairie-tx__alt2.png"
+    ],
+    "source_url": "https://www.gptx.org/files/oc-templates/00000000-0000-0000-0000-000000000000/07c670e9-3659-41a9-9368-6704c9239394/v/399/gp-logo.svg?t=639311629714607358",
+    "width": 677,
+    "height": 333,
+    "note": "Current Grand Prairie Texas logo",
+    "source": "site header"
+  },
+  "mesquite-tx": {
+    "gt": "out/ground_truth/mesquite-tx.png",
+    "accepted_variants": [],
+    "source_url": "https://www.cityofmesquite.com/ImageRepository/Document?documentID=22149",
+    "width": 215,
+    "height": 112,
+    "note": "Current Mesquite Texas logo",
+    "source": "site header"
+  },
+  "killeen-tx": {
+    "gt": "out/ground_truth/killeen-tx.png",
+    "accepted_variants": [],
+    "source_url": "https://www.killeentexas.gov/ImageRepository/Document?documentID=13841",
+    "width": 1626,
+    "height": 634,
+    "note": "Current Killeen Texas logo",
+    "source": "site header"
+  },
+  "new-braunfels-tx": {
+    "gt": "out/ground_truth/new-braunfels-tx.png",
+    "accepted_variants": [],
+    "source_url": "https://www.newbraunfels.gov/ImageRepository/Document?documentID=24407",
+    "width": 330,
+    "height": 117,
+    "note": "Current City of New Braunfels logo",
+    "source": "site header"
+  },
+  "league-city-tx": {
+    "gt": "out/ground_truth/league-city-tx.png",
+    "accepted_variants": [],
+    "source_url": "https://www.leaguecitytx.gov/ImageRepository/Document?documentID=38932",
+    "width": 564,
+    "height": 141,
+    "note": "Current League City Texas wordmark",
+    "source": "site header bannerObject"
+  }
+}

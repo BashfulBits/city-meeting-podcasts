@@ -5570,4 +5570,7 @@ test("detailedStats reads an earlier day's usage and failures when asked", async
   assert.equal(stats.stats_day, yesterday);
   assert.deepEqual(stats.usage_today.map((row) => row.calls), [3]);
   assert.deepEqual((await coordinator.detailedStats(now, 20)).usage_today, []);
+  // The path the HTTP route takes, which caches and rations the scan.
+  const guarded = await coordinator.detailedStatsGuarded(now, 20, { utcDay: yesterday });
+  assert.equal(guarded.stats_day, yesterday);
 });

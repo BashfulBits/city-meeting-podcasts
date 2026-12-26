@@ -2678,7 +2678,7 @@ class JudgeStage(LLMProducerStage):
         episodes = [ep for _city, city_episodes in sources for ep in city_episodes]
         if not self._enabled(ctx) or ctx.storage is None:
             return stats
-        from citypods.compute.llm_deferred import look_up_deferred, needs_split
+        from citypods.compute.llm_deferred import content_refused, look_up_deferred, needs_split
         from citypods.compute.llm_lanes import lane_for, load_families
         from citypods.judging import runner
         from citypods.judging.probes import load_probes
@@ -2831,6 +2831,7 @@ class JudgeStage(LLMProducerStage):
             ),
             submit=submit,
             needs_split=lambda recipe: needs_split(storage, recipe),
+            content_refused=lambda recipe: content_refused(storage, recipe),
             all_tiers_sample_rate=float(config.get("all_tiers_sample_rate", 0.05)),
             stop=ctx.stop,
             run_caps=ctx.judge_run_caps,
@@ -6065,6 +6066,21 @@ class AgendaTextStage:
                 ep.agenda_text_url = selected_url
                 ep.agenda_text_quality = quality
                 ep.agenda_text_attempts = 0
+                if ctx.state_dir is not None and ep.body:
+                    try:
+                        from citypods.membership import ingest_document_text
+
+                        ingest_document_text(
+                            ctx.state_dir,
+                            city.city_entity or city.slug,
+                            ep.body,
+                            ep.published.date(),
+                            text,
+                            source_kind="agenda",
+                            source_url=selected_url,
+                        )
+                    except Exception:  # noqa: BLE001 — canonical membership is additive
+                        pass
                 stats.quality(
                     "accepted-notice"
                     if assessment.eligibility == "notice"
@@ -6454,6 +6470,21 @@ class MinutesTextStage:
             ep.minutes_text_last_attempt = now.isoformat()
             ep.minutes_votes = votes
             ep.minutes_roster = roster
+            if ctx.state_dir is not None and roster and ep.body:
+                try:
+                    from citypods.membership import ingest_document_roster
+
+                    ingest_document_roster(
+                        ctx.state_dir,
+                        city.city_entity or city.slug,
+                        ep.body,
+                        ep.published.date(),
+                        roster,
+                        source_kind="minutes",
+                        source_url=minutes_url,
+                    )
+                except Exception:  # noqa: BLE001 — canonical membership is additive
+                    pass
             # Set here, beside the data it describes, not at parse time: the storage writes
             # above can raise, and a status of "parsed" sitting next to an unchanged (usually
             # empty) roster would tell the audit the roster is fine while the real defect --

@@ -270,6 +270,7 @@ def clear_state_dirty(state_dir: Path, *paths: str | Path) -> None:
 GLOBAL_CONTROL_PREFIXES: tuple[str, ...] = (
     "run_summary.json",
     "run_events/",
+    "membership/",
     "source_refresh.json",
     "asr_runtime_log.json",
     "transcript_quality_log.json",
@@ -647,7 +648,15 @@ def pull_state(
     return restored
 
 
-def push_state(storage, state_dir: Path, *, only_prefixes=None, only_paths=None, log=None) -> int:
+def push_state(
+    storage,
+    state_dir: Path,
+    *,
+    only_prefixes=None,
+    only_paths=None,
+    exclude_prefixes=None,
+    log=None,
+) -> int:
     """Upload state files under ``state_dir`` to the bucket's ``state/`` prefix.
     Returns the number of durable-scope candidates reconciled. Unchanged candidates may require
     no PUT because the manifest already proves them current. No-op for backends without sync
@@ -687,6 +696,7 @@ def push_state(storage, state_dir: Path, *, only_prefixes=None, only_paths=None,
         raise ValueError("only_prefixes and only_paths are mutually exclusive")
     explicitly_scoped = only_prefixes is not None or only_paths is not None
     prefixes = tuple(only_prefixes) if only_prefixes is not None else None
+    excludes = tuple(exclude_prefixes) if exclude_prefixes else ()
     exact_paths = set()
     for raw_path in only_paths or ():
         path_obj = Path(raw_path)
@@ -715,6 +725,8 @@ def push_state(storage, state_dir: Path, *, only_prefixes=None, only_paths=None,
         # state tree just to rediscover one append-only event.
         candidates = []
         for rel in sorted(exact_paths):
+            if excludes and rel.startswith(excludes):
+                continue
             path = state_dir / rel
             try:
                 path.resolve().relative_to(state_dir.resolve())
@@ -734,6 +746,8 @@ def push_state(storage, state_dir: Path, *, only_prefixes=None, only_paths=None,
                 continue
             rel = path.relative_to(state_dir).as_posix()
             if rel in {MANIFEST_REL_PATH, DIRTY_JOURNAL_NAME, TOMBSTONE_JOURNAL_NAME}:
+                continue
+            if excludes and rel.startswith(excludes):
                 continue
             if prefixes is not None and not rel.startswith(prefixes):
                 continue
@@ -1436,6 +1450,74 @@ def push_records_merged(
         return _push_one(dirty_source_keys[0])
     finally:
         gc.collect()
+
+
+def _fetch_remote_membership(storage, city_slug: str):
+    """Read one remote membership ledger; ``{}`` means absent, ``None`` means unreadable."""
+    from citypods.membership import MembershipStore
+
+    key = f"{STATE_PREFIX}/membership/{city_slug}.json"
+    try:
+        present = any(name == key for name, _ in storage.list_objects(key))
+    except Exception:  # noqa: BLE001 — let the caller skip rather than clobber
+        return None
+    if not present:
+        return MembershipStore(city=city_slug, claims=[])
+    with tempfile.TemporaryDirectory() as td:
+        dest = Path(td) / "membership.json"
+        if not storage.get_file(key, dest):
+            return None
+        try:
+            return MembershipStore.from_dict(json.loads(dest.read_text()))
+        except (OSError, ValueError, TypeError):
+            return None
+
+
+def push_membership_merged(storage, state_dir: Path, *, log=None) -> int:
+    """Union local membership claims with the remote ledger and upload under a write lock.
+
+    Concurrent scoped shards may each add claims for the same city.  Merging the remote claims
+    before uploading keeps every producer's claims; the per-city lease serializes the upload.
+    """
+    if not _supported(storage) or not hasattr(storage, "put_file"):
+        return 0
+    state_dir = Path(state_dir)
+    membership_dir = state_dir / "membership"
+    if not membership_dir.is_dir():
+        return 0
+    from citypods.membership import membership_path, merge_membership_claims
+
+    paths = sorted(path for path in membership_dir.glob("*.json") if path.is_file())
+    if not paths:
+        return 0
+    emit = log or (lambda msg: print(msg, flush=True))
+    pushed = 0
+    for path in paths:
+        slug = path.stem
+        rel = f"membership/{slug}.json"
+        try:
+            with record_write_lock(storage, f"membership/{slug}", log=emit) as assert_held:
+                remote = _fetch_remote_membership(storage, slug)
+                if remote is None:
+                    emit(
+                        f"state: WARNING remote membership ledger for {slug} unreadable; "
+                        "skipping push"
+                    )
+                    continue
+                merge_membership_claims(state_dir, slug, remote.claims)
+                assert_held()
+                storage.put_file(
+                    f"{STATE_PREFIX}/{rel}",
+                    membership_path(state_dir, slug),
+                    "application/json",
+                )
+                publish_manifest_entries(storage, state_dir, [rel], log=emit)
+                pushed += 1
+        except TransientStateSyncError as exc:
+            emit(f"state: WARNING {exc}; skipping membership push")
+        except (OSError, ValueError) as exc:
+            emit(f"state: WARNING membership ledger for {slug} unreadable; skipping push: {exc}")
+    return pushed
 
 
 def _select_dirty_source_keys(state_dir: Path, source_keys, filename: str) -> list[str]:
