@@ -1026,7 +1026,9 @@ def _write_json_record_file(path: Path, state_dir: Path, payload: str) -> None:
 def save_records(state_dir: Path, src_key: str, records: dict) -> None:
     path = records_path(state_dir, src_key)
     envelope = {"schema_version": SCHEMA_VERSION, "episodes": records}
-    payload = json.dumps(envelope, indent=2, sort_keys=True) + "\n"
+    # Compact: the largest source files run to hundreds of MB, where indentation is a third of
+    # the bytes moved and several times the time to serialize.
+    payload = json.dumps(envelope, separators=(",", ":"), sort_keys=True) + "\n"
     _write_json_record_file(path, Path(state_dir), payload)
 
 

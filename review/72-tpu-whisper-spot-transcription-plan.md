@@ -1336,5 +1336,16 @@ Not tested: a real Spot preemption, and the workflow's Workload Identity login, 
 from `main`. A killed VM's claims stay leased for up to 12 h before another run can take them, so
 `max_inflight` is 500.
 
+**Throughput (2026-12-25).** On real work the VMs ran about 85x end to end, against 310x on the
+12-recording test. A batch on a small source ran at 209x; batches on `6540eef2dc2e` (539 MB, 4,167
+meetings) at 85-103x, with each 5-record commit taking 80-127 s. The worker parsed that file for every
+recording (5.5 s) and rewrote it (17 s). The TPU worker now keeps the records in memory and commits
+every 32, and `episodes.json` is written compact (539 to 343 MB; 17 s to 3.6 s to serialize).
+
+Splitting the source file is not a small change: every lane reads and writes it, and the merge that
+protects one lane's work from another is per file. Most of its bytes are LLM tagging and judging
+provenance (`judging` 28%, `llm_tag_candidates` 18%, then chapter tags and titles), so moving those
+to a sidecar, or compressing the object (539 to 67 MB with gzip), are the next options.
+
 **After the campaign,** remove the workflow, the dispatcher account, the WIF provider and the role
 (GH#3334).
