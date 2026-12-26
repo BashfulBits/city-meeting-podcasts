@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **A submitted job can no longer switch on its own backup models with an escaped key.** The
+  dispatcher drops a producer's `primaries_down`, but looked for that text before parsing, so a
+  JSON-escaped spelling of the key was stored and honoured. It now checks the parsed policy.
+
 - **Fetch each shared provider listing once in the feed-health audit.** The audit downloaded a
   city's listing once per feed (253 feeds over 43 sources), most of its 90-minute run.
 
