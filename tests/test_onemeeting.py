@@ -38,6 +38,38 @@ def test_parse_documents_and_body():
     assert record.links["agenda_packet"].endswith("meetingTemplateId=1670&compileOutputType=1")
 
 
+SWAGIT_LINKED_PAYLOAD = {
+    "data": [
+        {
+            "title": "Zoning Board of Adjustment Meeting",
+            "dateTime": "2026-01-12T13:00:00",
+            "swagitId": "videos/371697",
+            "videoUrl": "https://sanantoniotx.new.swagit.com/videos/371697",
+            "documentList": [{"templateId": 12, "templateName": "Agenda", "compileOutputType": 1}],
+        },
+        {
+            "title": "CANCELED - Educational Opportunities Committee",
+            "dateTime": "2026-01-26T10:00:00",
+            "swagitId": "events/44399",
+            "videoUrl": "https://sanantoniotx.new.swagit.com/events/44399",
+            "documentList": [{"templateId": 13, "templateName": "Agenda", "compileOutputType": 1}],
+        },
+    ]
+}
+
+
+def test_parse_links_recorded_swagit_id_without_materializing_episode():
+    records = parse_archived_meetings(
+        json.dumps(SWAGIT_LINKED_PAYLOAD).encode(), "https://sanantonio.primegov.com"
+    )
+
+    recorded, canceled = records
+    assert recorded.video_guid == "371697"
+    assert recorded.video_url is None  # join only: Swagit supplies the media episode
+    assert canceled.video_guid is None
+    assert canceled.video_url is None
+
+
 def test_parse_rejects_invalid_shape():
     with pytest.raises(Exception, match="meeting list"):
         parse_archived_meetings(b'{"data": {}}', "https://wacotexas.primegov.com")

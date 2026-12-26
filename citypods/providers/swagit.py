@@ -23,6 +23,11 @@ Older meetings 302 to a *keyless* presigned URL (signs only the bucket prefix, n
 ``/download`` is unusable; for those we fall back to the direct ``dfile`` MP4(s) embedded in the
 ``/videos/{id}`` page (issue #120). Single-segment meetings resolve directly; multi-segment ones
 are concatenated into a single M4A by :class:`~citypods.concat.SwagitConcatPlanner` (issue #122).
+
+List pages come in two table layouts that both parse into the same :class:`Episode` shape: the
+current archive puts the date in a ``nowrap`` cell, while the legacy ``v3.swagit.com`` tables put
+it after a ``<br/>`` inside the title cell. Legacy archives expose one ``?year=YYYY`` URL per
+year; list it in ``list_urls`` and normal ``?page=N`` pagination preserves the year query.
 """
 
 from __future__ import annotations
@@ -211,11 +216,21 @@ def parse_list(content: bytes, origin: str) -> list[Episode]:
     episodes: list[Episode] = []
     for row in ROW_RE.findall(text):
         video = VIDEO_LINK_RE.search(row)
-        date_cell = DATE_CELL_RE.search(row)
-        if video is None or date_cell is None:
+        if video is None:
             continue
+        date_cell = DATE_CELL_RE.search(row)
+        if date_cell is not None:
+            raw_date = html.unescape(re.sub(r"<[^>]+>", " ", date_cell.group(1))).strip()
+        else:
+            # Legacy v3 layout: date is in the title cell after a <br/>:
+            #   <td><a href="/videos/4154">City Council Meeting</a><br/>Dec 12, 2007</td>
+            legacy_date = re.match(
+                r"\s*<br\s*/?>\s*([^<]+?)\s*</td>", row[video.end() :], re.IGNORECASE
+            )
+            if legacy_date is None:
+                continue
+            raw_date = html.unescape(legacy_date.group(1)).strip()
         vid, raw_body = video.group(2), video.group(3)
-        raw_date = html.unescape(re.sub(r"<[^>]+>", " ", date_cell.group(1))).strip()
         body_name = html.unescape(raw_body).strip()
         published = _parse_date(raw_date)
         if published is None:

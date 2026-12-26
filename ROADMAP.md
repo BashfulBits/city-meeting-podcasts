@@ -560,6 +560,12 @@ Documented in [VISION.md](VISION.md); designed at sketch level in [`review/11`](
 - **Compute scaling**: heavy inference runs behind a **pluggable execution-backend interface** (free
   Actions runner now; Modal / Kaggle / self-hosted Mac-mini runner / AWS later) so scaling is adapter-only
   — the interface is a **pre-1.0 lock**. See VISION "Compute is pluggable" and `review/11`.
+- **Alternate-language feeds**: keep separate feeds for non-English recordings of the same bodies
+  (not translation #9). Deferred until language identity and duplicate-meeting policy exist;
+  San Antonio, TX is the first candidate target — its Swagit archive has Spanish Council,
+  committee, and board recordings (plus ASL copies) excluded from the English feeds. See
+  [`review/11`](review/11-technical-design-roadmap.md) §6 and
+  [`review/san-antonio-coverage-2026-12.md`](review/san-antonio-coverage-2026-12.md).
 - **Deferred backlog**: translation (#9), bitrate ladders (#24), "new since last visit" (#48), full video re-hosting, off-Actions media. Records→managed-SQL
   (D1/Turso) moves decisively **past 1.0**, merged with the "Interaction seam" dynamic-edge-tier proposal
   (alerts/API/personalization/scaled search) into one initiative designed together when its trigger

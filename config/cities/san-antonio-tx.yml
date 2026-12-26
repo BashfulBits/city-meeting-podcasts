@@ -1,0 +1,11 @@
+# Entity record for City of San Antonio, TX
+city_website: https://www.sa.gov
+meetings_url: https://www.sa.gov/Directory/Departments/Mayor-Council/Meetings
+state: TX
+colors:
+- '#8B0E04'
+- '#038391'
+aux_provider: onemeeting
+aux_source:
+  portal_url: https://sanantonio.primegov.com
+  backfill_since: 2014
