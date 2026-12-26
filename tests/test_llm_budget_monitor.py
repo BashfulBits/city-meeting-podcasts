@@ -220,15 +220,19 @@ def test_the_stats_request_names_only_the_classes_the_report_acts_on(monkeypatch
             return None
 
         def json(self):
-            return {}
+            return {"stats_day": "2026-09-25"}
 
     def fake_get(url, params, headers, timeout):
         seen.update(params)
         return _Response()
 
     monkeypatch.setattr(mon.requests, "get", fake_get)
-    mon.fetch_stats("https://dispatch.example.com", "token")
+    mon.fetch_stats("https://dispatch.example.com", "token", "2026-09-25")
     assert seen["failure_class"].split(",") == sorted(mon.THRESHOLDS)
+    assert seen["utc_day"] == "2026-09-25"
+    # A Worker that answers for another day is refused, not reported as that day.
+    with pytest.raises(RuntimeError, match="did not return UTC day"):
+        mon.fetch_stats("https://dispatch.example.com", "token", "2026-09-24")
 
 
 def test_a_slow_call_names_the_orcarouter_glm_leg_ceiling_of_780_s():
@@ -254,7 +258,7 @@ def test_the_stats_filter_refuses_more_classes_than_the_worker_accepts(monkeypat
     # never be reported: fail loudly instead of under-reporting.
     monkeypatch.setattr(mon, "THRESHOLDS", {f"class_{i}": 1 for i in range(11)})
     with pytest.raises(RuntimeError, match="failure_class"):
-        mon.fetch_stats("https://dispatch.example.com", "token")
+        mon.fetch_stats("https://dispatch.example.com", "token", "2026-09-25")
 
 
 def test_the_acted_on_classes_fit_the_workers_filtered_stats_window():

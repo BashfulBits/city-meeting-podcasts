@@ -423,6 +423,7 @@ export async function callAiGateway({
   idempotencyKey,
   signal,
   shaping,
+  metadata = null,
   onRequestStart,
   streamResultKey = null,
   streamPutTimeoutMs = null,
@@ -457,6 +458,11 @@ export async function callAiGateway({
   }
   if (idempotencyKey) {
     headers["idempotency-key"] = idempotencyKey;
+  }
+  // Names the job in the gateway's log of this call, so a logged failure can be traced to it
+  // (review/79 §2.2). The gateway keeps at most five string, number or boolean entries.
+  if (creds.usesGateway && metadata) {
+    headers["cf-aig-metadata"] = JSON.stringify(metadata);
   }
 
   const requestInit = {
