@@ -374,3 +374,25 @@ def test_agent_runs_until_drained_and_records_totals():
 )
 def test_agent_stop_reasons(results, kwargs, reason):
     assert _work(results, **kwargs)[0] == reason
+
+
+@pytest.mark.parametrize(("given", "expected"), [(None, "128"), ("4", "4")])
+def test_agent_claims_more_per_run_unless_capped(monkeypatch, tmp_path, given, expected):
+    monkeypatch.setattr(tpu_vm_agent.os, "environ", {"CITYPODS_TPU_RUN_ID": "r1"})
+    if given:
+        tpu_vm_agent.os.environ["CITYPODS_WORKER_MAX_CLAIMS"] = given
+    monkeypatch.setattr(tpu_vm_agent.Path, "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.setattr(
+        tpu_vm_agent.subprocess,
+        "run",
+        lambda *a, **k: subprocess.CompletedProcess(a, 0, "value", ""),
+    )
+
+    tpu_vm_agent.load_environment()
+
+    assert tpu_vm_agent.os.environ["CITYPODS_WORKER_MAX_CLAIMS"] == expected
+    # The environment beats the backend's configured max_claims_per_run.
+    from citypods.compute.external_worker import config_from_env
+
+    config = config_from_env("gcp-tpu", site_config=load_site_config("config/site_config.yml"))
+    assert config.max_claims == int(expected)
