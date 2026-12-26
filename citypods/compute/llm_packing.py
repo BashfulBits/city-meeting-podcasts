@@ -46,6 +46,12 @@ def packet_facts(inputs: Mapping[str, Any] | None) -> dict[str, Any] | None:
     return facts or None
 
 
+def splittable(inputs: Mapping[str, Any] | None) -> bool:
+    """Whether the job's producer can still make this packet smaller."""
+    packet = (inputs or {}).get("packet")
+    return isinstance(packet, Mapping) and bool(packet.get("splittable"))
+
+
 def outcome_row(
     *,
     recipe_hash: str,

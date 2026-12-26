@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Release recipes blocked for good by failures that other routes, or a smaller packet, can fix.
+
+Before "every eligible route gets a turn" (review/78), three invalid replies, output cuts or
+response timeouts blocked a recipe permanently, often after trying only some of its routes. This
+deletes those markers so the next producer run submits the recipe again under the current rules.
+Reports what it would release unless ``--apply`` is given.
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+from collections.abc import Mapping
+from pathlib import Path
+
+from citypods.compute.llm_deferred import (
+    DEFERRED_FAILURE_PREFIX,
+    _deferred_record_lock,
+    _read_json,
+    clear_terminal_failure,
+)
+from citypods.storage import StorageReadUnavailable, make_storage
+
+
+def releasable(marker: object) -> str:
+    """The failure kind of a permanently blocked marker this rollout may release, or ``""``."""
+    if not isinstance(marker, Mapping) or marker.get("status") != "exhausted":
+        return ""
+    failure_class = str(marker.get("failure_class") or "")
+    if failure_class.startswith("structured_output_"):
+        return failure_class
+    if failure_class in {"output_budget_exhausted", "provider_response_timeout"}:
+        return failure_class
+    if marker.get("last_error_type") == "LLMStructuredOutputError":
+        return "structured_output_rejected"
+    return ""
+
+
+def release(storage, *, apply: bool = False, limit: int = 0) -> Counter:
+    counts: Counter = Counter()
+    for key, _modified in storage.list_objects(DEFERRED_FAILURE_PREFIX):
+        if limit and counts["released" if apply else "eligible"] >= limit:
+            break
+        try:
+            marker = _read_json(storage, key)
+            if not releasable(marker):
+                counts["kept"] += 1
+                continue
+            recipe = str(marker.get("recipe_hash") or "")
+            if not recipe:
+                counts["no_recipe_hash"] += 1
+                continue
+            if not apply:
+                counts["eligible"] += 1
+                counts[f"eligible:{releasable(marker)}"] += 1
+                continue
+            with _deferred_record_lock(storage, recipe):
+                # Read again under the lock: a running producer may have changed it.
+                if not releasable(_read_json(storage, key)):
+                    counts["changed"] += 1
+                elif clear_terminal_failure(storage, recipe):
+                    counts["released"] += 1
+                else:
+                    counts["delete_failed"] += 1
+        except StorageReadUnavailable:
+            counts["unreadable"] += 1
+    return counts
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--limit", type=int, default=0, help="most markers to release (0: all)")
+    args = parser.parse_args()
+    storage = make_storage({"defaults": {"audio_storage_backend": "routing"}}, "", Path("."))
+    if storage is None or not storage.cas_capable:
+        raise SystemExit("B2 and CAS-capable R2 coordination credentials are required")
+    for name, count in sorted(release(storage, apply=args.apply, limit=args.limit).items()):
+        print(f"{name}: {count}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

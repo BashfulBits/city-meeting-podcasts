@@ -10972,7 +10972,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         "failed_today = failed_today + ?, completed_today = MAX(0, completed_today - 1)",
         1
       );
-      return { status: "failed", id, failure_class: failureClass };
+      return { status: "failed", id, failure_class: failureClass, terminal_reason: terminalReason };
     });
   }
 

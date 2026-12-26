@@ -57,7 +57,12 @@ from citypods.compute.llm_failure_class import (
     classify_provider_failure,
 )
 from citypods.compute.llm_lanes import PRODUCER_PURPOSES
-from citypods.compute.llm_packing import outcome_row, packet_facts, write_rows
+from citypods.compute.llm_packing import (
+    outcome_row,
+    packet_facts,
+    splittable,
+    write_rows,
+)
 from citypods.compute.llm_policy import (
     DEFAULT_OUTPUT_TOKEN_MARGIN,
     ROUTE_CANDIDATES,
@@ -433,7 +438,8 @@ class LLMDispatchTerminalError(LLMBackendError):
         self.terminal_reason = (
             terminal_reason
             if isinstance(terminal_reason, str)
-            and terminal_reason in {"route_retired", "unadmissible", "tag_quota_recovery_exhausted"}
+            and terminal_reason
+            in {"route_retired", "unadmissible", "tag_quota_recovery_exhausted", "split_required"}
             else None
         )
         # Safe Worker failure class only; provider response bodies are never persisted.
@@ -1783,6 +1789,7 @@ class LiteLLMBackend(Backend):
             job.recipe_hash,
             recovery_context=recovery_context,
             marker_snapshot=marker,
+            splittable=splittable(job.inputs),
         ):
             _report_unadmissible_block(job, marker, recovery_context)
             raise LLMRetryBlockedError(
@@ -2446,6 +2453,7 @@ class LiteLLMBackend(Backend):
                     job.recipe_hash,
                     recovery_context=context,
                     marker_snapshot=marker,
+                    splittable=splittable(job.inputs),
                 ):
                     _report_unadmissible_block(job, marker, context)
                     out[i] = LLMBackendError(
@@ -3282,7 +3290,8 @@ class LiteLLMBackend(Backend):
                 elif status == "failed":
                     results[h.ref] = LLMDispatchTerminalError(
                         f"LLM dispatch v2 job {h.ref} failed permanently",
-                        terminal_reason=f"provider_{failure_class}",
+                        terminal_reason=outcome.get("terminal_reason")
+                        or f"provider_{failure_class}",
                         diagnostic={"failure_class": failure_class, "status": 200},
                         payload_key=payload_keys.get(h.ref),
                     )
@@ -4047,6 +4056,7 @@ class BatchingDispatchBackend:
             self._backend.storage,
             job.recipe_hash,
             recovery_context=recovery_context,
+            splittable=splittable(job.inputs),
         ):
             # Preserve the wrapped backend's specific terminal-failure error message.
             return self._backend.run_inference(job)

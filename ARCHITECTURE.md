@@ -875,7 +875,9 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   errors (`jobs.route_turns`). Capacity, rate limit, gateway limit, payment and a withdrawn route
   never use a turn: the job waits, however long. Learned ceilings only steer: a job they block on
   every route is tried anyway, and only configured limits make it `unadmissible`. A job that runs out
-  of turns over size, timeouts or invalid replies fails as `split_required`.
+  of turns over size, timeouts or invalid replies fails as `split_required`. A lane that can still
+  make that packet smaller never sends it again unchanged: tags, moments, the chapter locator and
+  the judges split it (review/78 §8.3); chapter titles and the audit remedy do not yet.
 
   **Google Gemma TPM recovery** (review/56): a packet restricted to one Gemma 4 model with no
   backup models records actual Google `own_tpm` refusals separately in

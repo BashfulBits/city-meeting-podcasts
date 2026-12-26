@@ -41,7 +41,7 @@ def _fits(items: Sequence[Item], sizes: Sequence[int], backend: Any) -> bool:
         bool(items)
         and max(sizes) <= backend.max_question_tokens
         and total <= backend.max_total_tokens
-        and len(items) <= backend.max_items
+        and len(items) <= min([backend.max_items, *(i.max_items for i in items if i.max_items)])
     )
 
 

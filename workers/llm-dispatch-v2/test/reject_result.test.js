@@ -157,6 +157,7 @@ test("rejectResult requeues only matching completed rows, counts failure, and co
     status: "failed",
     id: jobId,
     failure_class: "structured_output_invalid",
+    terminal_reason: "split_required",
   });
   const finalRow = sql.exec("SELECT state, result_key, terminal_reason FROM jobs WHERE id=?", jobId)[0];
   assert.equal(finalRow.state, "failed");

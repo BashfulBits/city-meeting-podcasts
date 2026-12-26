@@ -517,17 +517,17 @@ def _tag_size_tiers(backend: Any, models: Any) -> tuple[SizeTier, ...]:
 
 
 def _tag_recipe_unadmissible(storage: Any, recipe_hash: str) -> bool:
-    """Whether the Worker failed this tag recipe as too large for every live route.
+    """Whether the Worker's failure of this tag recipe calls for a smaller packet.
 
     Read only after the backend has refused the recipe, so a normal submission pays no extra read.
     An unreadable marker answers False and the original refusal stands.
     """
     if storage is None:
         return False
-    from citypods.compute.llm_deferred import structurally_unadmissible
+    from citypods.compute.llm_deferred import needs_split
 
     try:
-        return structurally_unadmissible(storage, recipe_hash)
+        return needs_split(storage, recipe_hash)
     except Exception:  # noqa: BLE001 -- the caller re-raises the backend's own error
         return False
 
@@ -1302,7 +1302,14 @@ def llm_tag_suggestions(
         "structured_output": LLM_CONTRACT,
         "max_tokens": TAG_OUTPUT_TOKEN_BUDGET,
         "max_tokens_mode": "route_max",
-        "packet": {"items": len(compact_chapters) if chapter_mode else 1},
+        "packet": {
+            "items": len(compact_chapters) if chapter_mode else 1,
+            # Refused unchanged after a split_required failure only while it can still shrink.
+            # "-replan-" also counts "-quota-replan-": three generations, then it retries as it is.
+            "splittable": chapter_mode
+            and recipe_hash.count("-replan-") < 3
+            and split_unadmissible_tag_request(compact_chapters) is not None,
+        },
     }
 
     def size_snapshot(models: Any) -> tuple[SizeTier, ...]:

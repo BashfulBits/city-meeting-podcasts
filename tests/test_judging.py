@@ -3747,3 +3747,21 @@ def test_summaries_and_decisions_are_judged_and_their_answers_collected():
     assert set(ep.judging) == {"subjects"}
     # A third pass has nothing left to ask.
     assert runner.run([ep], _ctx(dispatch, tasks=names)).counts["items_submitted"] == 0
+
+
+def test_a_packet_no_route_could_finish_is_replanned_as_smaller_packets():
+    dispatch = FakeDispatch()
+    episodes = [_episode(uid=f"ep-{i}") for i in range(4)]
+    runner.run(episodes, _ctx(dispatch))
+    sizes = {recipe: len(packet.items) for recipe, (packet, _job) in dispatch.submitted.items()}
+    assert max(sizes.values()) > 1
+    failed = set(dispatch.submitted)
+    dispatch.submitted.clear()
+    dispatch.records.clear()
+
+    again = runner.run(episodes, _ctx(dispatch, needs_split=lambda recipe: recipe in failed))
+
+    assert again.counts["replanned_smaller"] > 0
+    assert not failed & set(dispatch.submitted)
+    limit = max(sizes.values()) // 2
+    assert max(len(packet.items) for packet, _job in dispatch.submitted.values()) <= max(1, limit)

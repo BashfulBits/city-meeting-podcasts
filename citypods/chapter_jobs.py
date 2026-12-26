@@ -302,6 +302,10 @@ def finalize_agenda_job(
     )
 
 
+# A locator part this small is retried as it is after a failure instead of being cut again.
+MIN_RESPLIT_PART_TOKENS = 20_000
+
+
 def build_locator_job(
     *,
     episode_uid: str,
@@ -365,6 +369,8 @@ def build_locator_job(
     from citypods.chapter_locator import LOCATOR_CONTRACT, ensure_locator_contract
 
     ensure_locator_contract()
+    from citypods.chapter_locator_split import locator_split_enabled
+
     return InferenceJob(
         task="agenda-chapter-locate",
         recipe_hash=recipe,
@@ -374,7 +380,12 @@ def build_locator_job(
             # Admission must fit every candidate; route_max sends the selected route's limit.
             "max_tokens": request.max_output_tokens,
             "max_tokens_mode": "route_max",
-            "packet": {"items": len(locator_items)},
+            "packet": {
+                "items": len(locator_items),
+                "splittable": locator_split_enabled()
+                and len(units) > 1
+                and (split_part_budget is None or split_part_budget > MIN_RESPLIT_PART_TOKENS),
+            },
             "llm_policy": LLMRequestPolicy(
                 allowed_models=request.models,
                 # DeepSeek is the primary only within its empirically safe input band, and Nemotron
