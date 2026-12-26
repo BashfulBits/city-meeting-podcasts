@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Packet outcome record (review/78 phase 1, #3513).** Each settled LLM dispatch job now leaves a
+  payload-free row under `llm_packing/`: what was packed, how it ended, which route answered, and
+  the Worker time it used. The Worker's poll answer carries the facts, including a new per-job
+  `busy_ms`.
+
 - **FLAME no longer hangs on very quiet audio.** The FFmpeg bundle is now `7.1.6-flame3`, with
   FLAME built from our fork's fix (marcoarment/flame#9). One 15-hour recording made the encoder
   run until the 3-hour limit; it now encodes with the same `-flame 1` settings.
