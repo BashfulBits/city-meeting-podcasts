@@ -2960,7 +2960,11 @@ def audit_all(
             unexpected_evidence_only or body_coverage_only
         ) and src_key in unexpected_checked_sources:
             continue
-        records = load_records(state_dir, src_key)
+        # One parsed copy per source: feeds share these files, which run to hundreds of MB, and
+        # re-parsing one for every feed was most of the audit's run time.
+        records = records_by_source.get(src_key)
+        if records is None:
+            records = load_records(state_dir, src_key)
         entity_of_source[src_key] = city.city_entity
         records_by_source[src_key] = records
         if body_coverage_only:
