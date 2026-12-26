@@ -4,9 +4,9 @@
     python scripts/compute/tpu_dispatch.py log                # print the run log
 
 A tick is stateless: it reads the TPU VMs that exist and the run log, ends and deletes VMs that are
-finished, preempted or too old, and, if none is left and every gate passes, creates one Spot
-``v5litepod-1`` that installs the dispatching commit, transcribes and deletes itself. It only ever
-touches VMs carrying its own label, never a hand-launched or diarization VM.
+finished, preempted or too old, and, if fewer than ``MAX_VMS`` are left and every gate passes,
+creates one Spot ``v5litepod-1`` that installs the dispatching commit, transcribes and deletes
+itself. It only ever touches VMs carrying its own label, never a hand-launched or diarization VM.
 
 Creating needs ``TPU_DISPATCH_ENABLED=true``. Reaping does not.
 """
@@ -33,6 +33,10 @@ from citypods.compute.tpu_runs import TpuRun
 from scripts.compute import gcp_tpu
 
 VM_NAME = "citypods-auto-v5e"
+# Claims are leased and record commits merge, so workers can run side by side. Two is what the
+# remaining transcripts need before the credit expires.
+VM_NAMES = (VM_NAME, f"{VM_NAME}-2")
+MAX_VMS = len(VM_NAMES)
 OWNER_LABEL = "citypods-dispatch"
 OWNER_VALUE = "auto"
 RUN_LABEL = "citypods-run"
@@ -216,6 +220,21 @@ def is_failing(runs: dict[str, TpuRun]) -> bool:
     return len(recent) == FAILURE_LIMIT and all(run.is_failure for run in recent)
 
 
+def unspent_dollars(runs: dict[str, TpuRun], now: datetime, hourly_rate: float) -> float:
+    """What the running VMs may still spend before their deadlines, on top of what is committed."""
+    total = 0.0
+    for run in runs.values():
+        if not run.open:
+            continue
+        deadline = (
+            datetime.fromisoformat(run.deadline)
+            if run.deadline
+            else datetime.fromisoformat(run.created_at) + timedelta(hours=VM_MAX_HOURS)
+        )
+        total += max(timedelta(0), deadline - now).total_seconds() / 3600 * hourly_rate
+    return total
+
+
 def startup_script(env: dict[str, str]) -> str:
     """``tpu_vm_boot.sh`` with this run's settings written in as shell variables."""
     shebang, body = BOOT_SCRIPT.read_text().split("\n", 1)
@@ -230,6 +249,7 @@ def create_vm(
     sha: str,
     now: datetime,
     budget_hours: float,
+    name: str = VM_NAME,
     max_claims: int | None = None,
     max_iterations: int | None = None,
 ) -> str | None:
@@ -242,7 +262,7 @@ def create_vm(
             "CITYPODS_SHA": sha,
             "CITYPODS_REPO_URL": REPO_URL,
             "CITYPODS_TPU_RUN_ID": run_id,
-            "CITYPODS_TPU_VM_NAME": VM_NAME,
+            "CITYPODS_TPU_VM_NAME": name,
             "CITYPODS_TPU_ZONE": zone,
             "CITYPODS_GCP_PROJECT": gcp_tpu.PROJECT,
             "CITYPODS_TPU_DEADLINE": deadline.isoformat(),
@@ -251,7 +271,7 @@ def create_vm(
             env["CITYPODS_WORKER_MAX_CLAIMS"] = str(max_claims)
         if max_iterations:
             env["CITYPODS_TPU_MAX_ITERATIONS"] = str(max_iterations)
-        row = TpuRun(run_id, VM_NAME, zone, sha, now.isoformat())
+        row = TpuRun(run_id, name, zone, sha, now.isoformat(), deadline=deadline.isoformat())
         # Recorded before the VM exists, so no VM can run unrecorded.
         tpu_runs.mutate_runs(storage, lambda rows, row=row: rows.update({row.run_id: row}), now=now)
         attempted = time.monotonic()
@@ -260,7 +280,7 @@ def create_vm(
             script.write_text(startup_script(env))
             command = [
                 arg
-                for arg in gcp_tpu.vm_create_command(VM_NAME, zone)[1:]  # _gcloud adds "gcloud"
+                for arg in gcp_tpu.vm_create_command(name, zone)[1:]  # _gcloud adds "gcloud"
                 if not arg.startswith(("--project=", "--labels="))
             ]
             command += [
@@ -274,7 +294,7 @@ def create_vm(
             except subprocess.TimeoutExpired:
                 error = "create timed out"
         if not error:
-            print(f"[tpu-dispatch] created {VM_NAME} in {zone} as {run_id}", flush=True)
+            print(f"[tpu-dispatch] created {name} in {zone} as {run_id}", flush=True)
             return zone
         print(f"[tpu-dispatch] create in {zone} failed: {error[-500:]}", flush=True)
         ended_at = now + timedelta(seconds=time.monotonic() - attempted)
@@ -330,10 +350,11 @@ def tick(
 ) -> int:
     live = reap(storage, list_vms(zones), now=now, dry_run=dry_run)
     runs, dropped = tpu_runs.load_runs(storage)
-    if live:
-        for vm in live:
-            print(f"[tpu-dispatch] {vm.name} in {vm.zone} is {vm.state}; nothing to do")
+    for vm in live:
+        print(f"[tpu-dispatch] {vm.name} in {vm.zone} is {vm.state}")
+    if len(live) >= MAX_VMS:
         return 0
+    name = next(n for n in VM_NAMES if n not in {vm.name for vm in live})
     policy = backend_policy(site_config, "gcp-tpu")
     budget, _etag = load_budget_cas(storage)
     ledger = budget.current_ledger("gcp-tpu", cycle=policy_cycle_key(policy.budget, now))
@@ -343,7 +364,9 @@ def tick(
     committed = ledger.used_units + tpu_runs.overhead_dollars(runs, dropped, now, rate)
     cap = policy.budget.monthly_dollars - policy.budget.reserve_dollars
     tasks = backend_settings(site_config, "gcp-tpu").get("tasks") or {}
-    print(f"[tpu-dispatch] ${committed:.2f} of ${cap:.2f} committed")
+    ahead = unspent_dollars(runs, now, rate)
+    print(f"[tpu-dispatch] ${committed:.2f} of ${cap:.2f} committed, ${ahead:.2f} still ahead")
+    committed += ahead
     reason = hold_reason(
         now=now,
         enabled=enabled,
@@ -366,6 +389,7 @@ def tick(
         sha=sha,
         now=now,
         budget_hours=(cap - committed) / rate,
+        name=name,
         max_claims=max_claims,
         max_iterations=max_iterations,
     )

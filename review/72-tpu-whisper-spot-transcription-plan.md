@@ -1273,7 +1273,7 @@ Runs `transcript-asr` on Spot v5e without a person. `transcript-diarize` is stil
   Identity Federation. The dispatch Worker's cron fires it (`config/producer_triggers.yml`); GitHub's
   own schedule, which ran hours late here, is the fallback.
 * `scripts/compute/tpu_dispatch.py`: one stateless tick. It deletes its VMs that are preempted, too
-  old (24 h plus 2 h grace) or finished, and, if none is left and every gate passes, creates one Spot
+  old (24 h plus 2 h grace) or finished, and, if fewer than two are left and every gate passes, creates one Spot
   `v5litepod-1`, trying `us-east1-c`, `us-central1-a`, `us-west1-c` in order. It only touches VMs
   labelled `citypods-dispatch=auto`, never a hand-launched or diarization VM.
 * `scripts/compute/tpu_vm_boot.sh`: the startup script. It installs the dispatching commit with
@@ -1293,7 +1293,7 @@ Runs `transcript-asr` on Spot v5e without a person. `transcript-diarize` is stil
 | Kill switch | repository variable `TPU_DISPATCH_ENABLED` is `true` (finished VMs are reaped either way) |
 | Class | `transcript-asr` listed under `compute_backends.gcp-tpu.tasks` |
 | Date | before 2027-01-05 18:00 UTC; every VM stops by 23:00 UTC |
-| Budget | the ledger plus the dispatcher VMs' overhead leaves at least 30 min under `gcp-tpu`'s cap |
+| Budget | the ledger plus the dispatcher VMs' overhead and what running VMs may still spend leave at least 30 min under `gcp-tpu`'s cap |
 | Drained | 6 h since a VM found nothing to claim |
 | Failures | three failed VMs in a row hold creation for 24 h and turn the workflow run red |
 
@@ -1301,6 +1301,11 @@ The ledger is charged per claim, by dispatcher and hand-launched VMs alike. The 
 the dispatcher's VMs cost on top (install, state restore, idle and interrupted runs), and each VM's
 deadline is set so it cannot outrun what is left. Losing the log loses that overhead; the ledger
 still caps claims.
+
+**Two VMs (2026-12-25).** Untranscribed recordings (about 16,000 h) and older-version transcripts
+(about 20,500 h) together need about 290 VM-hours, more than the time left allows one VM. Claims are
+leased and record commits merge, so two can run side by side. `gcp-tpu`'s cap is $160 (taken from
+`gcp-batch`, which never ran). A new VM's deadline leaves room for what a running one may still spend.
 
 **No time-of-day window.** The design of 2026-12-23 started VMs at night and weekends. The measured
 rate (§14.3) needs about 134 VM-hours for the backlog, so a VM has to run most of the time. Revisit
