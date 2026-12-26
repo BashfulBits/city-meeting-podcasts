@@ -618,3 +618,25 @@ test("backups activate on the compact queue too", async (t) => {
   const plan = await f.coordinator.claimDispatchWindow(f.clock.value, 25);
   assert.deepEqual(plan.jobs.map((claimed) => claimed.route_id), ["solo-a"]);
 });
+
+test("a producer cannot set primaries_down itself", async (t) => {
+  const f = make(t, { INGRESS_PURPOSE_RESERVATIONS: BACKUP_LANE });
+  await f.coordinator.enqueueBatch([{ ...laneJob("j1"), policy_json: JSON.stringify({
+    purpose: "tags", allowed_models: ["acme/pair"], backup_models: ["solo/one"],
+    backup_after_attempts: 2, primaries_down: true,
+  }) }]);
+  assert.equal(policyOf(f.sql, "j1").primaries_down, undefined);
+});
+
+test("a backup the lane removed is not switched on", async (t) => {
+  const f = make(t, { INGRESS_PURPOSE_RESERVATIONS: BACKUP_LANE });
+  await f.coordinator.enqueueBatch([laneJob("j1")]);
+  f.sql.exec("UPDATE jobs SET policy_json = ? WHERE id = 'j1'", JSON.stringify({
+    purpose: "tags", allowed_models: ["acme/pair"], backup_models: ["removed/model"],
+    backup_after_attempts: 2,
+  }));
+  seedHealth(f.sql, { "acme-a": down(4), "beta-a": down(4) });
+  const coordinator = f.remake();
+  await coordinator.claimDispatchWindow(f.clock.value, 25);
+  assert.deepEqual(policyOf(f.sql, "j1").backup_models, ["solo/one"]);
+});

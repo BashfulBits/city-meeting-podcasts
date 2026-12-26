@@ -535,8 +535,23 @@ const RETIREMENT_ROWS_PER_JOB = 4;
 const DOWN_ROUTE_RUNG = 3;
 const DOWN_PRIMARY_SCAN_LIMIT = 50;
 const DOWN_PRIMARY_SWEEP_MS = 300_000;
-// Rows billed to re-index one job: its row, the old queue entry and the new one with its groups.
-const BACKUP_ACTIVATION_ROWS_PER_JOB = 12;
+// Rows billed to re-index one job.
+const BACKUP_ACTIVATION_BASE_ROWS = 5; // plus two per old and per new model in the queue index
+
+/** A submitted job's policy as stored. `primaries_down` is the coordinator's alone to set
+ * (_activateBackupsForDownPrimaries); a submitted one would switch backups on untried. */
+function submittedPolicyJson(job) {
+  const raw = typeof job.policy_json === "string"
+    ? job.policy_json : JSON.stringify(job.policy_json || {});
+  if (!raw.includes("primaries_down")) return raw;
+  try {
+    const policy = JSON.parse(raw);
+    delete policy.primaries_down;
+    return JSON.stringify(policy);
+  } catch {
+    return raw;
+  }
+}
 
 const CURRENT_SCHEMA_OBJECTS = [
   ["index", "idx_jobs_state_updated_id"],
@@ -3469,7 +3484,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
             // the append-only audio artifacts the project's storage-reclaim tooling targets. An
             // orphaned KB-scale text blob is an accepted cost of not losing the job.
             const priority = job.priority !== undefined ? job.priority : 1;
-            const policyJson = typeof job.policy_json === "string" ? job.policy_json : JSON.stringify(job.policy_json || {});
+            const policyJson = submittedPolicyJson(job);
             const providerIdempotencyKey = job.provider_idempotency_key || null;
             const purpose = this._purposeForJob({ ...job, policy_json: policyJson });
             // The same gate the new-insert path applies below. Superseding consumes no admission
@@ -3637,7 +3652,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
 
         // Insert new job
         const priority = job.priority !== undefined ? job.priority : 1;
-        const policyJson = typeof job.policy_json === "string" ? job.policy_json : JSON.stringify(job.policy_json || {});
+        const policyJson = submittedPolicyJson(job);
         const providerIdempotencyKey = job.provider_idempotency_key || null;
         const purpose = this._purposeForJob({ ...job, policy_json: policyJson });
         // An unregistered purpose is rejected, never absorbed into unreserved headroom. Falling
@@ -7074,7 +7089,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
    * `backup_after_attempts` failed calls (routes.js backupModelsActive), and a job nothing can claim
    * never makes one, so it sat beside healthy backups until the dead provider returned (2026-12-26:
    * about 400 chapter-locator jobs). The job also takes its lane's current backup list, which may
-   * name a model added after it was queued. Primaries stay allowed and are used again on recovery.
+   * name a model added after it was queued (and drops one the lane removed). Primaries stay allowed and are used again on recovery.
    * A paused route means wait, so a model with one is left alone. Bounded: every five minutes, one
    * keyset page per down model, and only what the row budget affords.
    */
@@ -7098,17 +7113,17 @@ export class LLMSchedulerDO extends DurableObjectBase {
     }
     if (downModels.length === 0) return 0;
     const reservations = this._ingressPurposeReservations();
-    let budget = Math.max(0, Math.floor(
-      (rowStop - this._readRowsWrittenToday()) / BACKUP_ACTIVATION_ROWS_PER_JOB
-    ));
+    // Earlier maintenance in this transaction may hold writes the total does not include yet.
+    this._drainRowCount();
+    let rowsLeft = rowStop - this._readRowsWrittenToday();
     const done = new Set();
     for (const downed of downModels) {
-      if (budget === 0) break;
+      if (rowsLeft <= BACKUP_ACTIVATION_BASE_ROWS) break;
       const after = this._downPrimaryCursors.get(downed) || null;
       const rows = this._queuedJobsForModel(sql, downed, DOWN_PRIMARY_SCAN_LIMIT, after);
       let last = null;
       for (const { jm_priority, jm_created_at, ...job } of rows) {
-        if (budget === 0) break;
+        if (rowsLeft <= BACKUP_ACTIVATION_BASE_ROWS) break;
         last = [jm_priority, jm_created_at, job.id];
         if (done.has(job.id)) continue;
         const policy = jobPolicy(job);
@@ -7119,7 +7134,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         if (primaries.length === 0 || !primaries.every(downModel)) continue;
         const policyJson = JSON.stringify({
           ...policy,
-          backup_models: [...new Set([...(policy.backup_models || []), ...laneBackups])],
+          backup_models: laneBackups,
           backup_after_attempts: policy.backup_after_attempts ??
             reservations[job.purpose].backup_after_attempts,
           primaries_down: true,
@@ -7129,6 +7144,13 @@ export class LLMSchedulerDO extends DurableObjectBase {
         if (!models.some((model) => !downModel(model) && routesOf(claimLimits, model).length > 0)) {
           continue;
         }
+        const oldCount = parseQueueModels(job.queue_models)?.length ??
+          (policy.allowed_models?.length || 0) + (policy.backup_models?.length || 0) + 1;
+        const cost = BACKUP_ACTIVATION_BASE_ROWS + 2 * oldCount + 2 * models.length;
+        if (cost >= rowsLeft) {
+          rowsLeft = 0;
+          break;
+        }
         this._unindexQueuedJob(job);
         sql.exec(
           "UPDATE jobs SET policy_json=?, queue_models=? WHERE id=? AND state='queued'",
@@ -7136,7 +7158,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         );
         this._indexQueuedJobModels(job, models);
         done.add(job.id);
-        budget -= 1;
+        rowsLeft -= cost;
       }
       // Start over once the end of the queue is reached.
       if (!last || (rows.length < DOWN_PRIMARY_SCAN_LIMIT && last[2] === rows.at(-1).id)) {
