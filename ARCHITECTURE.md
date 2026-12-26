@@ -2397,6 +2397,11 @@ Hard-won facts that bite anyone adding/debugging providers:
   meeting carries the partial notice (`confirmed_partial`). At least half the parts, and at least
   two, must read; hosted audio never loses a part on a later check. Each stored failure also keeps
   a short redacted `audio.error_detail`.
+- **A multi-part meeting publishes without its unreadable parts.** A part that is missing, has no
+  audio stream or does not decode is left out once a second run finds the same parts wrong, and the
+  meeting carries the partial notice (`confirmed_partial`). At least half the parts, and at least
+  two, must read; hosted audio never loses a part on a later check. Each stored failure also keeps
+  a short redacted `audio.error_detail`.
 - **`403` is retried as a rate-limit signal** by the shared session (`403` in `_ClampedRetry`'s
   `status_forcelist`): media bytes never go through `requests`, so a `403` a `requests` call sees is a
   provider throttle, not auth — retrying with backoff generalizes the old bespoke Granicus loop.
