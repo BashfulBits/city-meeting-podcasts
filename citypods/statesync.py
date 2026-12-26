@@ -26,6 +26,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import shutil
 import tempfile
 import threading
@@ -81,6 +82,10 @@ _STATE_SYNC_MAX_WORKERS = 16
 _MERGE_PUSH_MAX_WORKERS = 4
 _MANIFEST_CAS_ATTEMPTS = 3
 _JOURNAL_LOCK = threading.Lock()
+
+
+# A source's records. Missing locally, they read as "this source has none".
+_RECORD_FILE = re.compile(r"sources/[^/]+/(?:episodes|calendar)\.json")
 
 
 class TransientStateSyncError(RuntimeError):
@@ -462,9 +467,15 @@ def pull_state(
     (citypods/run.py), and a skipped file just keeps its existing local copy — the bucket is
     canonical, so it self-heals on the next run that can reach it. A non-transient error
     (e.g. a real 403) still propagates; that is an operator problem, not a blip to paper over.
+
+    The exception is a source's record file with no local copy to keep. It is tried once more
+    and then raises :class:`StorageReadUnavailable`: the caller would otherwise take the source
+    for empty, rebuild it from the provider listing and write that over the real records. This
+    stops a render too: its previous deployment stays up, which beats feeds with no history.
     """
     if not _supported(storage):
         return 0
+    from citypods.storage.base import StorageReadUnavailable
     from citypods.storage.s3 import is_transient_storage_error
 
     if only_prefixes is not None and only_paths is not None:
@@ -605,6 +616,19 @@ def pull_state(
         # ``map`` re-raises the first non-transient error from any worker (propagating a real 403
         # to the caller, exactly as the serial loop did), and otherwise yields one bool per key.
         results = list(pool.map(_restore_one, keys))
+    for index, key in enumerate(keys):
+        rel = key[len(STATE_PREFIX) + 1 :]
+        dest = _safe_state_destination(state_dir, rel)
+        if results[index] or dest is None or dest.is_file() or not _RECORD_FILE.fullmatch(rel):
+            continue
+        # A record file with nothing to fall back on: once more, after the burst of parallel
+        # reads, and fail rather than let the run treat the source as having no records.
+        try:
+            results[index] = bool(storage.get_file(key, dest))
+        except Exception as exc:
+            if not is_transient_storage_error(exc):
+                raise
+            raise StorageReadUnavailable(key, exc) from exc
     restored = sum(1 for got in results if got)
     if manifest is not None:
         # The remote manifest is only refreshed by whole-file pushes; the merge pushes that write
