@@ -583,6 +583,41 @@ def test_svg_rendering_prefers_rsvg_convert_when_available(monkeypatch):
     svg = b'<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>'
     assert city_logos._render_svg_png(svg) == b"png-bytes"
     assert calls and calls[0][0] == "/usr/bin/rsvg-convert"
+    assert "-w" not in calls[0] and "-h" not in calls[0]
+
+
+def test_svg_rendering_upscales_small_svg_to_high_resolution(monkeypatch):
+    class Result:
+        returncode = 0
+
+    calls: list[list[str]] = []
+
+    def fake_which(name: str) -> str | None:
+        return "/usr/bin/rsvg-convert" if name == "rsvg-convert" else None
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        Path(cmd[cmd.index("-o") + 1]).write_bytes(b"png-bytes")
+        return Result()
+
+    monkeypatch.setattr(city_logos.shutil, "which", fake_which)
+    monkeypatch.setattr(city_logos.subprocess, "run", fake_run)
+    svg = (
+        b'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="48" '
+        b'viewBox="0 0 64 48"><rect width="1" height="1"/></svg>'
+    )
+    assert city_logos._render_svg_png(svg) == b"png-bytes"
+    assert calls and calls[0][0] == "/usr/bin/rsvg-convert"
+    assert "-w" in calls[0] and calls[0][calls[0].index("-w") + 1] == "1024"
+    assert "-h" in calls[0] and calls[0][calls[0].index("-h") + 1] == "768"
+
+
+def test_svg_render_size_falls_back_to_viewbox_when_sized_in_percent():
+    svg = (
+        b'<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" '
+        b'viewBox="0 0 512 256"></svg>'
+    )
+    assert city_logos._svg_render_size(svg) == (1024, 512)
 
 
 def test_manifest_icon_resolves_against_manifest_url():
