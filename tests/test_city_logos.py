@@ -250,6 +250,15 @@ def test_large_logo_checks_resize_variant_without_web_search():
     assert res.similar["reason"] == "resized"
 
 
+def test_400px_logo_is_small_and_triggers_similar_search():
+    seed = decode_image(
+        logo_png(400, "a"), source_url="https://cdn.example.test/icon.webp", method="logo_cdn"
+    )
+    assert seed is not None
+    assert seed.max_dim == 400
+    assert seed.is_small is True
+
+
 def test_similar_search_finds_high_res_web_match_with_content_crop():
     def wide_logo(width, height, box, opaque):
         color = (255, 255, 255, 255) if opaque else (0, 0, 0, 0)

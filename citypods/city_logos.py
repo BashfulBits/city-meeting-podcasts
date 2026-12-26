@@ -52,7 +52,7 @@ MANIFEST_PATH = LOGO_DIR / "manifest.json"
 OVERRIDES_PATH = ROOT / "config" / "city_logos.yml"
 DEFAULT_WORK_DIR = ROOT / ".citypods-state" / "city-logos"
 
-# The benchmark's "usable" cutoff: correct marks below 400 px get a similar-image search.
+# Correct marks at or below 400 px get a similar-image search.
 SMALL_LOGO_MAX_DIM = 400
 # Perceptual-hash distance (64-bit dHash) still counted as the same image.
 SIMILAR_HASH_MAX_DISTANCE = 10
@@ -464,7 +464,7 @@ class ImageCandidate:
 
     @property
     def is_small(self) -> bool:
-        return self.max_dim < SMALL_LOGO_MAX_DIM
+        return self.max_dim <= SMALL_LOGO_MAX_DIM
 
     def fingerprint(self) -> dict:
         return {
