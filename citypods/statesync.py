@@ -470,7 +470,8 @@ def pull_state(
 
     The exception is a source's record file with no local copy to keep. It is tried once more
     and then raises :class:`StorageReadUnavailable`: the caller would otherwise take the source
-    for empty, rebuild it from the provider listing and write that over the real records.
+    for empty, rebuild it from the provider listing and write that over the real records. This
+    stops a render too: its previous deployment stays up, which beats feeds with no history.
     """
     if not _supported(storage):
         return 0
