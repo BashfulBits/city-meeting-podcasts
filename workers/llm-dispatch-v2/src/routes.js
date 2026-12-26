@@ -371,6 +371,9 @@ export function modelsForJob(job, policy, structuralCatalog = null, sizingFor = 
       const route = structuralCatalog.routes_by_id?.[routeId];
       return (
         route &&
+        // A paused (rpd: 0) primary normally still holds backups back, so the job waits for it.
+        // Once another primary has used its turn, the alternative would be failing the job.
+        !(turned.size > 0 && route.rpd != null && Number(route.rpd) === 0) &&
         (policy.allow_paid || route.free || route.dispatch_mode === "cloud_run_batch") &&
         routeFitsContext(
           route,

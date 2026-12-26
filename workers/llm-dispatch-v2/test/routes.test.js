@@ -745,3 +745,18 @@ test("token counts are dropped when a job's payload changes, and follow the phys
   const job = { policy_json: policy, input_token_estimate: 600 };
   assert.equal(countedInputRatio(job, { route_id: "r", model: "m-b" }, limits), 1.5);
 });
+
+test("a retired primary route does not hold a backup model back", () => {
+  const route = { free: true, input_context_limit: 10000, output_context_limit: 1000 };
+  const catalog = {
+    model_aliases: {}, model_routes_map: { primary: ["used", "retired"], backup: ["spare"] },
+    routes_by_id: { used: route, retired: { ...route, rpd: 0 }, spare: route },
+  };
+  const job = {
+    policy_json: { allowed_models: ["primary"], backup_models: ["backup"],
+      backup_after_attempts: 5 },
+    attempts: 1, input_token_estimate: 100, max_output_token_estimate: 100,
+    route_turns: JSON.stringify({ used: { invalid: 1 } }),
+  };
+  assert.deepEqual(routesEligibleFor(job, catalog).map((r) => r.route_id), ["spare"]);
+});

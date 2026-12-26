@@ -1,3 +1,4 @@
+import { routesEligibleFor, turnedRouteIds } from "../src/routes.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { LLMSchedulerDO } from "../src/coordinator.js";
@@ -5869,7 +5870,16 @@ test("provider waits never use a route's turn", async () => {
       }),
     ]);
     const [row] = [...sql.exec("SELECT state, route_turns, size_excluded_routes FROM jobs")];
-    assert.deepEqual([row.state, row.route_turns, row.size_excluded_routes],
-      ["queued", null, null], failure);
+    assert.deepEqual([row.state, row.size_excluded_routes], ["queued", null], failure);
+    assert.deepEqual(turnedRouteIds(row), new Set(), failure);
   }
+});
+
+test("a capacity refusal is a route's first try, so the timed-out sibling gets its second", () => {
+  const job = makeJob("tried", {
+    response_timeout_routes: JSON.stringify({ "route-a": 1 }),
+    route_turns: JSON.stringify({ "route-b": { tried: 1 } }),
+  });
+  assert.deepEqual(routesEligibleFor(job, TEST_CATALOG).map((route) => route.route_id),
+    ["route-a", "route-b"]);
 });

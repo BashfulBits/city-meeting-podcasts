@@ -2377,6 +2377,17 @@ export class LLMSchedulerDO extends DurableObjectBase {
     return true;
   }
 
+  /** Routes that still owe `job` a turn: the full catalog at its configured limits and measured
+   * ratios, not the pause-filtered claim catalog, live ledger or learned ceilings. A route that is
+   * busy, paused or out of quota still has its turn. */
+  _routesOwingATurn(job, catalog, now) {
+    return routesEligibleFor(job, catalog, catalog, this._sizingResolver(
+      now,
+      (route) => withoutLearnedCeilings({ ...route, ...this._routeRow(route.route_id) }),
+      new Map()
+    ));
+  }
+
   _maxJobsPerRoutePerBundle() {
     return this._envInt("MAX_JOBS_PER_ROUTE_PER_BUNDLE", 4);
   }
@@ -8723,7 +8734,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
                   ceilingTolerance: true,
                 })
               ) {
-                drainCandidates.push({ job, route });
+                drainCandidates.push({ job, route, unlearned });
                 drainJobIds.add(job.id);
               }
               continue;
@@ -8914,7 +8925,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       // route down, which bounds the cost of a wrong guess to one call.
       if (chosen.length === 0 && drainCandidates.length > 0) {
         const drainedByProvider = new Map();
-        for (const { job, route } of drainCandidates) {
+        for (const { job, route, unlearned } of drainCandidates) {
           if (chosen.length >= bundleJobLimit) break;
           if (seenRoutes.has(route.route_id)) continue;
           if (seenRoutes.size >= maxConcurrentLanes) break;
@@ -8932,6 +8943,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
             continue;
           }
           chosen.push({ job, route, drain: true });
+          if (unlearned) unlearnedJobIds.add(job.id);
           chosenJobIds.add(job.id);
           seenRoutes.add(route.route_id);
           drainedByProvider.set(route.provider, providerDrained + 1);
@@ -9810,6 +9822,11 @@ export class LLMSchedulerDO extends DurableObjectBase {
           counts[key] = (counts[key] || 0) + 1;
           turns.set(job.lease_route_id, counts);
         }
+        // A provider wait uses no turn, but the route has had its first try: it must not go on
+        // holding back a timed-out sibling's second one.
+        if (job.lease_route_id && reachedProvider && isProviderWait && !turns.has(job.lease_route_id)) {
+          turns.set(job.lease_route_id, { tried: 1 });
+        }
         const nextRouteTurns = turns.size > 0 ? JSON.stringify(Object.fromEntries(turns)) : null;
         const afterFailure = {
           ...job,
@@ -9821,11 +9838,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         // Full catalog at its configured limits, not the pause-filtered claim catalog, live ledger
         // or learned ceilings: a route that is busy, paused or out of quota still has its turn.
         const turnRoutesLeft = turnKind && job.lease_route_id
-          ? routesEligibleFor(afterFailure, catalog, catalog, this._sizingResolver(
-              now,
-              (route) => withoutLearnedCeilings({ ...route, ...this._routeRow(route.route_id) }),
-              new Map()
-            )).length : 0;
+          ? this._routesOwingATurn(afterFailure, catalog, now).length : 0;
         // What is left are calls that never reached a provider (an unreadable payload, an unknown
         // route, a transport failure): nothing to move on from, so they keep a bounded budget.
         const isUpstreamCapacity = result.failure_class === "upstream_capacity";
@@ -10906,7 +10919,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       const afterFailure = { ...job, route_turns: nextRouteTurns };
       // With no route on record there is no turn to use, so a bounded count stands in.
       const shouldRequeue = routeId
-        ? routesEligibleFor(afterFailure, catalog, catalog).length > 0
+        ? this._routesOwingATurn(afterFailure, catalog, now).length > 0
         : (job.transient_retry_count || 0) < this._maxUpstreamCapacityRetries();
 
       if (shouldRequeue) {
