@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Catalog issue no longer promises to remove a listed model.** A route whose model the provider
+  still lists is reported as kept, matching what the removal job already does.
+
 - **DeepSeek V4.1 Flash as a fourth chapter-title model.** It scored best on the frozen dev set and
   gives MiniMax's title jobs another model to run on while MiniMax is unavailable.
 
