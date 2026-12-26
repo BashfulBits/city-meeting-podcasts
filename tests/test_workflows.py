@@ -2921,6 +2921,7 @@ def test_city_logo_workflow_publishes_selected_city_and_applies_closed_review():
     }
     assert "github.event.action == 'closed'" in apply["if"]
     assert "contains(github.event.issue.labels.*.name, 'city-logo')" in apply["if"]
+    assert "contains(github.event.issue.labels.*.name, 'needs:logo-review')" in apply["if"]
     assert "<!-- citypods:city-logo-review " in apply["if"]
     assert "github.event_name == 'workflow_dispatch' && inputs.issue_number != ''" in apply["if"]
     apply_step = next(

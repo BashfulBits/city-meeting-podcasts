@@ -89,6 +89,8 @@ def proposal_digest(proposal: dict) -> str:
         "width",
         "height",
         "kind",
+        "palette",
+        "light_logo",
     )
     options = []
     for opt in proposal.get("options") or []:
@@ -101,6 +103,7 @@ def proposal_digest(proposal: dict) -> str:
         "reason": proposal.get("reason"),
         "selected": [proposal.get(name) for name in fields],
         "options": options,
+        "preview_inputs": proposal.get("preview_inputs"),
     }
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
@@ -442,6 +445,8 @@ def close_superseded_review_issues(github: GitHubClient, key: str, keep_number: 
     closed: list[int] = []
     for issue in github.find_other_review_issues(key, keep_number):
         number = int(issue["number"])
+        if number >= keep_number:
+            continue  # concurrent publish: only the newest issue survives
         try:
             github.comment_issue(
                 number, f"Superseded by #{keep_number}. Closing this older logo review."
@@ -487,7 +492,9 @@ def publish_proposal(
     prior_parent = prior_issue.get("parent_issue")
     already_linked = bool(prior_issue.get("linked")) and prior_parent == parent_issue
     if existing is not None and existing_marker and skip_unchanged:
-        if existing_marker.get("digest") == digest:
+        if existing_marker.get("digest") == digest and _published_proposal_exists(
+            storage, existing_marker
+        ):
             return _keep_published_issue(
                 store,
                 pdir,
@@ -548,6 +555,19 @@ def publish_proposal(
         "image_urls": image_urls,
         "superseded": superseded,
     }
+
+
+def _published_proposal_exists(storage: Any, marker: dict) -> bool:
+    """True only when the marker's stamped proposal is already stored."""
+    entity = str(marker.get("entity") or "")
+    stamp = str(marker.get("stamp") or "")
+    if not entity or not re.fullmatch(r"[0-9A-Za-z]{6,32}", stamp):
+        return False
+    key = f"logo-reviews/{_entity_slug(entity)}/{stamp}/proposal.json"
+    try:
+        return bool(storage.get_bytes(key))
+    except Exception:
+        return False
 
 
 def _keep_published_issue(

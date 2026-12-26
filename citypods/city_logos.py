@@ -1393,6 +1393,14 @@ class LogoStore:
             "similar_search": similar or {},
             "previous": previous or {},
             "attempts": (attempts or [])[:20],
+            "preview_inputs": {
+                "author": subject.author,
+                "feed_title": subject.feed_title,
+                "body": subject.body,
+                "colors": list(subject.colors),
+                "name": subject.name,
+                "state": subject.state,
+            },
         }
         self._render_proposal_covers(subject, pdir, proposal)
         self._write_json(pdir / "proposal.json", proposal)

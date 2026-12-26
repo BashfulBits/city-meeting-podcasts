@@ -15,6 +15,7 @@ from citypods.logo_review_issues import (
     apply_review_body,
     approval_branch,
     approval_pr_body,
+    close_superseded_review_issues,
     find_review_marker,
     hydrate_proposal_from_storage,
     parse_issue_body,
@@ -81,8 +82,10 @@ class FakeStorage:
     def __init__(self):
         self.objects: dict[str, bytes] = {}
         self.content_types: dict[str, str] = {}
+        self.put_calls: list[str] = []
 
     def put_file(self, key: str, path, content_type: str = "") -> str:
+        self.put_calls.append(key)
         self.objects[key] = path.read_bytes()
         self.content_types[key] = content_type
         return f"https://cdn.example.test/{key}"
@@ -106,7 +109,8 @@ class FakeGitHub:
         self.closed: list[int] = []
 
     def _open_issues(self) -> list[dict]:
-        return [issue for issue in self.issues if issue.get("state") != "closed"]
+        open_issues = [issue for issue in self.issues if issue.get("state") != "closed"]
+        return sorted(open_issues, key=lambda issue: int(issue.get("number") or 0), reverse=True)
 
     def find_review_issue(self, key: str) -> dict | None:
         for issue in self._open_issues():
@@ -395,6 +399,7 @@ def test_publish_skips_b2_uploads_when_the_open_review_is_unchanged(tmp_path):
     )
     assert first["action"] == "created"
     uploaded = len(storage.objects)
+    upload_calls = len(storage.put_calls)
 
     saved_path = pdir / "proposal.json"
     saved = json.loads(saved_path.read_text())
@@ -406,6 +411,7 @@ def test_publish_skips_b2_uploads_when_the_open_review_is_unchanged(tmp_path):
     )
     assert second["action"] == "unchanged"
     assert len(storage.objects) == uploaded
+    assert len(storage.put_calls) == upload_calls
     assert github.updated == []
 
     saved = json.loads(saved_path.read_text())
@@ -417,6 +423,52 @@ def test_publish_skips_b2_uploads_when_the_open_review_is_unchanged(tmp_path):
     assert third["action"] == "updated"
     assert len(storage.objects) > uploaded
     assert github.updated == [10]
+
+
+def test_publish_repairs_a_missing_stored_proposal_instead_of_skipping(tmp_path):
+    store, _subj, proposal, _pdir = make_proposal(tmp_path)
+    storage = FakeStorage()
+    github = FakeGitHub()
+    publish_proposal(
+        store, proposal["entity"], storage=storage, github=github, now=NOW, skip_unchanged=True
+    )
+    key = "logo-reviews/fort-worth-tx/20261226T120000/proposal.json"
+    del storage.objects[key]
+    calls = len(storage.put_calls)
+    outcome = publish_proposal(
+        store, proposal["entity"], storage=storage, github=github, now=NOW, skip_unchanged=True
+    )
+    assert outcome["action"] == "updated"
+    assert key in storage.objects
+    assert len(storage.put_calls) > calls
+
+
+def test_proposal_digest_tracks_preview_color_changes(tmp_path):
+    _store, _subj, proposal, _pdir = make_proposal(tmp_path)
+    before = proposal_digest(proposal)
+    proposal["preview_inputs"]["colors"] = ["#111111", "#eeeeee"]
+    assert proposal_digest(proposal) != before
+
+
+def test_superseded_cleanup_keeps_a_newer_concurrent_issue(tmp_path):
+    _store, _subj, proposal, _pdir = make_proposal(tmp_path)
+    github = FakeGitHub()
+    body = render_issue_body(proposal, parent_issue=42)
+    for number in (9, 11):
+        github.issues.append(
+            {
+                "number": number,
+                "id": 990 + number,
+                "html_url": f"https://github.com/example/repo/issues/{number}",
+                "title": "City logo review: Fort Worth, TX",
+                "body": body,
+                "labels": ["city-logo", "needs:logo-review"],
+                "state": "open",
+            }
+        )
+    closed = close_superseded_review_issues(github, "city-of-fort-worth-tx", 10)
+    assert closed == [9]
+    assert 11 not in github.closed
 
 
 def test_publish_closes_duplicate_open_review_issues_and_clears_label(tmp_path):
@@ -438,10 +490,10 @@ def test_publish_closes_duplicate_open_review_issues_and_clears_label(tmp_path):
         )
     outcome = publish_proposal(store, proposal["entity"], storage=storage, github=github, now=NOW)
     assert outcome["action"] == "updated"
-    assert github.updated == [9]
-    assert github.closed == [10]
-    assert (10, "needs:logo-review") in github.removed_labels
-    assert any("Superseded by #9" in text for _num, text in github.comments)
+    assert github.updated == [10]
+    assert github.closed == [9]
+    assert (9, "needs:logo-review") in github.removed_labels
+    assert any("Superseded by #10" in text for _num, text in github.comments)
     assert subj.key == proposal["key"]
 
 
