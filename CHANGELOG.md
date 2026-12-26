@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **DeepSeek V4.1 Flash as a fourth chapter-title model.** It scored best on the frozen dev set and
+  gives MiniMax's title jobs another model to run on while MiniMax is unavailable.
+
+- **Transcript title jobs fall back while MiniMax is unavailable.** They named only MiniMax, so
+  about 150 queued behind its one timing-out route. They now carry the same fallback models as
+  agenda title jobs, and the queued ones are cancelled and asked again on the lane's next pass.
+
 fix: use a logo's own background color for the cover card
 
 Detect uniform opaque logo backgrounds from the border and fill the cover
