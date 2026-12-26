@@ -201,6 +201,55 @@ def test_small_logo_triggers_similar_url_variant_search():
     assert res.similar["seed"]["width"] == 120
 
 
+def test_size_variant_urls_strip_resize_query_controls():
+    base = "https://content.civicplus.com/api/assets/abc"
+    assert city_logos._size_variant_urls(base + "?width=180&height=180&mode=crop") == [base]
+    assert city_logos._size_variant_urls(base + "?width=180&cache=1800") == [base + "?cache=1800"]
+    assert city_logos._size_variant_urls(base + "?cache=1800") == []
+
+
+def test_small_metadata_logo_upgrades_by_stripping_resize_query():
+    resized = "https://content.example.gov/api/assets/abc?width=180&height=180&mode=crop"
+    original = "https://content.example.gov/api/assets/abc"
+    home = (
+        b"<html><head><link rel='apple-touch-icon' href='" + resized.encode() + b"'></head></html>"
+    )
+    fetcher = FakeFetcher(
+        {
+            "https://city.example.gov": home,
+            resized: logo_png(180, "a"),
+            original: logo_png(260, "a"),
+        }
+    )
+    res = discover_logo(subject(), fetcher)
+    assert res.method == "site_metadata"
+    assert res.chosen is not None
+    assert res.chosen.source_url == original
+    assert res.chosen.width == 260
+    assert res.similar["origin"] == "url_variant"
+    assert res.similar["upgraded"] is True
+
+
+def test_large_logo_checks_resize_variant_without_web_search():
+    resized = "https://content.example.gov/api/assets/abc?width=512&height=512&mode=crop"
+    original = "https://content.example.gov/api/assets/abc"
+    home = b"<html><body><img class='header-site-logo' src='" + resized.encode()
+    home += b"' alt='City logo'></body></html>"
+    fetcher = FakeFetcher(
+        {
+            "https://city.example.gov": home,
+            resized: logo_png(512, "a"),
+            original: logo_png(900, "a"),
+        }
+    )
+    res = discover_logo(subject(), fetcher)
+    assert res.chosen is not None
+    assert res.chosen.source_url == original
+    assert res.chosen.width == 900
+    assert res.similar["origin"] == "url_variant"
+    assert res.similar["reason"] == "resized"
+
+
 def test_similar_search_finds_high_res_web_match_with_content_crop():
     def wide_logo(width, height, box, opaque):
         color = (255, 255, 255, 255) if opaque else (0, 0, 0, 0)
