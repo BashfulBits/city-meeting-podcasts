@@ -33,6 +33,7 @@ from typing import Any
 
 from citypods.audit_remedy import (
     MAX_BATCHES_PER_RUN,
+    VERIFY_BUDGET_SECONDS,
     BodyProposal,
     RemedyPlan,
     SourceContext,
@@ -161,13 +162,13 @@ def main(argv: list[str] | None = None) -> int:
     feed_paths = feed_paths_by_slug(repo_root)
     dispositions = load_dispositions(repo_root)
 
-    # Leave ten minutes for verification/PR/reporting inside the workflow's outer timeout.
+    # Leave time for verification, the PR and reporting inside the workflow's outer timeout.
     deadline = datetime.now(UTC) + timedelta(minutes=30)
     if os.environ.get("REMEDY_DEADLINE_EPOCH"):
         deadline = min(
             deadline,
             datetime.fromtimestamp(float(os.environ["REMEDY_DEADLINE_EPOCH"]), UTC)
-            - timedelta(minutes=10),
+            - timedelta(seconds=VERIFY_BUDGET_SECONDS, minutes=3),
         )
     reports: list[str] = []
     modified: list[Path] = []
