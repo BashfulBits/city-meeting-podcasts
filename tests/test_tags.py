@@ -1990,3 +1990,17 @@ def test_chapter_tagger_packs_by_the_models_own_token_count(monkeypatch):
             None,
         )
         assert count <= 40_000
+
+
+_SPLIT_REQUIRED = '{"split_required":true,"failure_count":1}'
+
+
+def test_a_split_required_tag_recipe_is_replanned_into_smaller_new_recipes():
+    backend = _refusing_backend(lambda recipe: recipe == "episode-recipe", marker=_SPLIT_REQUIRED)
+    _tags, _chapter_tags, pending, _model = _tag(backend, _one_long_chapter())
+
+    assert pending is False
+    parent, *children = backend.jobs
+    assert parent.inputs["packet"]["splittable"] is True
+    assert len(children) == 2
+    assert all(job.recipe_hash.startswith("episode-recipe-replan-") for job in children)

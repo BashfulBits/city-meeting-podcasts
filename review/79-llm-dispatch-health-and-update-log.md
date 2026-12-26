@@ -71,3 +71,6 @@ Observed 2026-12-26 about 02:43 UTC. Causes not investigated.
   deploys and producers run the new code.
 - **2026-12-25** — Every eligible route gets its turn before a job fails (review/78 §8.2). Server
   errors use a turn after three; provider waits never do.
+- **2026-12-25** — Lanes split a packet that ran out of routes (review/78 §8.3). Chapter titles and
+  the audit remedy do not split yet. Stuck markers from the old rules are released by the
+  `llm-release-split-markers` workflow, not yet run.

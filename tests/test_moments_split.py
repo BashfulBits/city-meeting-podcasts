@@ -1606,3 +1606,61 @@ def test_regeneration_carries_manual_quote_controls_to_the_same_quote():
     # Nothing to carry: the new list comes back untouched, and old rows are never mutated.
     assert carry_manual_controls(None, new) == new
     assert old[0]["candidate_id"] == "r6-old"
+
+
+def test_stage_splits_a_fitting_packet_after_every_route_failed_it(monkeypatch):
+    import citypods.compute.llm_deferred as llm_deferred
+
+    storage = MemStorage()
+    storage.put_cas("transcript.vtt", _vtt(_segments(60)), "text/vtt")
+    _fitting_split_env(monkeypatch)
+    old_recipe, _real_lookup = _capture_unsplit_recipe(monkeypatch, storage)
+    storage = MemStorage()
+    storage.put_cas("transcript.vtt", _vtt(_segments(60)), "text/vtt")
+    storage.put_cas(
+        llm_deferred.deferred_failure_key(old_recipe),
+        b'{"split_required":true,"failure_count":1}',
+        "application/json",
+    )
+    backend = _SplitBackend()
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=backend
+    )
+    stats = MomentsStage().process(None, _city(), [_episode_with_chapters(_segments(60))], ctx)
+
+    assert stats.ran == 1
+    assert backend.calls.count("moment-extraction") >= 2
+    assert old_recipe not in backend.part_recipe_hashes
+
+
+def test_stage_merges_the_halves_of_a_part_that_had_to_be_split_again(monkeypatch, tmp_path):
+    from citypods.compute.llm import LLMBackendError
+
+    storage = MemStorage()
+    storage.put_cas("transcript.vtt", _vtt(_segments(60)), "text/vtt")
+    _split_stage_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        "citypods.compute.llm_deferred.needs_split", lambda _storage, recipe: recipe in refused
+    )
+    refused: set[str] = set()
+
+    class Backend(_SplitBackend):
+        def run_inference(self, job):
+            if (
+                job.task == "moment-extraction"
+                and not refused
+                and job.inputs["packet"]["splittable"]
+            ):
+                refused.add(job.recipe_hash)
+                raise LLMBackendError("blocked until split")
+            return super().run_inference(job)
+
+    backend = Backend()
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=backend
+    )
+    stats = MomentsStage().process(None, _city(), [_episode_with_chapters(_segments(60))], ctx)
+
+    assert refused
+    assert stats.ran == 1
+    assert backend.calls.count("moment-summary-merge") == 1

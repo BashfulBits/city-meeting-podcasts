@@ -1620,7 +1620,7 @@ class MomentsStage(LLMProducerStage):
                 "max_tokens": MOMENTS_OUTPUT_TOKEN_BUDGET,
                 "max_tokens_mode": "route_max",
             }
-            inputs["packet"] = {"items": 1}
+            inputs["packet"] = {"items": 1, "splittable": _moments_can_split(segments)}
             inputs["llm_policy"] = LLMRequestPolicy(
                 allowed_models=allowed_models,
                 backup_models=backup_models,
@@ -1816,11 +1816,19 @@ class MomentsStage(LLMProducerStage):
             discard_legacy_moments_request,
             look_up_deferred,
             needs_moments_replan,
+            needs_split,
         )
 
         uid = ep.uid or ep.guid
         if isinstance(look_up_deferred(ctx.storage, moments_recipe), JobResult):
             return False
+        # The unsplit job already failed on every route: split it whatever the fit tests say.
+        forced = False
+        if ctx.storage and _moments_can_split(segments):
+            try:
+                forced = needs_split(ctx.storage, moments_recipe)
+            except Exception as exc:  # noqa: BLE001 - unreadable marker leaves the fit tests
+                stats.errors.append(f"{uid}: reading unsplit moment failure ({exc})")
         mains = moment_main_models()
         try:
             preflight = moments_pack_preflight(
@@ -1848,7 +1856,7 @@ class MomentsStage(LLMProducerStage):
             # Fit trigger (section 6): unsplit if the packet fits ANY usable primary route on
             # the Worker's active admission basis. Only a packet over every usable primary
             # route splits. Parts target the smaller usable primary ceiling via part_budget_tokens.
-            if moment_packet_fits_any_tier(
+            if not forced and moment_packet_fits_any_tier(
                 messages,
                 input_tokens,
                 tiers,
@@ -1859,7 +1867,7 @@ class MomentsStage(LLMProducerStage):
             oversize_limit = max(tier.limit for tier in tiers)
         else:
             # Fallback when the Worker preflight is unreadable or uncountable.
-            if moment_packet_counted_fits(messages, mains):
+            if not forced and moment_packet_counted_fits(messages, mains):
                 return False
             counted_caps = [
                 cap
@@ -1880,9 +1888,14 @@ class MomentsStage(LLMProducerStage):
                     if (cap := _moment_model_static_cap(model, MOMENTS_OUTPUT_TOKEN_BUDGET))
                     is not None
                 ]
-                if not caps or input_tokens <= max(caps):
+                if not forced and (not caps or input_tokens <= max(caps)):
                     return False
-                oversize_limit = max(caps)
+                oversize_limit = max(caps, default=input_tokens)
+        if forced:
+            # Under every stated limit, so cut by the failed packet's own size.
+            size = max(counted_sizes.values()) if counted_unit and counted_sizes else input_tokens
+            budget = min(budget, int(size * 0.6))
+            oversize_limit = min(oversize_limit, size)
         if counted_unit:
             cost_model = tier_models[0] if tier_models else mains[0]
         else:
@@ -2051,6 +2064,8 @@ class MomentsStage(LLMProducerStage):
         answers: list[PartAnswer] = []
         part_hashes: list[str] = []
         pending = list(windows)
+        # One answer is due per window; halving a window makes it two.
+        due = len(windows)
         while pending:
             window = pending.pop(0)
             part_segments = segments[window.seg_first : window.seg_last]
@@ -2092,7 +2107,10 @@ class MomentsStage(LLMProducerStage):
                 "structured_output": MOMENTS_CONTRACT,
                 "max_tokens": MOMENTS_OUTPUT_TOKEN_BUDGET,
                 "max_tokens_mode": "route_max",
-                "packet": {"items": 1},
+                "packet": {
+                    "items": 1,
+                    "splittable": resplit_window(window, segments) is not None,
+                },
                 "llm_policy": LLMRequestPolicy(
                     allowed_models=allowed_models,
                     backup_models=backup_models,
@@ -2121,19 +2139,18 @@ class MomentsStage(LLMProducerStage):
                 payload = response_payload(outcome.output)
                 model = str(outcome.model or allowed_models[0])
             except Exception as exc:  # noqa: BLE001 - one bad part cannot stop a feed.
-                # Section 9: a part refused as unadmissible is halved, down to the floor.
-                from citypods.compute.llm_deferred import structurally_unadmissible
+                # Section 9: a part no route could take or finish is halved, down to the floor.
+                from citypods.compute.llm_deferred import needs_split
 
                 refused = False
                 try:
-                    refused = bool(ctx.storage) and structurally_unadmissible(
-                        ctx.storage, part_recipe
-                    )
+                    refused = bool(ctx.storage) and needs_split(ctx.storage, part_recipe)
                 except Exception:  # noqa: BLE001 - unreadable marker keeps original error
                     refused = False
                 halves = resplit_window(window, segments) if refused else None
                 if halves is not None:
                     pending[:0] = list(halves)
+                    due += len(halves) - 1
                     stats.quality("moments-split-resplit")
                     continue
                 work.defer("errored")
@@ -2226,7 +2243,7 @@ class MomentsStage(LLMProducerStage):
                     model=model,
                 )
             )
-        if len(answers) != len(windows):
+        if len(answers) != due:
             work.defer("errored")
             stats.defer("llm-error", sample=uid)
             return True
@@ -2626,7 +2643,7 @@ class JudgeStage(LLMProducerStage):
         episodes = [ep for _city, city_episodes in sources for ep in city_episodes]
         if not self._enabled(ctx) or ctx.storage is None:
             return stats
-        from citypods.compute.llm_deferred import look_up_deferred
+        from citypods.compute.llm_deferred import look_up_deferred, needs_split
         from citypods.compute.llm_lanes import lane_for, load_families
         from citypods.judging import runner
         from citypods.judging.probes import load_probes
@@ -2778,6 +2795,7 @@ class JudgeStage(LLMProducerStage):
                 deadline_at=datetime.now(UTC) + timedelta(seconds=JUDGE_RECORD_READ_SECONDS),
             ),
             submit=submit,
+            needs_split=lambda recipe: needs_split(storage, recipe),
             all_tiers_sample_rate=float(config.get("all_tiers_sample_rate", 0.05)),
             stop=ctx.stop,
             run_caps=ctx.judge_run_caps,
@@ -12723,7 +12741,6 @@ class ChapterBoundaryLocatorStage(LLMProducerStage):
         from citypods.compute.llm_deferred import (
             discard_completed_result,
             look_up_deferred,
-            structurally_unadmissible,
         )
         from citypods.compute.llm_policy import estimate_tokens
 
@@ -12962,17 +12979,15 @@ class ChapterBoundaryLocatorStage(LLMProducerStage):
             # reserving a slot: consuming a cached result or replaying an existing handle must
             # not displace new work, even when this run has already exhausted its producer cap.
             try:
-                refused = locator_split_enabled() and structurally_unadmissible(
-                    ctx.storage, job.recipe_hash
-                )
+                refused = locator_split_enabled() and _must_shrink(ctx.storage, job)
             except Exception as exc:  # noqa: BLE001 -- an unreadable marker defers this episode
                 if work is not None:
                     work.defer("errored")
                 stats.errors.append(f"{uid}: chapter locator: reading failure marker: {exc}")
                 continue
             if refused:
-                # The Worker failed this packet as too large for every route that is left (a
-                # larger one was retired or refused it): re-plan it as smaller parts.
+                # The Worker ran out of routes for this packet (too large for every one left, or
+                # every one had its turn): re-plan it as smaller parts.
                 oversize = LocatorInputOverCapError(
                     estimate_tokens(job.inputs["messages"]),
                     chapter_locator.LOCATOR_OVERFLOW_MAX_INPUT_TOKENS,
@@ -13210,6 +13225,27 @@ class ChapterBoundaryLocatorStage(LLMProducerStage):
         return stats
 
 
+def _moments_can_split(segments: Sequence[Any]) -> bool:
+    """Whether a moments packet over these segments can still be cut into two parts."""
+    from citypods.moments_split import RE_SPLIT_MIN_SEGMENTS, moments_split_enabled
+
+    return moments_split_enabled() and len(segments) >= RE_SPLIT_MIN_SEGMENTS * 2
+
+
+def _must_shrink(storage: Any, job: Any) -> bool:
+    """Whether the Worker's failure of this exact packet calls for re-planning it smaller.
+
+    A packet that cannot shrink is only re-planned when no route can admit it at all; after any
+    other failure it is retried as it is.
+    """
+    from citypods.compute.llm_deferred import needs_split, structurally_unadmissible
+    from citypods.compute.llm_packing import splittable
+
+    if structurally_unadmissible(storage, job.recipe_hash):
+        return True
+    return splittable(job.inputs) and needs_split(storage, job.recipe_hash)
+
+
 def _drive_locator_split(
     ctx, stats, ep, uid, work, agenda, transcript_hash, units, raw_agenda, exc, *, shrink=False
 ):
@@ -13229,7 +13265,7 @@ def _drive_locator_split(
         resolve_empty_split_parts,
         worker_part_tier,
     )
-    from citypods.compute.llm_deferred import discard_completed_result, structurally_unadmissible
+    from citypods.compute.llm_deferred import discard_completed_result
 
     part_tier = worker_part_tier(_chapter_llm_backend(ctx))
     max_part = raw_part_cap(part_tier)
@@ -13251,7 +13287,7 @@ def _drive_locator_split(
         # until no planned part carries that record (the budget is part of each part's recipe).
         # Ends when no part is refused, or plan_split can cut no smaller (ValueError below), so a
         # refused plan is never dispatched.
-        while any(structurally_unadmissible(ctx.storage, j.recipe_hash) for j in plan.jobs):
+        while any(_must_shrink(ctx.storage, j) for j in plan.jobs):
             plan = plan_split(
                 episode_uid=uid,
                 agenda=agenda,

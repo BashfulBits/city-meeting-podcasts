@@ -66,6 +66,7 @@ import {
   routesEligibleFor,
   sizeExcludedRoutes,
   timeoutExcludedRoutes,
+  withoutLearnedCeilings,
 } from "./routes.js";
 import {
   availableTokenCredit,
@@ -551,11 +552,6 @@ const RETIRED_SCHEMA_OBJECTS = [
 
 // Routes whose largest inputs are within this ratio count as the same size class.
 const ROUTE_SIZE_BAND_RATIO = 1.5;
-
-/** A route without what it has learned from refusals, leaving only its configured limits. */
-function withoutLearnedCeilings(route) {
-  return { ...route, prompt_cap_estimate: 0, prompt_cap_tokens: 0, input_rejected_min: 0 };
-}
 
 /** A job that ran out of routes while queued: did a reply or a deadline fail, so that smaller
  * packets could help? A job refused only for size keeps `unadmissible`, which producers already
@@ -10972,7 +10968,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         "failed_today = failed_today + ?, completed_today = MAX(0, completed_today - 1)",
         1
       );
-      return { status: "failed", id, failure_class: failureClass };
+      return { status: "failed", id, failure_class: failureClass, terminal_reason: terminalReason };
     });
   }
 

@@ -1516,3 +1516,23 @@ def test_schema_correction_preserves_manual_retry_generation():
     record_schema_correction(storage, handle, RuntimeError("schema failure"), now=NOW)
     saved = _read_json(storage, deferred_failure_key(handle.recipe_hash))
     assert saved["retry_generation"] == generation
+
+
+def test_a_split_required_packet_is_refused_unchanged_only_while_it_can_shrink():
+    from citypods.compute.llm import LLMDispatchTerminalError
+    from citypods.compute.llm_deferred import needs_split
+
+    storage = MemStorage()
+    handle = _pending_handle("recipe-split")
+    write_deferred(storage, handle.recipe_hash, handle, now=NOW)
+    snapshot = load_deferred_snapshot(storage, now=NOW)
+    assert needs_split(storage, handle.recipe_hash) is False
+
+    error = LLMDispatchTerminalError(
+        "failed", terminal_reason="split_required", diagnostic={"status": 200}
+    )
+    discard_terminal_failure(storage, snapshot, handle, error, now=NOW)
+
+    assert needs_split(storage, handle.recipe_hash) is True
+    assert terminal_failure_retry_allowed(storage, handle.recipe_hash, splittable=True) is False
+    assert terminal_failure_retry_allowed(storage, handle.recipe_hash) is True

@@ -760,3 +760,20 @@ test("a retired primary route does not hold a backup model back", () => {
   };
   assert.deepEqual(routesEligibleFor(job, catalog).map((r) => r.route_id), ["spare"]);
 });
+
+test("a route ruled out only by a learned ceiling still gets its first try before a second one", () => {
+  const catalog = {
+    model_aliases: {}, model_routes_map: { model: ["slow", "capped"] },
+    routes_by_id: Object.fromEntries(["slow", "capped"].map(id => [id, {
+      free: true, input_context_limit: 10000, output_context_limit: 1000,
+    }])),
+  };
+  const job = { policy_json: { allowed_models: ["model"], allow_paid: false },
+    input_token_estimate: 500, max_output_token_estimate: 200,
+    response_timeout_routes: '{"slow":1}' };
+  const sizingFor = (route) => ({
+    route: route.route_id === "capped" ? { ...route, prompt_cap_estimate: 100, prompt_cap_at: Date.now() } : route,
+    inputRatio: 1, admitRatio: 1,
+  });
+  assert.deepEqual(routesEligibleFor(job, catalog, catalog, sizingFor), []);
+});

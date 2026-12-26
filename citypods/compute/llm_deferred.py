@@ -419,6 +419,7 @@ def terminal_failure_retry_allowed(
     *,
     recovery_context: Mapping[str, Any] | None = None,
     marker_snapshot: dict[str, Any] | None = None,
+    splittable: bool = False,
 ) -> bool:
     """Whether another fresh submission is allowed for this recipe lineage.
 
@@ -435,6 +436,9 @@ def terminal_failure_retry_allowed(
     if not isinstance(data, Mapping):
         return True
     if data.get("status") in {"exhausted", "quota_blocked"}:
+        return False
+    # A producer that can still make this packet smaller must, rather than send it again.
+    if splittable and data.get("split_required"):
         return False
     if data.get("status") == "structural_blocked":
         allowed = False
@@ -496,6 +500,22 @@ def structurally_unadmissible(storage, recipe_hash: str) -> bool:
         isinstance(data, Mapping)
         and data.get("status") == "structural_blocked"
         and data.get("terminal_reason") == "unadmissible"
+    )
+
+
+def needs_split(storage, recipe_hash: str) -> bool:
+    """Whether this recipe's packet must be re-planned smaller: the Worker ran out of routes for it
+    (``split_required``), or it is too large for every live route (``unadmissible``)."""
+    data = _read_json(storage, deferred_failure_key(recipe_hash))
+    return bool(
+        isinstance(data, Mapping)
+        and (
+            data.get("split_required")
+            or (
+                data.get("status") == "structural_blocked"
+                and data.get("terminal_reason") == "unadmissible"
+            )
+        )
     )
 
 
@@ -775,6 +795,12 @@ def _discard_terminal_failure_locked(
             "exhausted" if exhausted or count >= MAX_TERMINAL_FAILURE_RETRIES else "retryable"
         ),
     }
+    # The Worker used every route's turn on something smaller packets could fix (review/78 §4.2).
+    # Kept once set: a later, different failure does not make the packet fit again.
+    if getattr(error, "terminal_reason", None) == "split_required" or (
+        isinstance(prior, Mapping) and prior.get("split_required")
+    ):
+        marker["split_required"] = True
     if quota_blocked:
         marker["status"] = "quota_blocked"
         marker["terminal_reason"] = "quota_recovery_exhausted"
@@ -1863,6 +1889,7 @@ __all__ = [
     "repair_deferred_index",
     "record_schema_correction",
     "schema_correction_attempted",
+    "needs_split",
     "structurally_unadmissible",
     "structural_recovery_context",
     "terminal_failure_retry_allowed",
