@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **A run no longer treats a record file it could not download as empty.** One storage read error
+  let an Audio run rebuild a source from the provider listing and write that over its records,
+  erasing 515 "removed by the publisher" verdicts. The run now fails instead.
+
 - **TPU transcription no longer rereads and rewrites the source record file for every recording.**
   The worker keeps it in memory and commits every 32 recordings instead of 5.
 - **Source record files are written without indentation**, about a third smaller.
