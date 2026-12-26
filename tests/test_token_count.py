@@ -69,6 +69,11 @@ def test_every_chat_model_a_lane_uses_has_a_tokenizer():
     assert not (used - typed - set(token_count._specs()))
 
 
+def test_reflection_tokenizer_uses_its_measured_overhead():
+    assert token_count.overhead("reflection/beam-contributor") == 53
+    assert token_count._specs()["reflection/beam-contributor"][0] == "reflection-beam"
+
+
 def test_a_typed_request_counts_state_and_questions_by_the_models_rule(counting):
     request = {
         "state": "abcd",

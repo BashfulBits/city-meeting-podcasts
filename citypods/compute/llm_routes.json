@@ -1,7 +1,7 @@
 {
   "_metadata": {
     "source": "config/provider_limits.yml",
-    "routes_count": 62,
+    "routes_count": 63,
     "providers_count": 14,
     "token_estimate_buffer": 0.9,
     "split_cap_multiplier": 1.0
@@ -1475,6 +1475,41 @@
         "direct"
       ],
       "direct_model": "openai/nvidia/nemotron-3.5-super-vl:free",
+      "api_base": "https://api.kilo.ai/api/gateway",
+      "ai_gateway_slug": "custom-kilo",
+      "ai_gateway_chat_path": "/chat/completions",
+      "chat_path": "/chat/completions",
+      "api_key_env": "KILO_API_KEY",
+      "reset_timezone": "UTC"
+    },
+    {
+      "route_id": "kilo_reflection_beam_contributor",
+      "model": "reflection/beam-contributor",
+      "provider": "kilo",
+      "upstream_model": "reflection/beam-contributor",
+      "structured_output_method": "json_object",
+      "structured_output_verified_on": "2026-12-26",
+      "input_context_limit": 1048576,
+      "output_context_limit": 20000,
+      "input_token_ratio": 2.23,
+      "response_timeout_seconds": 720,
+      "account_id": "primary",
+      "concurrency": 1,
+      "rpm": 20,
+      "rpd": 200,
+      "free": true,
+      "input_per_token": 0.0,
+      "output_per_token": 0.0,
+      "quota_accounting": "refill",
+      "burst_tokens": null,
+      "structured_output_method_source": "route",
+      "structured_output_response_format": "json_object",
+      "structured_output_include_schema_in_prompt": true,
+      "structured_output_schema_strip_keys": [],
+      "transports": [
+        "direct"
+      ],
+      "direct_model": "openai/reflection/beam-contributor",
       "api_base": "https://api.kilo.ai/api/gateway",
       "ai_gateway_slug": "custom-kilo",
       "ai_gateway_chat_path": "/chat/completions",

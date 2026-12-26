@@ -400,6 +400,19 @@ used for the earlier routing choices. MiniMax's configured output limit is 12,80
 smallest of the candidates; no response here was cut off, but agendas longer than those in this
 cohort have not been tried.
 
+### Reflection Beam Contributor qualification (2026-12-26)
+
+The free Kilo route `kilo_reflection_beam_contributor` ran the baseline prompt on the same
+12-meeting long-context cohort with `max_tokens=20000`, `timeout=720`, and
+`response_format={"type":"json_object"}` (one schema-repair attempt per meeting). It returned
+11/12 valid responses: one invalid duplicate locator unit; all others valid, with provider prompt
+tokens from 134,405 to 374,854 (1.612–2.230 times the internal estimate). Mean/median latency was
+40.3 / 35.6 s across all meetings (35.1 s median for valid responses). Timing recall was 82.8% on
+the full cohort (85.0% valid-only), and joint item-plus-timing recall was 87.0% on the full cohort
+(89.5% valid-only). Kilo rejected the strict locator `json_schema` with HTTP 400, and a
+6,144-token output cap produced empty content from reasoning; both are why the route declares
+`json_object` and a 20,000 output budget.
+
 ### Kimi availability check (2026-11-11)
 
 No provider with a configured key offers Kimi K3 free. NVIDIA lists only `moonshotai/kimi-k2.6`.

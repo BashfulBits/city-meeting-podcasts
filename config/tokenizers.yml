@@ -4,7 +4,8 @@
 # near-constant wrapper (`overhead`). Measured 2026-12-09 over 1,015 stored payload/result pairs:
 # Nemotron +16 on 676 calls, Gemini 3.x equals the Gemma 4 tokenizer +2 on 111 calls, Gemma +2..18,
 # GLM about +25, Hy3 +227, DeepSeek +647, Mistral +17. Live calls the same day: Qwen +17,
-# MiniMax +172 (both exact over 6 and 6 calls), Kimi +96 (within 2% over 4). `overhead: 256` marks
+# MiniMax +172 (both exact over 6 and 6 calls), Kimi +96 (within 2% over 4). Reflection Beam
+# Contributor +53 on 12 locator calls (exact). `overhead: 256` marks
 # a model that could not be measured. Only the tokenizer data file is downloaded, at the pinned revision.
 #
 # `models` are the logical model names lanes use. A model not listed here is not counted, and the
@@ -73,6 +74,13 @@ tokenizers:
     revision: ce7f4df87d2e05262f5775f373dac4772f134041
     overhead: 172
     models: [minimaxai/minimax-m3.1-flash, minimax/minimax-m3.1-flash]
+  reflection-beam:
+    # Measured 2026-12-26 over 12 Reflection locator calls: provider prompt tokens equaled the
+    # tokenizer count of the message contents plus exactly 53.
+    repo: reflection/Beam-1.0-501B-A23B
+    revision: 26ffcbfd40e0167180348f80658bc36f33fe9b10
+    overhead: 53
+    models: [reflection/beam-contributor]
   qwen:
     repo: Qwen/Qwen3.8-27B
     revision: 37561816e66b5b9153b1b64c10968c18c1e6f4a0

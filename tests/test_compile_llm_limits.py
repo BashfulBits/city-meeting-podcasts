@@ -331,6 +331,31 @@ def test_compiled_routes_resolve_a_structured_output_method_per_route():
     assert worker_route["structured_output_include_schema_in_prompt"] is True
 
 
+def test_reflection_beam_contributor_is_a_free_kilo_json_object_route():
+    compiled = compile_llm_limits.compile_limits()
+    route = compiled["routes_by_id"]["kilo_reflection_beam_contributor"]
+    assert route["provider"] == "kilo"
+    assert route["model"] == "reflection/beam-contributor"
+    assert route["upstream_model"] == "reflection/beam-contributor"
+    assert route["free"] is True
+    assert route["input_context_limit"] == 1_048_576
+    assert route["output_context_limit"] == 20_000
+    assert route["response_timeout_seconds"] == 720
+    assert route["structured_output_method"] == "json_object"
+    assert route["structured_output_method_source"] == "route"
+    assert route["structured_output_verified_on"] == "2026-12-26"
+    assert route["structured_output_response_format"] == "json_object"
+    assert route["structured_output_include_schema_in_prompt"] is True
+    worker = compile_llm_limits._worker_catalog(compiled)
+    worker_route = worker["routes_by_id"]["kilo_reflection_beam_contributor"]
+    assert worker_route["free"] is True
+    assert worker_route["output_context_limit"] == 20_000
+    assert worker_route["structured_output_method"] == "json_object"
+    assert worker["model_routes_map"]["reflection/beam-contributor"] == [
+        "kilo_reflection_beam_contributor"
+    ]
+
+
 def _methods_raw(routes, providers=None):
     return {
         "structured_output_methods": STRUCTURED_OUTPUT_METHODS,

@@ -429,12 +429,15 @@ packet/goldens, raw answer key, scorer, and matched-cohort outputs are committed
 `evals/chapter-locator/manual-review-v2/`. This production recipe change intentionally reprocesses
 existing generated locator artifacts gradually within the lane budget.
 
-**Current locator routing (2026-11-21).** Superseding that historical model split, DeepSeek V4
+**Current locator routing (2026-12-26).** Superseding that historical model split, DeepSeek V4
 Flash remains primary through 76,000 estimated input tokens and MiniMax M3.1 Flash is primary
-above it, subject to its configured input cap. Size-eligible alternatives and Kimi K3.1 Pro are
-failure-triggered backups, with pooled queue accounting; see [review/58](58-llm-pipeline-throughput-balance.md)
-for the decision and the limited live probe evidence. Existing completed results remain reusable;
-the updated retry-policy fingerprint reopens retry-exhausted work.
+above it, subject to its configured input cap. Nemotron Ultra pools with the selected primary up to
+200,000 estimated tokens. Size-eligible alternatives, Kimi K3.1 Pro, and Reflection Beam
+Contributor (free Kilo route, `json_object`, 20,000 output) are failure-triggered backups after
+2 failed attempts, with pooled queue accounting; see
+[review/58](58-llm-pipeline-throughput-balance.md) for the decision and the limited live probe
+evidence. Existing completed results remain reusable; the updated retry-policy fingerprint reopens
+retry-exhausted work.
 
 ### Phase R — Research-Tool Surface (toward 1.0)
 

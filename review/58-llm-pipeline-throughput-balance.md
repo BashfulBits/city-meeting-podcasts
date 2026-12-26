@@ -24,6 +24,18 @@ the catalog. See `evals/chapter-locator/manual-review-v2/README.md` for the evid
 Existing completed artifacts remain reusable; pending jobs keep the old policy until re-planned
 or re-enqueued, and the changed policy fingerprint reopens retry-exhausted work.
 
+### Reflection locator backup (2026-12-26)
+
+Reflection Beam Contributor joins the chapter-locator lane as a free Kilo route
+(`kilo_reflection_beam_contributor`) with `json_object` structured output and a 20,000-token output
+limit. It qualified on the 12-meeting long-context cohort with 11/12 valid responses, 82.8% timing
+recall on the full cohort (85.0% valid-only), and 87.0% joint item-plus-timing recall on the full
+cohort (89.5% valid-only). Backups now activate after 2 failed attempts instead of 12, so a failing
+primary or pooled Nemotron Ultra hands over sooner. The lane repeats all five models in `models`
+and `backup_models`; reservation rises from seven to eight ingress units per job, and the compiler
+redistributes the fixed account budget. Existing completed artifacts remain reusable; the changed
+policy fingerprint reopens retry-exhausted work.
+
 ## 1. Summary
 
 The dispatcher is the binding stage, and it is bound by how it holds slots, not by any quota.

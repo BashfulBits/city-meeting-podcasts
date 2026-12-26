@@ -447,12 +447,22 @@ class TestRecipeAffectingModelPins:
             "minimaxai/minimax-m3.1-flash",
             "moonshotai/kimi-k3.1-pro",
             "nvidia/nemotron-3-ultra-550b-a55b:free",
+            "reflection/beam-contributor",
         )
         assert LOCATOR_MODELS == locator
         assert MINIMAX_LOCATOR_MODEL in locator
         assert DEEPSEEK_V41_LOCATOR_MODEL not in locator
         assert DEEPSEEK_V41_LOCATOR_MODEL in load_lanes()["judge:adjudicator"].models
         assert load_families()[MINIMAX_LOCATOR_MODEL] == "minimax"
+
+    def test_locator_reflection_backup_activates_before_twelve_attempts(self):
+        lane = lane_for("chapter-locator")
+        model = "reflection/beam-contributor"
+        assert model in lane.models
+        assert model in lane.backup_models
+        assert lane.backup_after_attempts == 2
+        assert lane.backup_after_attempts < 12
+        assert load_families()[model] == "reflection"
 
 
 # --- Lane <-> route catalog consistency -----------------------------------------------------------

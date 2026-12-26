@@ -235,20 +235,23 @@ llm_lanes:
     # GLM 5.3 Flash is documented as optional small-context capacity and is not wired in.
     # A job starts on its size-selected primary (with Nemotron Ultra pooled after the primary
     # up to NEMOTRON_TIMEOUT_SAFE_INPUT_TOKENS = 200,000, preserving recipe hashes). Size-eligible
-    # backups activate after repeated failures or immediately if every primary route is
-    # structurally excluded (including a content-filter refusal). Pooled accounting conservatively
-    # budgets all four model indexes.
+    # backups, now including Reflection Beam Contributor (Kilo, json_object, 20,000 output),
+    # activate after 2 failed attempts, before the old 12-attempt wait, or immediately if every
+    # primary route is structurally excluded (including a content-filter refusal). Pooled
+    # accounting conservatively budgets all five model indexes.
     models:
       - deepseek/deepseek-v4-flash
       - minimaxai/minimax-m3.1-flash
       - moonshotai/kimi-k3.1-pro
       - nvidia/nemotron-3-ultra-550b-a55b:free
+      - reflection/beam-contributor
     backup_models:
       - deepseek/deepseek-v4-flash
       - minimaxai/minimax-m3.1-flash
       - moonshotai/kimi-k3.1-pro
       - nvidia/nemotron-3-ultra-550b-a55b:free
-    backup_after_attempts: 12
+      - reflection/beam-contributor
+    backup_after_attempts: 2
     # Reservation ratio (review/58 section 12.11) = the jobs/day reserved and tested in #2677.
     # One job per meeting with a completed agenda (7.6% of meetings); second feeder.
     reservation_ratio: 10
@@ -281,15 +284,15 @@ llm_lanes:
     # a meeting takes ceil(chapters / 10) jobs, 2.23 on the eval's 35 provider-chapter meetings,
     # plus about one more round for the chapters a first model fails (agent estimate).
     reservation_ratio: 25
-    # 2026-12-03: one run may plan at most a day of this lane's reserved jobs (697 = its 2,788
-    # reserved write units / 4 per job; 2026-12-21: interactive-classify grew to six models). A
+    # 2026-12-03: one run may plan at most a day of this lane's reserved jobs (694 = its 2,776
+    # reserved write units / 4 per job; 2026-12-26: locator grew to five models). A
     # manual catalogue-wide run on 2026-12-02 planned 6,280 jobs (42 sources, 10,753 candidate
     # episodes) in 37 minutes; the queue took 1,415 and the other 4,865 became purpose_queue_full
     # refusals that stayed in the deferred registry. This is a deliberate, lane-scoped exception
     # to review/58 §12.1 (no client-side per-pass counter): sized to the lane's own reservation,
     # not unbounded, and only the title lane needs it because its per-meeting recipe is cheap
     # enough to plan the whole catalogue at once.
-    max_dispatches_per_run: 697
+    max_dispatches_per_run: 694
   topic-tags:tagger:
     telemetry: {producer: tags, unit: episode, completion: consumed, scope: retained_catalog}
     # Primary recipe route is Gemini 3.5 Flash Lite (AA 11.7, 1000/day, unshared quota).
@@ -465,6 +468,7 @@ llm_families:
   "moonshotai/kimi-k3": moonshot
   "moonshotai/kimi-k3.1-pro": moonshot
   "minimaxai/minimax-m3.1-flash": minimax
+  "reflection/beam-contributor": reflection
   "kilo/stepfun/step-3.7-flash:free": stepfun
   "nvidia/nemotron-3-ultra-550b-a55b:free": nvidia
   "openrouter/nvidia/nemotron-3-super-120b-a12b:free": nvidia

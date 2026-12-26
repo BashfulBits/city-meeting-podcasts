@@ -156,8 +156,9 @@ def test_locator_job_keeps_all_units_and_uses_gemini_lite():
     assert job.inputs["llm_policy"].backup_models == (
         "minimaxai/minimax-m3.1-flash",
         "moonshotai/kimi-k3.1-pro",
+        "reflection/beam-contributor",
     )
-    assert job.inputs["llm_policy"].backup_after_attempts == 12
+    assert job.inputs["llm_policy"].backup_after_attempts == 2
     assert job.inputs["llm_policy"].queue_only is True
     assert job.inputs["llm_policy"].deadline_at is None
     material = json.loads(job.inputs["messages"][1]["content"])

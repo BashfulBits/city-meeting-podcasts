@@ -1266,6 +1266,29 @@ routes:
     observed_on: "2026-10-31"
     observed_input_ceiling: 249027
 
+  - route_id: kilo_reflection_beam_contributor
+    model: reflection/beam-contributor
+    provider: kilo
+    upstream_model: reflection/beam-contributor
+    # Free Kilo Gateway route (isFree: true, zero pricing on 2026-12-26). Qualified on the
+    # 12-meeting manual-review-v2 long-context cohort (2026-12-26): 11/12 valid. Kilo rejects the
+    # strict locator json_schema with HTTP 400, so json_object is required. The 20,000 output limit
+    # is also the measured budget that fits reasoning plus the complete JSON answer.
+    structured_output_method: json_object
+    structured_output_verified_on: "2026-12-26"
+    input_context_limit: 1048576
+    output_context_limit: 20000
+    # Provider prompt tokens were 1.612 to 2.230 times the internal estimate on 12 locator calls.
+    input_token_ratio: 2.23
+    response_timeout_seconds: 720
+    account_id: primary
+    concurrency: 1
+    rpm: 20
+    rpd: 200
+    free: true
+    input_per_token: 0.0
+    output_per_token: 0.0
+
   - route_id: openrouter_nvidia_nemotron_3_ultra_550b_a55b_free
     model: openrouter/nvidia/nemotron-3-ultra-550b-a55b:free
     # OpenRouter and Kilo expose the same upstream free model under provider-qualified selectors.
