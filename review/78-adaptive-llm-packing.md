@@ -266,9 +266,14 @@ has no local copy of. Rows carry no prompts or replies; readers de-duplicate by 
 per packet need each lane's own validation and come with Phase 2. Audit remedy is one evidence set
 per call and reports no item count. Deleting old rows comes with the Phase 3 report.
 
-### 8.2 PR 2: every eligible route first
+### 8.2 PR 2: every eligible route first (built)
 
-All in `workers/llm-dispatch-v2/src`.
+All in `workers/llm-dispatch-v2/src`. As built: claim-time failures keep `unadmissible` when only
+size refusals are recorded, because producers re-plan on that reason today; `max_tokens` and quota
+rules are unchanged; `MAX_SINGLE_MODEL_OUTPUT_BUDGET_RETRIES` is gone; a second request defect on
+one job does not move another route's health ladder. Until PR 3, `split_required` is an ordinary
+producer failure, so **merge PR 3 before or with this one**: a single-route lane now fails after one
+invalid reply instead of retrying eight times.
 
 | Where | Change |
 |---|---|

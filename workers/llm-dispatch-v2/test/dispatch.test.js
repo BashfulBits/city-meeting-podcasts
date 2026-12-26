@@ -1651,8 +1651,8 @@ test("a zero per-tick prune cap pauses retention without affecting dispatch", as
 // --------------------------------------------------------------------------------------------
 
 /** Enqueue, claim and settle `jobId` with the given outcome, returning nothing. */
-async function settleJob(coordinator, jobId, outcome, extra = {}) {
-  await coordinator.enqueueBatch([makeJob(jobId)]);
+async function settleJob(coordinator, jobId, outcome, extra = {}, job = {}) {
+  await coordinator.enqueueBatch([makeJob(jobId, job)]);
   const plan = await coordinator.claimDispatchWindow(Date.now(), 25);
   const claimed = plan.jobs.find((j) => j.id === jobId);
   await coordinator.completeBatch(plan.bundle_id, plan.execution_token, [
@@ -1693,7 +1693,11 @@ test("ackResults retires a completed job immediately, without waiting out COMPLE
 
 test("ackResults refuses a failed job so the sweep's schema-correction path keeps its row", async () => {
   const { coordinator, sql } = makeCoordinator();
-  await settleJob(coordinator, "bad", "terminal_error", { provider_status_code: 400 });
+  await settleJob(coordinator, "bad", "terminal_error", { provider_status_code: 400 }, {
+    policy_json: JSON.stringify({
+      allowed_models: ["gemini/gemini-flash-lite"], allowed_route_ids: ["route-a"],
+    }),
+  });
   assert.equal([...sql.exec("SELECT state FROM jobs WHERE id='bad'")][0].state, "failed");
 
   const result = await coordinator.ackResults(["bad"]);
@@ -2450,7 +2454,7 @@ test("a job rejected for size by every route fails to its producer as input_too_
     "SELECT state, terminal_reason, transient_retry_count FROM jobs WHERE id='j-too-big'"
   )][0];
   assert.equal(job.state, "failed");
-  assert.equal(job.terminal_reason, "input_too_large");
+  assert.equal(job.terminal_reason, "split_required");
   assert.equal(job.transient_retry_count, 0);
 });
 
@@ -2483,7 +2487,7 @@ test("a size rejection reported as a retryable 5xx still fails when no route is 
     "SELECT state, terminal_reason FROM jobs WHERE id='j-5xx-size'"
   )][0];
   assert.equal(job.state, "failed");
-  assert.equal(job.terminal_reason, "input_too_large");
+  assert.equal(job.terminal_reason, "split_required");
 });
 
 test("a size rejection records the smallest refused input on the route", async () => {
@@ -2768,7 +2772,7 @@ test("a genuine 400 still fails the job terminally and leaves the route selectab
   assert.ok(!row?.blocked_until, "a malformed request says nothing about the route's health");
 
   const second = await coordinator.claimDispatchWindow(Date.now() + 120_000, 25);
-  assert.equal(second.jobs.length, 0, "a genuine request defect must not be retried");
+  assert.notEqual(second.jobs[0].route_id, routeId, "the defective route's turn is used up");
 });
 
 test("stats distinguishes an empty queue from a stranded one", async () => {
@@ -3985,7 +3989,7 @@ test("reconciliation checks the full catalog, not the pause-filtered one, so a p
   );
 });
 
-test("learned Orca caps remove oversized queue heads so short work can drain", async () => {
+test("configured caps remove oversized queue heads so short work can drain", async () => {
   const catalog = {
     model_routes_map: { orca: ["orca"] },
     routes_by_id: { orca: { route_id: "orca", provider: "orcarouter", free: true,
@@ -3994,8 +3998,8 @@ test("learned Orca caps remove oversized queue heads so short work can drain", a
   const { coordinator, sql } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: catalog,
     MAX_CANDIDATE_LOOKAHEAD: "2", MAX_JOBS_PER_MODEL_CLAIM: "1" });
   const now = Date.now();
+  catalog.routes_by_id.orca.hard_input_ceiling = 500;
   coordinator._getOrCreateRouteLedger("orca", now, catalog.routes_by_id.orca);
-  sql.exec("UPDATE routes SET prompt_cap_estimate=500, prompt_cap_at=? WHERE route_id='orca'", now);
   await coordinator.enqueueBatch([1000, 1000, 1000, 100].map((input, i) => makeJob(`orca-${i}`, {
     input_token_estimate: input, policy_json: JSON.stringify({ allowed_models: ["orca"] }),
   })));
@@ -4003,6 +4007,24 @@ test("learned Orca caps remove oversized queue heads so short work can drain", a
   assert.equal(sql.exec("SELECT COUNT(*) AS n FROM jobs WHERE state='failed'")[0].n, 2);
   assert.deepEqual((await coordinator.claimDispatchWindow(now + 1, 25)).jobs.map((j) => j.id),
     ["orca-3"]);
+});
+
+test("a learned cap never fails a job that has not tried the route", async () => {
+  const catalog = {
+    model_routes_map: { orca: ["orca"] },
+    routes_by_id: { orca: { route_id: "orca", provider: "orcarouter", free: true,
+      rpm: 10, rpd: 800, input_context_limit: 1000000, output_context_limit: 128000 } },
+  };
+  const { coordinator, sql } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: catalog });
+  const now = Date.now();
+  coordinator._getOrCreateRouteLedger("orca", now, catalog.routes_by_id.orca);
+  sql.exec("UPDATE routes SET prompt_cap_estimate=500, prompt_cap_at=? WHERE route_id='orca'", now);
+  await coordinator.enqueueBatch([makeJob("orca-big", {
+    input_token_estimate: 1000, policy_json: JSON.stringify({ allowed_models: ["orca"] }),
+  })]);
+  const plan = await coordinator.claimDispatchWindow(now, 25);
+  assert.deepEqual(plan.jobs.map((job) => job.id), ["orca-big"]);
+  assert.equal(sql.exec("SELECT COUNT(*) AS n FROM jobs WHERE state='failed'")[0].n, 0);
 });
 
 test("a saturated route backs off from 60 s up to one probe a day; other upstream classes stay at 5 minutes", () => {
@@ -4366,8 +4388,8 @@ test("overflow failures retain the existing independent transient bound", async 
   const { coordinator, sql } = makeQuotaRecoveryCoordinator();
   await coordinator.enqueueBatch([quotaRecoveryJob("quota-5xx")]);
   const start = Date.now();
-  for (let index = 0; index < 4; index += 1) {
-    const plan = await coordinator.claimDispatchWindow(start + index * 120_000, 25);
+  for (let index = 0; index < 5; index += 1) {
+    const plan = await coordinator.claimDispatchWindow(start + index * 1_200_000, 25);
     if (index < 2) await refuseQuota(coordinator, plan);
     else {
       assert.equal(plan.jobs[0].route_id, "overflow");
@@ -4380,8 +4402,8 @@ test("overflow failures retain the existing independent transient bound", async 
   }
   const [row] = [...sql.exec("SELECT * FROM jobs WHERE id='quota-5xx'")];
   assert.equal(row.state, "failed");
-  assert.equal(row.attempts, 4);
-  assert.equal(row.transient_retry_count, 1);
+  assert.equal(row.attempts, 5);
+  assert.equal(row.terminal_reason, "provider_server_error");
 });
 
 test("mixed size/quota exhaustion does not become input_too_large", async () => {
@@ -4433,7 +4455,7 @@ test("a spent transient allowance cannot prevent Google TPM route recovery", asy
     "overflow");
 });
 
-test("an unrelated 429 retains the existing retry allowance and no quota exclusions", async () => {
+test("an unrelated 429 keeps the job waiting and excludes no route for quota", async () => {
   const { coordinator, sql } = makeQuotaRecoveryCoordinator();
   await coordinator.enqueueBatch([quotaRecoveryJob("quota-unrelated")]);
   const start = Date.now();
@@ -4446,9 +4468,9 @@ test("an unrelated 429 retains the existing retry allowance and no quota exclusi
     ]);
   }
   const [row] = [...sql.exec("SELECT * FROM jobs WHERE id='quota-unrelated'")];
-  assert.equal(row.state, "failed");
+  assert.equal(row.state, "queued");
   assert.equal(row.quota_excluded_routes, null);
-  assert.equal(row.transient_retry_count, 1);
+  assert.equal(row.transient_retry_count, 2);
 });
 
 test("a physically pinned Google packet does not widen its policy on quota refusal", async () => {
@@ -4500,7 +4522,7 @@ test("response timeouts use bounded route retries and retain quota charges", asy
     const [row] = [...sql.exec("SELECT * FROM jobs WHERE id='response-timeout'")];
     assert.equal(row.state, index === 0 ? "queued" : "failed");
     assert.equal(row.transient_retry_count, 0);
-    assert.equal(row.terminal_reason, index === 0 ? null : "timeout_recovery_exhausted");
+    assert.equal(row.terminal_reason, index === 0 ? null : "split_required");
     assert.equal(JSON.parse(row.response_timeout_routes)["route-a"], index + 1);
     const [ledger] = [...sql.exec("SELECT * FROM routes WHERE route_id='route-a'")];
     assert.ok(ledger.blocked_until > Date.now(), "a timeout cools the route like a final 5xx");
@@ -4538,7 +4560,7 @@ test("an overflow timeout preserves Google quota exclusions for its bounded retr
   assert.equal(retry.jobs[0].route_id, "overflow", "never retry a quota-excluded Google project");
 });
 
-test("generic and unstarted transport failures do not acquire a new retry policy", async () => {
+test("a sent transport failure uses a route turn; an unsent one keeps its bounded retry", async () => {
   for (const [failureClass, actualStart] of [
     ["server_error", Date.now()], ["server_error", null], ["provider_response_timeout", null],
   ]) {
@@ -4552,7 +4574,7 @@ test("generic and unstarted transport failures do not acquire a new retry policy
       }),
     ]);
     assert.equal([...sql.exec("SELECT state FROM jobs WHERE id='ambiguous-transport'")][0]
-      .state, "failed");
+      .state, failureClass === "server_error" && actualStart ? "queued" : "failed");
   }
 });
 
@@ -4562,20 +4584,16 @@ test("two deadlines move a packet to a fitting sibling when capacity returns", a
   coordinator._getOrCreateRouteLedger("route-b", start, {});
   sql.exec("UPDATE routes SET blocked_until=? WHERE route_id='route-b'", start + 600_000);
   await coordinator.enqueueBatch([makeJob("slow-provider")]);
-  for (let index = 0; index < 2; index += 1) {
-    const plan = await coordinator.claimDispatchWindow(start + index * 120_000, 25);
-    assert.equal(plan.jobs[0].route_id, "route-a");
-    const result = quotaResult(plan.jobs[0], {
+  const timeOut = async (plan) => coordinator.completeBatch(
+    plan.bundle_id, plan.execution_token, [quotaResult(plan.jobs[0], {
       outcome: "retryable_error", provider_status_code: null,
       failure_class: "provider_response_timeout",
-    });
-    await coordinator.completeBatch(plan.bundle_id, plan.execution_token, [result]);
-    await coordinator.completeBatch(plan.bundle_id, plan.execution_token, [result]);
-  }
-  const [row] = [...sql.exec("SELECT * FROM jobs WHERE id='slow-provider'")];
-  assert.equal(row.state, "queued", "a busy fitting sibling must keep recovery alive");
-  assert.deepEqual(JSON.parse(row.response_timeout_routes), { "route-a": 2 });
-  assert.equal((await coordinator.claimDispatchWindow(start + 240_000, 25)).jobs.length, 0);
+    })]);
+  const first = await coordinator.claimDispatchWindow(start, 25);
+  assert.equal(first.jobs[0].route_id, "route-a");
+  await timeOut(first);
+  assert.equal((await coordinator.claimDispatchWindow(start + 240_000, 25)).jobs.length, 0,
+    "route-a's second try waits for the sibling's first");
   sql.exec("UPDATE routes SET blocked_until=0 WHERE route_id='route-b'");
   const sibling = await coordinator.claimDispatchWindow(start + 360_000, 25);
   assert.equal(sibling.jobs[0].route_id, "route-b");
@@ -4610,7 +4628,7 @@ test("timeouts have a finite per-route bound and never widen token limits", asyn
     const [row] = [...sql.exec("SELECT * FROM jobs WHERE id='timeout-exhaustion'")];
     assert.equal(row.state, "failed");
     assert.equal(row.attempts, expectedAttempts);
-    assert.equal(row.terminal_reason, "timeout_recovery_exhausted");
+    assert.equal(row.terminal_reason, "split_required");
     assert.equal(row.transient_retry_count, 0);
     assert.ok(Object.values(JSON.parse(row.response_timeout_routes)).every(count => count === 2));
   }
@@ -4681,7 +4699,7 @@ test("timeout recovery applies the claim's learned input-size gate", async () =>
   }
   const [row] = [...sql.exec("SELECT * FROM jobs WHERE id='learned-timeout'")];
   assert.equal(row.state, "failed", "an unfit learned ceiling must not retain the job");
-  assert.equal(row.terminal_reason, "timeout_recovery_exhausted");
+  assert.equal(row.terminal_reason, "split_required");
 });
 
 test("oversize checks ignore timeout-excluded routes", async () => {
@@ -4703,7 +4721,7 @@ test("oversize checks ignore timeout-excluded routes", async () => {
   await coordinator.claimDispatchWindow(start, 25);
   const [row] = [...sql.exec("SELECT * FROM jobs WHERE id='excluded-oversize'")];
   assert.equal(row.state, "failed", "an excluded route cannot mask unfit remaining routes");
-  assert.equal(row.terminal_reason, "timeout_recovery_exhausted");
+  assert.equal(row.terminal_reason, "split_required");
 });
 
 test("one previous timeout does not hide a later proven input-size failure", async () => {
@@ -4723,7 +4741,7 @@ test("one previous timeout does not hide a later proven input-size failure", asy
   ]);
   const [row] = [...sql.exec("SELECT * FROM jobs WHERE id='timeout-then-size'")];
   assert.equal(row.state, "failed");
-  assert.equal(row.terminal_reason, "input_too_large");
+  assert.equal(row.terminal_reason, "split_required");
   assert.deepEqual(JSON.parse(row.response_timeout_routes), { "route-a": 1 });
 });
 
@@ -5404,7 +5422,6 @@ test("COUNTED_ADMISSION on: counted job above prompt_cap_tokens is refused; unco
   const { coordinator, sql } = makeCoordinator({ COUNTED_ADMISSION: "1" });
   const now = Date.now();
   sql.exec("INSERT INTO routes (route_id, prompt_cap_tokens, prompt_cap_tokens_at, prompt_cap_estimate, prompt_cap_at) VALUES ('route-a', 8000, ?, 100000, ?)", now, now);
-  sql.exec("INSERT INTO routes (route_id, prompt_cap_tokens, prompt_cap_tokens_at, prompt_cap_estimate, prompt_cap_at) VALUES ('route-b', 8000, ?, 100000, ?)", now, now);
   await coordinator.enqueueBatch([makeJob("counted-over", {
     input_token_estimate: 5000,
     policy_json: JSON.stringify({
@@ -5415,7 +5432,8 @@ test("COUNTED_ADMISSION on: counted job above prompt_cap_tokens is refused; unco
     }),
   })]);
   const plan = await coordinator.claimDispatchWindow(now, 25);
-  assert.equal(plan.jobs.length, 0, "counted job above the token cap must not claim");
+  assert.deepEqual(plan.jobs.map((job) => job.route_id), ["route-b"],
+    "the capped route is passed over");
 });
 
 test("COUNTED_ADMISSION on: free_prompt_cap on a counted job writes prompt_cap_tokens (review/69)", async () => {
@@ -5646,7 +5664,6 @@ test("COUNTED_ADMISSION off: counted job still uses the raw prompt cap (review/6
   const { coordinator, sql } = makeCoordinator({ COUNTED_ADMISSION: "0" });
   const now = Date.now();
   sql.exec("INSERT INTO routes (route_id, prompt_cap_estimate, prompt_cap_at) VALUES ('route-a', 1000, ?)", now);
-  sql.exec("INSERT INTO routes (route_id, prompt_cap_estimate, prompt_cap_at) VALUES ('route-b', 1000, ?)", now);
   await coordinator.enqueueBatch([makeJob("counted-gateoff", {
     input_token_estimate: 5000,
     policy_json: JSON.stringify({
@@ -5657,7 +5674,8 @@ test("COUNTED_ADMISSION off: counted job still uses the raw prompt cap (review/6
     }),
   })]);
   const plan = await coordinator.claimDispatchWindow(now, 25);
-  assert.equal(plan.jobs.length, 0);
+  assert.deepEqual(plan.jobs.map((job) => job.route_id), ["route-b"],
+    "the capped route is passed over");
 });
 
 test("COUNTED_ADMISSION on: route_input_limit refusal learns the count itself (review/69)", async () => {
@@ -5802,4 +5820,56 @@ test("the first model takes the job back once its cooldown has passed", async ()
   const { coordinator } = fallbackCoordinator();
   const probe = { rung: 1, class: "timeout", until: Date.now() - 1000, timeout: 3, capacity: 0, defect: 0 };
   assert.deepEqual(await claimedRoute(coordinator, probe), ["first-route"]);
+});
+
+test("a job fails only after every eligible route has had its turn, per failure class", async () => {
+  const catalog = structuredClone(TEST_CATALOG);
+  catalog.model_routes_map["gemini/gemini-flash-lite"] = ["route-a", "route-b"];
+  for (const [failure, status, perRoute, reason] of [
+    ["request_defect", 400, 1, "provider_request_defect"],
+    ["structured_output_empty", 200, 1, "split_required"],
+    ["output_budget_exhausted", 200, 1, "split_required"],
+    ["content_policy_violation", 400, 1, "content_policy_violation"],
+    ["server_error", 500, 3, "provider_server_error"],
+  ]) {
+    const { coordinator, sql } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: catalog });
+    await coordinator.enqueueBatch([makeJob("every-route")]);
+    const used = {};
+    let now = Date.now();
+    for (let call = 0; call < perRoute * 2; call += 1) {
+      assert.equal(sql.exec("SELECT state FROM jobs")[0].state, "queued", `${failure} ${call}`);
+      now += 4_000_000;
+      const plan = await coordinator.claimDispatchWindow(now, 25);
+      used[plan.jobs[0].route_id] = (used[plan.jobs[0].route_id] || 0) + 1;
+      await coordinator.completeBatch(plan.bundle_id, plan.execution_token, [
+        quotaResult(plan.jobs[0], {
+          outcome: "retryable_error", provider_status_code: status, failure_class: failure,
+          actual_start_at: now, actual_end_at: now + 10,
+        }),
+      ]);
+    }
+    assert.deepEqual(used, { "route-a": perRoute, "route-b": perRoute }, failure);
+    const [row] = [...sql.exec("SELECT state, terminal_reason FROM jobs")];
+    assert.deepEqual([row.state, row.terminal_reason], ["failed", reason], failure);
+  }
+});
+
+test("provider waits never use a route's turn", async () => {
+  for (const [failure, status] of [
+    ["upstream_capacity", 503], ["gateway_limit", 429], ["route_unavailable", 410],
+    ["own_rpm", 429], ["payment_required", 402],
+  ]) {
+    const { coordinator, sql } = makeCoordinator();
+    await coordinator.enqueueBatch([makeJob("waits")]);
+    sql.exec("UPDATE jobs SET transient_retry_count = 50");
+    const plan = await coordinator.claimDispatchWindow(Date.now(), 25);
+    await coordinator.completeBatch(plan.bundle_id, plan.execution_token, [
+      quotaResult(plan.jobs[0], {
+        outcome: "retryable_error", provider_status_code: status, failure_class: failure,
+      }),
+    ]);
+    const [row] = [...sql.exec("SELECT state, route_turns, size_excluded_routes FROM jobs")];
+    assert.deepEqual([row.state, row.route_turns, row.size_excluded_routes],
+      ["queued", null, null], failure);
+  }
 });

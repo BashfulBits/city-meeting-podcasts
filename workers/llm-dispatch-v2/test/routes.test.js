@@ -627,7 +627,9 @@ test("timeout counts exclude only routes with two deadlines without widening pol
     input_token_estimate: 500, max_output_token_estimate: 200 };
   const ids = value => routesEligibleFor({ ...job, response_timeout_routes: value }, catalog)
     .map(route => route.route_id);
-  assert.deepEqual(ids(JSON.stringify({ slow: 1 })), ["slow", "sibling"]);
+  // One timeout waits for the sibling's first try; once both have had one, both are back.
+  assert.deepEqual(ids(JSON.stringify({ slow: 1 })), ["sibling"]);
+  assert.deepEqual(ids(JSON.stringify({ slow: 1, sibling: 1 })), ["slow", "sibling"]);
   assert.deepEqual(ids(JSON.stringify({ slow: 2 })), ["sibling"]);
   assert.deepEqual(ids(JSON.stringify({ slow: 99, sibling: 2 })), []);
   assert.deepEqual(ids("broken-json"), ["slow", "sibling"]);

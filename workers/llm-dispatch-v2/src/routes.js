@@ -221,6 +221,43 @@ export function timeoutExcludedRoutes(job) {
     .map(([id]) => id));
 }
 
+/** Failures of one kind on one route that use up its turn for a job (review/78 §4.1). Size
+ * refusals and response timeouts keep their own columns (one refusal; two timeouts). */
+export const ROUTE_TURN_LIMITS = Object.freeze({ invalid: 1, defect: 1, server_error: 3 });
+
+/** `jobs.route_turns`: `{route_id: {invalid, defect, server_error, policy}}`. */
+export function routeTurns(job) {
+  try {
+    const raw = job?.route_turns;
+    const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+    return new Map(Object.entries(parsed && !Array.isArray(parsed) ? parsed : {})
+      .filter(([id, counts]) => id && counts && typeof counts === "object"));
+  } catch {
+    return new Map();
+  }
+}
+
+/** Routes this job has finished with: refused for size, timed out twice, or failed it
+ * ROUTE_TURN_LIMITS times. Quota refusals are tracked separately (quotaExcludedRoutes). */
+export function turnedRouteIds(job) {
+  const turned = new Set([...sizeExcludedRoutes(job), ...timeoutExcludedRoutes(job)]);
+  for (const [id, counts] of routeTurns(job)) {
+    if (Object.entries(ROUTE_TURN_LIMITS).some(([kind, limit]) => counts[kind] >= limit)) {
+      turned.add(id);
+    }
+  }
+  return turned;
+}
+
+/** Whether smaller packets could help a job whose routes are all used up: something about its size
+ * or its reply failed, not only the provider refusing its content or its request. */
+export function splitWorthy(job) {
+  const turns = routeTurns(job);
+  return responseTimeoutCounts(job).size > 0 ||
+    [...turns.values()].some((counts) => counts.invalid > 0) ||
+    [...sizeExcludedRoutes(job)].some((id) => !turns.get(id)?.policy);
+}
+
 function excludedRoutes(raw) {
   if (!raw) return new Set();
   try {
@@ -321,7 +358,7 @@ export function modelsForJob(job, policy, structuralCatalog = null, sizingFor = 
       !Number.isInteger(threshold) || threshold <= 0) {
     return expandModelRouting(allowedModels, structuralCatalog);
   }
-  const sizeExcluded = sizeExcludedRoutes(job);
+  const turned = turnedRouteIds(job);
   const allowedRouteIds = Array.isArray(policy?.allowed_route_ids)
     ? new Set(policy.allowed_route_ids)
     : null;
@@ -330,7 +367,7 @@ export function modelsForJob(job, policy, structuralCatalog = null, sizingFor = 
     const canonical = canonicalModelName(rawModel.trim(), structuralCatalog);
     return (structuralCatalog.model_routes_map?.[canonical] || []).some((routeId) => {
       if (allowedRouteIds && !allowedRouteIds.has(routeId)) return false;
-      if (sizeExcluded.has(routeId)) return false;
+      if (turned.has(routeId)) return false;
       const route = structuralCatalog.routes_by_id?.[routeId];
       return (
         route &&
@@ -377,6 +414,21 @@ export function routesEligibleFor(
   structuralCatalog = dispatchLimits,
   sizingFor = null
 ) {
+  const eligible = routesWithATurnLeft(job, dispatchLimits, structuralCatalog, sizingFor);
+  // A route that timed out once waits until every other route has had a first try. Judged on the
+  // full catalog, so a route that is only paused right now still holds the second try back.
+  const timeouts = responseTimeoutCounts(job);
+  if (!eligible.some((route) => timeouts.has(route.route_id))) return eligible;
+  const turns = routeTurns(job);
+  const pool = structuralCatalog === dispatchLimits
+    ? eligible
+    : routesWithATurnLeft(job, structuralCatalog, structuralCatalog, sizingFor);
+  return pool.some((route) => !timeouts.has(route.route_id) && !turns.has(route.route_id))
+    ? eligible.filter((route) => !timeouts.has(route.route_id))
+    : eligible;
+}
+
+function routesWithATurnLeft(job, dispatchLimits, structuralCatalog, sizingFor) {
   const policy = jobPolicy(job);
   const modelsToConsider = modelsForJob(job, policy, structuralCatalog, sizingFor);
   const allowPaid = Boolean(policy?.allow_paid);
@@ -387,9 +439,8 @@ export function routesEligibleFor(
       : []);
   const inputTokens = job.input_token_estimate || 0;
   const outputTokens = job.max_output_token_estimate || 0;
-  const sizeExcluded = sizeExcludedRoutes(job);
+  const turned = turnedRouteIds(job);
   const quotaExcluded = quotaExcludedRoutes(job);
-  const timeoutExcluded = timeoutExcludedRoutes(job);
 
   const seenRouteIds = new Set();
   const eligible = [];
@@ -399,11 +450,10 @@ export function routesEligibleFor(
     for (const routeId of routeIds) {
       if (allowedRouteIds && !allowedRouteIds.has(routeId)) continue;
       if (seenRouteIds.has(routeId)) continue;
-      // A route that already rejected this job for size is not retried for it (it stays eligible
-      // for every other job).
-      if (sizeExcluded.has(routeId)) continue;
+      // A route that has had its turn is not retried for this job (it stays eligible for every
+      // other job).
+      if (turned.has(routeId)) continue;
       if (quotaExcluded.has(routeId)) continue;
-      if (timeoutExcluded.has(routeId)) continue;
       const route = routeFromCatalog(routeId, dispatchLimits, canonical);
       if (!route) continue;
       if (route.dispatch_mode === "cloud_run_batch") continue;

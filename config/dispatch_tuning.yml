@@ -219,9 +219,6 @@ EARLY_SLOT_RELEASE_DEBOUNCE_SECONDS: 60
 EARLY_SLOT_RELEASE_MAX_COMMITS: 2
 EARLY_SLOT_RELEASE_ROW_PACE: 85000
 EARLY_SLOT_RELEASE_DAILY_ROWS: 3000
-# A reply cut off at its output limit on a job pinned to one model (per_model judge lanes) recurs
-# on that model, so it gets this many retries, not the upstream budget, then fails to its producer.
-MAX_SINGLE_MODEL_OUTPUT_BUDGET_RETRIES: 1
 MAX_5XX_RETRIES: 1
 # The detailed /v2/stats snapshot scans every retained and queued job (about 80,000 rows read in
 # production). A copy younger than the cache window is served as is, and at most the daily count of

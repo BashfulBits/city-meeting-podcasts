@@ -69,3 +69,5 @@ Observed 2026-12-26 about 02:43 UTC. Causes not investigated.
 - **2026-12-25** — Document created. No fixes yet.
 - **2026-12-25** — Packet outcome record built (review/78 §8.1, #3513). Rows start once the Worker
   deploys and producers run the new code.
+- **2026-12-25** — Every eligible route gets its turn before a job fails (review/78 §8.2). Server
+  errors use a turn after three; provider waits never do.

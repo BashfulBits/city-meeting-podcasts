@@ -821,9 +821,7 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   per model (`llm_lanes[...].reasoning`), which the route expresses through `reasoning_controls`
   (e.g. NVIDIA DeepSeek v4.1's thinking switch); models without an entry keep their provider
   default. A reply that stops at its output limit (`finish_reason: length`) is never stored: it is
-  `output_budget_exhausted`, retried without cooling the route, and counted. A job pinned to one model
-  (no backups; every `per_model` judge lane) gets `MAX_SINGLE_MODEL_OUTPUT_BUDGET_RETRIES` (1) such
-  retries instead of the upstream budget, then fails to its producer, which re-plans it. `llm-budget-monitor.yml`
+  `output_budget_exhausted`, counted, and uses up that route's turn without cooling the route. `llm-budget-monitor.yml`
   turns those counts, empty/invalid JSON, own-rate 429s and oversized inputs -- plus `usage_today`
   (per lane/route output percentiles, reservation, slow calls, from the per-day `attempt_usage`
   cells each completion folds its calls into; reservation findings only on routes with a `tpm`/`tpd`
@@ -867,10 +865,17 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   **Input-size rejections** (`route_input_limit`: a provider's "input too long" answer, or one request
   larger than the whole minute quota, classified from "Limit L, Requested R" with no "Used"): the job
   records the rejecting route in `jobs.size_excluded_routes` and `routesEligibleFor` skips that route
-  for that job only, so it requeues straight onto a sibling route of the same model. It spends no
+  for that job only, so it requeues straight onto another eligible route. It spends no
   transient (5xx) retry and the route is *not* stood down for other jobs (that used to strand the
-  small packets behind one large one). When every route of the model has rejected it, it fails with
-  `terminal_reason: input_too_large` and the producer re-packs it. See review/55.
+  small packets behind one large one). See review/55.
+
+  **A job fails only when no eligible route is left** (review/78 §4.1). A route's turn is used by one
+  size refusal, output cut-off, content-policy refusal, request defect or invalid reply, by two
+  response timeouts (the second only after every other route has had a first try), or by three server
+  errors (`jobs.route_turns`). Capacity, rate limit, gateway limit, payment and a withdrawn route
+  never use a turn: the job waits, however long. Learned ceilings only steer: a job they block on
+  every route is tried anyway, and only configured limits make it `unadmissible`. A job that runs out
+  of turns over size, timeouts or invalid replies fails as `split_required`.
 
   **Google Gemma TPM recovery** (review/56): a packet restricted to one Gemma 4 model with no
   backup models records actual Google `own_tpm` refusals separately in
@@ -1447,8 +1452,8 @@ and structured retry delays in memory; actionable provider 503 overloads, 504 ti
 `upstream_capacity`. Since 2026-11-19 an `upstream_capacity` refusal requeues without limit and
 without spending the job's `transient_retry_count`: the provider's pool is full, not the job
 broken, and repeated calls do get through (4 of 7 MiniMax probes were 529, the rest admitted), so
-the route cooldown and health ladder bound the call rate instead. Other upstream classes
-(`server_error`, `route_unavailable`, timeouts) still spend `MAX_UPSTREAM_CAPACITY_RETRIES`. A
+the route cooldown and health ladder bound the call rate instead. Which other failures
+use up a route's turn is set by the rule under review/78 §4.1 above. A
 route may set `upstream_429_default: upstream_capacity` (MiniMax does) so a bare 429 is read as a
 full pool rather than an account limit, while explicit input/context-limit failures briefly quarantine the route
 and requeue once for sibling-route selection. A 410 Gone (retired model) is `route_unavailable`: the
