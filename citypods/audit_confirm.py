@@ -8,19 +8,22 @@ filing once the same ``(check, feed)`` has also been bad on an earlier run at le
 The gate never suppresses findings for a check that already has an open issue: dropping a row
 from an open issue would close it, so existing issues keep updating exactly as before.
 
-State is a tiny JSON map ``{"<check>|<slug>": "<first-bad ISO timestamp>"}`` that the workflow
-persists between daily runs with ``actions/cache``. A missing or corrupt file means "nothing seen
-yet" (fail-quiet: at worst an issue opens one run later).
+State is a tiny JSON map ``{"<check>|<slug>": "<first-bad ISO timestamp>"}`` kept in the storage
+bucket between daily runs. It is not in the Actions cache: that is size-capped and evicts its
+least recently used entries, which restarted the clock and kept findings unfiled. A missing or
+corrupt object means "nothing seen yet" (at worst an issue opens one run later).
 """
 
 from __future__ import annotations
 
 import json
+import tempfile
 from collections.abc import Collection, Iterable
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from citypods.audit import Finding, is_stored_data_check
+from citypods.security import redact_subprocess_text
 
 # Checks that fire on a single bad observation and routinely clear by themselves.
 CONFIRM_CHECKS = frozenset(
@@ -33,24 +36,41 @@ CONFIRM_CHECKS = frozenset(
     }
 )
 MIN_AGE_HOURS = 12
+STATE_KEY = "feed-health/pending_confirmations.json"
 
 
 def _key(check: str, slug: str) -> str:
     return f"{check}|{slug}"
 
 
-def load_pending(path: Path) -> dict[str, str]:
+def load_pending(storage) -> dict[str, str] | None:
+    """The stored first-bad times, ``{}`` before the first run, or ``None`` when storage cannot
+    be read. The caller must not save over a ``None``."""
     try:
-        data = json.loads(path.read_text())
-    except (OSError, ValueError):
+        if not any(key == STATE_KEY for key, _ in storage.list_objects(STATE_KEY)):
+            return {}
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "pending.json"
+            if not storage.get_file(STATE_KEY, dest):
+                return None
+            raw = dest.read_bytes()
+    except Exception as exc:  # noqa: BLE001 - an unreadable state must not take down the audit
+        print(f"confirmation gate: state unavailable ({redact_subprocess_text(str(exc))})")
+        return None
+    try:
+        data = json.loads(raw)
+    except ValueError:
         return {}
     if not isinstance(data, dict):
         return {}
     return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, str)}
 
 
-def save_pending(path: Path, pending: dict[str, str]) -> None:
-    path.write_text(json.dumps(dict(sorted(pending.items())), indent=0) + "\n")
+def save_pending(storage, pending: dict[str, str]) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        source = Path(tmp) / "pending.json"
+        source.write_text(json.dumps(pending, sort_keys=True))
+        storage.put_file(STATE_KEY, source, "application/json")
 
 
 def _parse(first_seen: str | None, now: datetime) -> datetime | None:

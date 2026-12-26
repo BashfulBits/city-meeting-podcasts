@@ -2113,3 +2113,39 @@ def test_reconcile_grouped_scoped_run_leaves_catalog_totals(check):
     assert not [a for a in calls if "23 episodes" in " ".join(a) or a[1] == "close"]
     calls = _run_reconcile([partial], {}, now=_NOW, audited_slugs={"cityA"}, city_of={})
     assert not [a for a in calls if a[1] == "create"], "a partial total must not be filed"
+
+
+class _Bucket:
+    def __init__(self, *, broken=False):
+        self.objects: dict[str, bytes] = {}
+        self.broken = broken
+
+    def list_objects(self, prefix):
+        if self.broken:
+            raise OSError("bucket unavailable")
+        return [(key, len(data)) for key, data in self.objects.items() if key.startswith(prefix)]
+
+    def get_file(self, key, dest):
+        dest.write_bytes(self.objects[key])
+        return True
+
+    def put_file(self, key, source, content_type):
+        self.objects[key] = source.read_bytes()
+
+
+def test_confirmation_state_round_trips_through_storage():
+    from citypods.audit_confirm import load_pending, save_pending
+
+    bucket = _Bucket()
+    assert load_pending(bucket) == {}
+    save_pending(bucket, {"drift|a": "2026-12-13T00:00:00+00:00"})
+    assert load_pending(bucket) == {"drift|a": "2026-12-13T00:00:00+00:00"}
+
+
+def test_confirmation_state_unreadable_is_none_and_corrupt_is_empty():
+    from citypods.audit_confirm import STATE_KEY, load_pending
+
+    assert load_pending(_Bucket(broken=True)) is None
+    bucket = _Bucket()
+    bucket.objects[STATE_KEY] = b"not json"
+    assert load_pending(bucket) == {}
