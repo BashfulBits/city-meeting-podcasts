@@ -472,9 +472,11 @@ were in an open PR when this was written.
 | 8 `corrupt-segment` (2009-2010 Austin, settled) | One part of a multi-part meeting does not decode | No change: see open questions |
 | 37 Austin `source-http-500`, 10 Fort Worth `rate_limited` | Publisher errors | No change (decided 2026-12-24 and 2026-12-22). #2781 stays open until the Austin ones settle, around March 2027 |
 
-**Open questions (maintainer).** Should a multi-part meeting with an unreadable part (missing file,
-no audio stream or corrupt audio) be published without it, marked partial? A sampled Dallas meeting
-(47 parts) has 2 parts answering 403, so it cannot publish at all today.
+**Decided 2026-12-26.** A multi-part meeting with an unreadable part (missing file, no audio stream
+or corrupt audio) is published without it, marked partial. Chosen with the implementation: the same
+parts must fail on two separate runs, at least half the parts and at least two must read, and hosted
+audio never loses a part on a later check. A sampled Dallas meeting (47 parts) has 2 parts answering
+403. Also decided: keep a short failure detail on each record.
 
 ### 2026-12-25, evening: records overwritten after a failed download
 
@@ -682,4 +684,6 @@ Rules for entries:
 | 2026-12-25 | Stored audio failures are retried for delisted meetings and past a `complete` stage marker; `deferred-audio` reports failures untried for 45+ days | Audio candidate selection, stage dirtiness, message | #3498 | Stranded failures (16 on 2026-12-25) are retried on the next Audio run. No version bump or stored data change |
 | 2026-12-25 | One failure untried for 45+ days files `deferred-audio` by itself | Check threshold | #3498 | A stranded failure can no longer hide under the backlog threshold or behind the settled count. No stored data change |
 | 2026-12-25 | A record file that cannot be downloaded, with no local copy, fails the run | State restore | #3506 | Stops a failed read from erasing verdicts and errors. No stored data change |
+| 2026-12-26 | Cut filters are balanced expressions; multi-part meeting failures re-run the planner; audio-less parts fail the probe; a publisher HTML error page is `missing`; ffmpeg failures are `ffmpeg-error` with stderr logged | Audio render, stage dirtiness, concat planner, source removal check, error code | this PR | Recordings that failed on every attempt can render or settle. New `ffmpeg-error` code in place of bare `error` (same 8-try settling). `AUDIO_HANDLING_REVISION` 3 retries every stored failure once; no re-encode of hosted audio |
+| 2026-12-26 | A multi-part meeting is published without parts that are missing, silent video or corrupt, once two runs agree; `audio.error_detail` stores the failure message | Concat planner, availability, stage dirtiness, record field | this PR | Such meetings leave `deferred-audio` and publish with the partial notice. `error_detail` is new and optional. `AUDIO_HANDLING_REVISION` 4 retries stored failures once; hosted audio is not re-encoded |
 | 2026-12-26 | The audit fetches a Swagit or Granicus listing once for all feeds that share it | Audit run | this PR | Same findings, far fewer provider requests (San Antonio alone was fetched 27 times at about a minute each). A failed fetch is not cached. No stored data change |

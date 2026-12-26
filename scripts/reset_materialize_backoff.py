@@ -68,6 +68,7 @@ _RESET_BACKOFF = {
     "last_attempt": None,
     "error": None,
     "error_spec_hash": None,
+    "error_detail": None,
 }
 
 

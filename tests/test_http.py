@@ -1032,6 +1032,25 @@ def test_a_non_granicus_viewer_cannot_reach_a_granicus_host():
 def test_source_media_is_gone_only_on_not_found(status, gone):
     session = MagicMock()
     session.get.return_value.status_code = status
+    session.get.return_value.headers = {}
+    assert source_media_is_gone("https://x.example/v.mp4", session=session) is gone
+
+
+@pytest.mark.parametrize(
+    ("total", "body", "gone"),
+    [
+        (1245, b"<!DOCTYPE html><head><title>404 - File or directory not found.</title>", True),
+        (1245, b"<!DOCTYPE html><head><title>Just a moment...</title>", False),
+        (1245, b"\x00\x00\x00\x20ftypisom", False),
+        (5_000_000, b"<html><title>404</title>", False),
+    ],
+)
+def test_source_media_is_gone_when_an_error_page_stands_in_for_it(total, body, gone):
+    session = MagicMock()
+    response = session.get.return_value
+    response.status_code = 206
+    response.headers = {"Content-Range": f"bytes 0-{total - 1}/{total}"}
+    response.iter_content.return_value = iter([body])
     assert source_media_is_gone("https://x.example/v.mp4", session=session) is gone
 
 

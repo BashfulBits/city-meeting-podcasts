@@ -251,8 +251,41 @@ _TIMELINE_BACKOFF_ERRORS = frozenset(
         "timeline-partial-source",
         "rate_limited",
         "timeline-plan-error",
+        # A multi-part Swagit meeting the planner has not (or could not) plan: AudioStage records
+        # ``deferred``, the concat planner ``concat-*``. Only the planner can clear either.
+        "deferred",
+        "concat-fetch",
     }
 )
+_CONCAT_PART_ERROR_PREFIXES = ("concat-probe:", "concat-cache:", "concat-decode:")
+
+
+def _is_unplanned_multi_part(ep: Episode) -> bool:
+    """True for a multi-part meeting that failed while its timeline still has at most one source."""
+    code = ep.materialize_error
+    multi_part = code in {"deferred", "concat-fetch"} or bool(
+        code and code.startswith(_CONCAT_PART_ERROR_PREFIXES)
+    )
+    return multi_part and len(ep.sources) <= 1
+
+
+# A render of a planned multi-part meeting that fails this way may be one bad part, which only the
+# concat planner can find and leave out.
+_CONCAT_RENDER_ERRORS = frozenset({"corrupt-segment", "ffmpeg-error", "error"})
+
+
+def _needs_part_replan(ep: Episode) -> bool:
+    """True when the concat planner has to look at a multi-part meeting's parts again."""
+    if _is_unplanned_multi_part(ep):
+        return True
+    return len(ep.sources) > 1 and ep.materialize_error in _CONCAT_RENDER_ERRORS
+
+
+def _is_timeline_failure(code: str | None) -> bool:
+    """True when a stored materialization failure can only clear by planning the episode again."""
+    return bool(code) and (
+        code in _TIMELINE_BACKOFF_ERRORS or code.startswith(_CONCAT_PART_ERROR_PREFIXES)
+    )
 
 
 @dataclass(frozen=True)
@@ -1185,7 +1218,9 @@ def stage_is_dirty(
     # completion marker left by an earlier successful encode must not hide it (#2781).
     if stage.name == "audio" and ep.materialize_error:
         return True
-    if stage.name == "timeline" and ep.materialize_error in _TIMELINE_BACKOFF_ERRORS:
+    if stage.name == "timeline" and (
+        _is_timeline_failure(ep.materialize_error) or _needs_part_replan(ep)
+    ):
         return True
     if stage.name == "judge":
         return judge_episode_dirty(ep, judging_config, judge_audit_rows)
@@ -5413,6 +5448,7 @@ class TimelineStage:
                 and not force_replan
                 and not stale_source_basis
                 and not recheck_availability
+                and not _needs_part_replan(ep)
             ):
                 with lock:
                     stats.reused += 1
@@ -5460,8 +5496,14 @@ class TimelineStage:
             # the flat gate above, not here.
             if (
                 not force_replan
-                and ep.materialize_error in _TIMELINE_BACKOFF_ERRORS
+                and (_is_timeline_failure(ep.materialize_error) or _needs_part_replan(ep))
                 and _in_backoff(ep, now)
+                # A suspected verdict is confirmed a day later, not after the failure's backoff.
+                and not (
+                    availability is not None
+                    and availability.is_suspected_partial()
+                    and recheck_availability
+                )
             ):
                 with lock:
                     reason = f"{ep.materialize_error}-backoff"
@@ -5513,7 +5555,9 @@ class TimelineStage:
                     with lock:
                         stats.rate_limited += 1
                         stats.errors.append(f"{ep.uid or ep.guid}: {exc}")
-                    record_materialize_failure(ep, getattr(exc, "code", None) or "rate_limited")
+                    record_materialize_failure(
+                        ep, getattr(exc, "code", None) or "rate_limited", detail=str(exc)
+                    )
                     return
                 except Exception as exc:  # noqa: BLE001
                     # CR2-CP-41: any other planner exception used to propagate out of _plan_one;
@@ -5522,7 +5566,9 @@ class TimelineStage:
                     # same as the RateLimitedMediaFetchError case above.
                     with lock:
                         stats.errors.append(f"{ep.uid or ep.guid}: {exc}")
-                    record_materialize_failure(ep, "timeline-plan-error")
+                    record_materialize_failure(
+                        ep, "timeline-plan-error", detail=f"{type(exc).__name__}: {exc}"
+                    )
                     return
 
                 if changed and current is not None:
