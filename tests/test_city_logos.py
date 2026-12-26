@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 import yaml
@@ -540,6 +541,27 @@ def test_svg_rendering_rejects_external_resources():
         )
         is None
     )
+
+
+def test_svg_rendering_prefers_rsvg_convert_when_available(monkeypatch):
+    class Result:
+        returncode = 0
+
+    calls: list[list[str]] = []
+
+    def fake_which(name: str) -> str | None:
+        return "/usr/bin/rsvg-convert" if name == "rsvg-convert" else None
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        Path(cmd[cmd.index("-o") + 1]).write_bytes(b"png-bytes")
+        return Result()
+
+    monkeypatch.setattr(city_logos.shutil, "which", fake_which)
+    monkeypatch.setattr(city_logos.subprocess, "run", fake_run)
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>'
+    assert city_logos._render_svg_png(svg) == b"png-bytes"
+    assert calls and calls[0][0] == "/usr/bin/rsvg-convert"
 
 
 def test_manifest_icon_resolves_against_manifest_url():

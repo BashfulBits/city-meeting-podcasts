@@ -2901,6 +2901,8 @@ def test_city_logo_workflow_publishes_selected_city_and_applies_closed_review():
     assert "inputs.issue_number == ''" in publish["if"]
     install = next(s for s in publish["steps"] if s.get("name") == "Install")
     assert 'pip install -e ".[storage]" -c constraints/prod.txt' in install["run"]
+    svg = next(s for s in publish["steps"] if s.get("name") == "Install SVG renderer")
+    assert "librsvg2-bin" in svg["run"]
     step = next(
         s
         for s in publish["steps"]
