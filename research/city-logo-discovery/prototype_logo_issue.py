@@ -123,7 +123,7 @@ def _load_options(city, out: Path) -> list[dict]:
                 "height": height,
                 "ratio": ratio,
                 "aspect": aspect,
-                "kind": "svg" if method == "site_crawl" else "raster",
+                "kind": result.get("kind") or "raster",
                 "source_url": result.get("url") or result.get("final_url") or "",
                 "context": result.get("context") or result.get("source_type") or "",
                 "detected": dominant_colors(img, 2),

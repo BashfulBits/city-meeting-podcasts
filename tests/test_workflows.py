@@ -2877,3 +2877,48 @@ def test_llm_worker_health_report_runs_once_daily():
     schedules = _on(wf).get("schedule", [])
     assert {item.get("cron") for item in schedules} == {"17 6 * * *"}
     assert "workflow_dispatch" in _on(wf)
+
+
+def test_city_logo_workflow_publishes_selected_city_and_applies_closed_review():
+    wf = yaml.safe_load((WORKFLOWS / "city-logos.yml").read_text())
+    triggers = _on(wf)
+    assert set(triggers) == {"workflow_dispatch", "issues"}
+    assert triggers["issues"] == {"types": ["closed"]}
+    assert wf["permissions"] == {}
+
+    publish = wf["jobs"]["publish"]
+    assert publish["permissions"] == {"contents": "read", "issues": "write"}
+    assert "workflow_dispatch" in publish["if"]
+    install = next(s for s in publish["steps"] if s.get("name") == "Install")
+    assert 'pip install -e ".[storage]" -c constraints/prod.txt' in install["run"]
+    step = next(
+        s
+        for s in publish["steps"]
+        if s.get("name") == "Refresh and publish city logo review sub-issue"
+    )
+    assert step["env"]["CITY"] == "${{ inputs.city }}"
+    assert 'refresh --city "$CITY" --publish' in step["run"]
+    for name in ("GH_TOKEN", "GITHUB_TOKEN", "GITHUB_REPOSITORY"):
+        assert name in step["env"]
+    for name in ("B2_ENDPOINT", "B2_KEY_ID", "B2_APP_KEY", "B2_BUCKET", "B2_PUBLIC_BASE_URL"):
+        assert step["env"][name] == f"${{{{ secrets.{name} }}}}"
+
+    apply = wf["jobs"]["apply"]
+    assert apply["permissions"] == {
+        "contents": "write",
+        "issues": "write",
+        "pull-requests": "write",
+    }
+    assert "github.event.action == 'closed'" in apply["if"]
+    assert "contains(github.event.issue.labels.*.name, 'city-logo')" in apply["if"]
+    assert "<!-- citypods:city-logo-review " in apply["if"]
+    apply_step = next(
+        s for s in apply["steps"] if s.get("name") == "Apply checked boxes and open approval PR"
+    )
+    run = apply_step["run"]
+    assert "collaborators/$ACTOR/permission" in run
+    assert "apply-review" in run
+    assert "--result-file apply-result.json" in run
+    assert "gh auth setup-git" in run
+    assert "feat/city-logo-${ENTITY}" in run
+    assert "gh pr create" in run

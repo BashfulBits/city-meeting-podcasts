@@ -68,7 +68,9 @@ to let the workflow apply it and open an approval PR; or approve from the issue 
 Use `reject <key>` to discard a proposal. To pin an image from a brand guide, use
 `override <key> --file <image> --source-url <url> --note "<reason>"` (with optional
 `--duotone`). Approval saves the image under `citypods/assets/logos/` with its source URL and
-`duotone` flag in `manifest.json`; legacy seals in `citypods/assets/seals/` are never modified.
+`duotone` flag in `manifest.json`; operator overrides live in `citypods/assets/logos/overrides/`,
+so an approval never overwrites an override. Legacy seals in `citypods/assets/seals/` are never
+modified.
 
 ## 3. Assess the complete historical archive before publication
 

@@ -11,7 +11,7 @@
 # Written entry shape:
 # dallas-tx:
 #   key: city-of-dallas-tx
-#   image: citypods/assets/logos/city-of-dallas-tx.png
+#   image: citypods/assets/logos/overrides/city-of-dallas-tx.png
 #   source_url: https://example.gov/logo.png
 #   note: "why"
 {}

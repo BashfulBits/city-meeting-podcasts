@@ -243,6 +243,61 @@ def test_refresh_publish_requires_selected_city():
     assert cli.main(["refresh", "--publish", "--city", "missing-city"]) == 2
 
 
+def test_publish_retries_a_failed_sub_issue_link(tmp_path):
+    class FlakyGitHub(FakeGitHub):
+        def __init__(self):
+            super().__init__()
+            self.fail_link = True
+
+        def add_sub_issue(self, parent_number: int, child_id: int) -> dict:
+            if self.fail_link:
+                raise RuntimeError("temporary link failure")
+            return super().add_sub_issue(parent_number, child_id)
+
+    store, _subj, proposal, _pdir = make_proposal(tmp_path)
+    storage = FakeStorage()
+    github = FlakyGitHub()
+    first = publish_proposal(store, proposal["entity"], storage=storage, github=github, now=NOW)
+    assert first["linked"] is False
+    assert first["link_error"] == "temporary link failure"
+
+    github.fail_link = False
+    second = publish_proposal(store, proposal["entity"], storage=storage, github=github, now=NOW)
+    assert second["action"] == "updated"
+    assert second["linked"] is True
+    assert github.links == [(42, 9910)]
+
+
+def test_apply_review_rejects_stale_local_proposal_and_uses_stored_version(tmp_path):
+    store, subj, proposal, pdir = make_proposal(tmp_path)
+    storage = FakeStorage()
+    github = FakeGitHub()
+    publish_proposal(store, proposal["entity"], storage=storage, github=github, now=NOW)
+    checked = github.created[0]["body"].replace(
+        "- [ ] Option 1 \u2014 site_crawl", "- [x] Option 1 \u2014 site_crawl"
+    )
+
+    stale_path = pdir / "proposal.json"
+    stale = json.loads(stale_path.read_text())
+    stale["created_at"] = "2026-12-26T12:05:00+00:00"
+    stale_path.write_text(json.dumps(stale))
+
+    with pytest.raises(ValueError, match="does not match the reviewed proposal version"):
+        apply_review_body(store, checked, actor="reviewer", now=NOW)
+
+    result = apply_review_body(
+        store,
+        checked,
+        storage=storage,
+        actor="reviewer",
+        issue_url="https://github.com/example/repo/issues/10",
+        now=NOW,
+    )
+    assert result["entry"]["entity"] == subj.entity
+    assert result["entry"]["method"] == "site_crawl"
+    assert result["decision"] == {"option": 1, "duotone": False}
+
+
 def test_publish_proposal_creates_links_and_then_updates_the_same_issue(tmp_path):
     store, _subj, proposal, _pdir = make_proposal(tmp_path)
     storage = FakeStorage()

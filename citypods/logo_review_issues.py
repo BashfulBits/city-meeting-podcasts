@@ -424,13 +424,11 @@ def publish_proposal(
         action = "created"
     linked = False
     link_error = ""
-    prior_parent = (proposal.get("review_issue") or {}).get("parent_issue")
+    prior_issue = proposal.get("review_issue") or {}
+    prior_parent = prior_issue.get("parent_issue")
+    already_linked = bool(prior_issue.get("linked")) and prior_parent == parent_issue
     child_id = issue.get("id")
-    if (
-        parent_issue
-        and isinstance(child_id, int)
-        and (existing is None or prior_parent != parent_issue)
-    ):
+    if parent_issue and isinstance(child_id, int) and not already_linked:
         try:
             github.add_sub_issue(int(parent_issue), child_id)
             linked = True
@@ -520,7 +518,12 @@ def apply_review_body(
     if key and key not in (marker_key, marker_entity):
         raise ValueError("issue marker does not match the requested city")
     identifier = key or marker_key or marker_entity
+    marker_stamp = str(marker.get("stamp") or "")
     found = store.find_proposal(identifier)
+    if found is not None and marker_stamp and _proposal_stamp(found[1]) != marker_stamp:
+        if storage is None:
+            raise ValueError("local proposal does not match the reviewed proposal version")
+        found = None
     if found is None and storage is not None:
         found = hydrate_proposal_from_storage(store, marker, storage)
     if found is None:

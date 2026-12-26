@@ -7,7 +7,10 @@ import io
 import re
 import shutil
 import subprocess
+import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
@@ -93,30 +96,34 @@ def same_site(a: str, b: str) -> bool:
     return ha == hb or ha.endswith("." + hb) or hb.endswith("." + ha)
 
 
+def _validate_fetch_url(url: str) -> None:
+    repo = ROOT.parent.parent
+    if str(repo) not in sys.path:
+        sys.path.insert(0, str(repo))
+    from citypods.security import validate_source_url
+
+    validate_source_url(url, resolve=True)
+
+
+class _GuardedRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _validate_fetch_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _curl(url: str, ua: str | None, max_time: int) -> tuple[bytes, int, str]:
-    cmd = [
-        "curl",
-        "-sL",
-        "--max-time",
-        str(max_time),
-        "-w",
-        "\n__META__%{http_code} %{url_effective}",
-    ]
-    if ua:
-        cmd += ["-A", ua]
-    cmd.append(url)
-    p = subprocess.run(cmd, capture_output=True)
-    raw = p.stdout
-    if b"\n__META__" in raw:
-        body, meta = raw.rsplit(b"\n__META__", 1)
-        parts = meta.decode("utf-8", "replace").strip().split(" ", 1)
-        try:
-            code = int(parts[0])
-        except ValueError:
-            code = 0
-        final = parts[1] if len(parts) > 1 else url
-        return body, code, final
-    return raw, 0, url
+    try:
+        _validate_fetch_url(url)
+        request = urllib.request.Request(url, headers={"User-Agent": ua or BROWSER_UA})
+        opener = urllib.request.build_opener(_GuardedRedirect())
+        with opener.open(request, timeout=max_time) as response:  # noqa: S310
+            final = response.geturl()
+            _validate_fetch_url(final)
+            return response.read(), response.status, final
+    except urllib.error.HTTPError as exc:
+        return exc.read(), exc.code, exc.geturl() or url
+    except Exception:
+        return b"", 0, url
 
 
 def fetch_bytes(
@@ -188,6 +195,8 @@ def safe_name(s: str, n: int = 40) -> str:
 def _has_content(im: Image.Image) -> bool:
     rgba = im.convert("RGBA")
     r, g, b, a = rgba.split()
+    if a.getextrema() == (0, 0):
+        return False
     if a.getextrema() != (255, 255):
         return True
     return any(ch.getextrema() != (255, 255) for ch in (r, g, b))
@@ -227,14 +236,43 @@ def _trim_white(im: Image.Image) -> Image.Image:
     return rgb.convert("RGBA")
 
 
+_SVG_HREF_RE = re.compile(r"""(?:xlink:href|href)\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
+_SVG_URL_RE = re.compile(r"""url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s"']+))\s*\)""", re.I)
+_SVG_BLOCKED_RE = re.compile(
+    r"<\s*(?:script|foreignObject|iframe|object|embed)\b|<!ENTITY|<\?xml-stylesheet", re.I
+)
+
+
+def _svg_is_self_contained(raw: str) -> bool:
+    if _SVG_BLOCKED_RE.search(raw) or "@import" in raw.lower():
+        return False
+    for match in _SVG_HREF_RE.finditer(raw):
+        target = next((group for group in match.groups() if group is not None), "").strip()
+        if not target:
+            continue
+        low = target.lower()
+        if low.startswith("#") or low.startswith("data:image/"):
+            continue
+        return False
+    for match in _SVG_URL_RE.finditer(raw):
+        target = next((group for group in match.groups() if group is not None), "").strip()
+        low = target.lower()
+        if low.startswith("#") or low.startswith("data:image/"):
+            continue
+        return False
+    return True
+
+
 def render_svg_to_png(svg_path: Path, png_path: Path, size: int = 1000) -> bool:
     """Render an SVG to PNG. Uses ImageMagick for normal vector SVGs (keeps alpha and
     white marks visible on transparent); falls back to macOS Quick Look for SVGs that
     embed raster images or that ImageMagick renders blank (e.g. CivicPlus logo.svg)."""
     try:
-        raw = svg_path.read_text(errors="ignore")[:20000]
+        raw = svg_path.read_text(errors="ignore")
     except Exception:
         raw = ""
+    if not raw or not _svg_is_self_contained(raw):
+        return False
     if "data:image" not in raw:
         p = subprocess.run(
             [

@@ -325,11 +325,13 @@ def test_approve_saves_image_and_source_url_without_touching_seal(tmp_path):
     assert resolve_logo_path(dallas_city(), store=store) == saved.resolve()
 
 
-def test_operator_override_wins_and_is_saved_with_source(tmp_path, monkeypatch):
+def test_operator_override_wins_without_overwriting_approved_logo(tmp_path, monkeypatch):
     store = LogoStore(tmp_path)
     subj = subject()
     old_url = "https://city.example.gov/logo.png"
-    _seed_approved(store, subj, logo_png(800, "a"), old_url)
+    approved_entry = _seed_approved(store, subj, logo_png(800, "a"), old_url)
+    approved_path = store.logo_dir / f"{subj.key}.png"
+    approved_bytes = approved_path.read_bytes()
     seal = store.seal_dir / f"{subj.key}.png"
     seal.parent.mkdir(parents=True, exist_ok=True)
     seal.write_bytes(b"OLD SEAL BYTES")
@@ -346,19 +348,24 @@ def test_operator_override_wins_and_is_saved_with_source(tmp_path, monkeypatch):
         added_by="eric",
         now=NOW,
     )
+    override_path = store.logo_dir / "overrides" / f"{subj.key}.png"
+    expected = decode_image(override_bytes, source_url=override_url, method="operator_override")
+    assert expected is not None
     assert entry["source_url"] == override_url
     assert entry["note"] == "operator picked this"
-    assert entry["image"].endswith(f"{subj.key}.png")
+    assert entry["image"] == store._rel(override_path)
+    assert override_path.read_bytes() == expected.png_bytes
+    assert approved_path.read_bytes() == approved_bytes
+    assert approved_entry["image"] == store._rel(approved_path)
     overrides = yaml.safe_load(store.overrides_path.read_text())
     assert overrides[subj.entity]["source_url"] == override_url
     assert overrides[subj.entity]["dhash"] == entry["dhash"]
     assert seal.read_bytes() == b"OLD SEAL BYTES"
 
-    # Override beats approved logo and legacy seal.
-    assert (
-        resolve_logo_path(dallas_city(), store=store)
-        == (store.logo_dir / f"{subj.key}.png").resolve()
-    )
+    # Override beats approved logo and legacy seal, and its pixels are the override image.
+    resolved = resolve_logo_path(dallas_city(), store=store)
+    assert resolved == override_path.resolve()
+    assert resolved is not None and resolved.read_bytes() == expected.png_bytes
 
     # Cover art resolution uses the default store; point it at this tmp tree.
     monkeypatch.setattr(city_logos, "ROOT", tmp_path)
@@ -366,7 +373,7 @@ def test_operator_override_wins_and_is_saved_with_source(tmp_path, monkeypatch):
     monkeypatch.setattr(city_logos, "MANIFEST_PATH", store.manifest_path)
     monkeypatch.setattr(city_logos, "OVERRIDES_PATH", store.overrides_path)
     monkeypatch.setattr(city_logos, "SEAL_DIR", store.seal_dir)
-    assert seal_path(dallas_city()) == (store.logo_dir / f"{subj.key}.png").resolve()
+    assert seal_path(dallas_city()) == override_path.resolve()
 
 
 def test_refresh_proposes_for_city_with_existing_seal_without_changing_it(tmp_path):
@@ -460,3 +467,65 @@ def test_proposal_shows_all_three_method_options_and_approves_selected(tmp_path)
 def test_guarded_fetcher_rejects_unsafe_urls():
     with pytest.raises(SecurityError):
         GuardedFetcher().get("file:///etc/passwd")
+
+
+def test_color_change_with_same_dhash_is_not_treated_as_reencode(tmp_path):
+    def solid(fill: str, fmt: str = "PNG") -> bytes:
+        img = Image.new("RGB", (400, 400), "white")
+        ImageDraw.Draw(img).rectangle([40, 40, 360, 360], fill=fill)
+        buf = io.BytesIO()
+        img.save(buf, fmt, quality=95) if fmt == "JPEG" else img.save(buf, fmt)
+        return buf.getvalue()
+
+    store = LogoStore(tmp_path)
+    subj = subject()
+    url = "https://city.example.gov/logo.png"
+    red_png = solid("#ff0000")
+    approved = _seed_approved(store, subj, red_png, url)
+
+    reencoded, _ = city_logos.check_source(approved, FakeFetcher({url: solid("#ff0000", "JPEG")}))
+    assert reencoded == "unchanged_reencoded"
+
+    changed, _ = city_logos.check_source(approved, FakeFetcher({url: solid("#008200")}))
+    assert changed == "source_changed"
+
+
+def test_svg_rendering_rejects_external_resources():
+    assert not city_logos._svg_is_self_contained(
+        b'<svg xmlns="http://www.w3.org/2000/svg"><image href="http://127.0.0.1:8765/logo.png"/></svg>'
+    )
+    assert not city_logos._svg_is_self_contained(
+        b'<svg xmlns="http://www.w3.org/2000/svg"><style>@import url(https://evil.test/x.css);</style></svg>'
+    )
+    assert not city_logos._svg_is_self_contained(
+        b'<svg xmlns="http://www.w3.org/2000/svg"><rect fill="url(https://evil.test/x.svg#a)"/></svg>'
+    )
+    assert city_logos._svg_is_self_contained(
+        b'<svg xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g"/></defs>'
+        b'<rect fill="url(#g)"/></svg>'
+    )
+    assert (
+        city_logos._render_svg_png(
+            b'<svg xmlns="http://www.w3.org/2000/svg"><image href="http://127.0.0.1:8765/logo.png"/></svg>'
+        )
+        is None
+    )
+
+
+def test_manifest_icon_resolves_against_manifest_url():
+    site = "https://city.example.gov"
+    home = (
+        b"<html><head><link rel='manifest' href='/assets/site.webmanifest'></head>"
+        b"<body></body></html>"
+    )
+    manifest = json.dumps({"icons": [{"src": "logo.png", "sizes": "512x512"}]}).encode()
+    fetcher = FakeFetcher(
+        {
+            site: home,
+            f"{site}/assets/site.webmanifest": manifest,
+            f"{site}/assets/logo.png": logo_png(512, "a"),
+        }
+    )
+    res = discover_site_metadata(subject(), fetcher)
+    assert res.candidate is not None
+    assert res.candidate.source_url == f"{site}/assets/logo.png"

@@ -11,7 +11,6 @@ from urllib.parse import quote_plus, urlparse
 
 from bs4 import BeautifulSoup
 from common import (
-    BROWSER_UA,
     OUT,
     ROOT,
     WIKI_UA,
@@ -383,9 +382,7 @@ def m3_site_metadata(site: dict) -> dict:
         # manifest
         for link in soup.find_all("link", rel=True):
             rel = " ".join(
-                link.get("rel")
-                if isinstance(link.get("rel"), list)
-                else [str(link.get("rel"))]
+                link.get("rel") if isinstance(link.get("rel"), list) else [str(link.get("rel"))]
             )
             rl = rel.lower()
             href = link.get("href") or ""
@@ -395,9 +392,10 @@ def m3_site_metadata(site: dict) -> dict:
                 if mcode == 200:
                     try:
                         man = json.loads(mtext)
+                        man_base = mfinal or man_url
                         for ic in man.get("icons", []) or []:
                             add(
-                                ic.get("src", ""),
+                                clean_url(ic.get("src", ""), man_base),
                                 "manifest",
                                 2 + (0 if _size_score(ic.get("sizes", "")) >= 512 * 512 else 1),
                             )
@@ -469,13 +467,14 @@ def _extract_candidates(html: str, base_url: str) -> list[dict]:
         href = link.get("href") or ""
         if "manifest" in rl and href:
             man_url = clean_url(href, base_url)
-            mtext, mcode, _ = fetch_text(man_url, max_time=15)
+            mtext, mcode, mfinal = fetch_text(man_url, max_time=15)
             if mcode == 200:
                 try:
                     man = json.loads(mtext)
+                    man_base = mfinal or man_url
                     for ic in man.get("icons", []) or []:
                         add(
-                            ic.get("src", ""),
+                            clean_url(ic.get("src", ""), man_base),
                             "manifest",
                             context=(ic.get("src", "") + " manifest " + str(ic.get("sizes", ""))),
                         )
@@ -495,11 +494,15 @@ def _extract_candidates(html: str, base_url: str) -> list[dict]:
         add(u, "jsonld", context="json-ld logo")
 
     for im in soup.find_all("img"):
-        src = im.get("src") or im.get("data-src") or im.get("data-lazy-src") or ""
-        if not src and im.get("srcset"):
-            src = split_srcset(im.get("srcset") or "")
-        if not src and im.get("data-srcset"):
-            src = split_srcset(im.get("data-srcset") or "")
+        src = ""
+        for attr in ("src", "data-src", "data-lazy-src", "srcset", "data-srcset"):
+            raw_src = im.get(attr) or ""
+            if attr.endswith("srcset"):
+                raw_src = split_srcset(raw_src)
+            candidate = clean_url(raw_src, base_url)
+            if candidate.startswith(("http://", "https://")):
+                src = raw_src
+                break
         alt = im.get("alt") or ""
         title = im.get("title") or ""
         cls = " ".join(im.get("class") or [])
@@ -916,14 +919,12 @@ def m6_image_search(site: dict) -> dict:
     url = f"https://www.bing.com/images/search?q={quote_plus(query)}&form=HDRSC2"
     try:
         import html as html_mod
-        import subprocess
 
-        p = subprocess.run(
-            ["curl", "-sL", "--max-time", "25", "-A", BROWSER_UA, url],
-            capture_output=True,
-            text=True,
-        )
-        raw = p.stdout
+        raw, code, _ = fetch_text(url, max_time=25)
+        if code != 200:
+            return _save_result(
+                method, slug, {"status": "not_found", "reason": "http_error", "http": code}
+            )
         results = []
         for m in re.findall(r'm="(\{[^"]+\})"', raw):
             try:

@@ -265,7 +265,62 @@ def dhash_distance(a: str, b: str) -> int:
         return 64
 
 
+def _color_signature(img: Image.Image) -> str:
+    rgba = img.convert("RGBA")
+    bg = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+    rgb = Image.alpha_composite(bg, rgba).convert("RGB").resize((4, 4), Image.Resampling.LANCZOS)
+    raw = rgb.tobytes()
+    return ",".join(f"{raw[i]:02x}{raw[i + 1]:02x}{raw[i + 2]:02x}" for i in range(0, len(raw), 3))
+
+
+def _color_distance(left: str, right: str) -> float:
+    def decode(value: str) -> list[int]:
+        tokens = str(value or "").split(",")
+        if not tokens or any(len(tok) != 6 for tok in tokens):
+            return []
+        try:
+            return [channel for tok in tokens for channel in bytes.fromhex(tok)]
+        except ValueError:
+            return []
+
+    a, b = decode(left), decode(right)
+    if not a or len(a) != len(b):
+        return 255.0
+    return sum(abs(x - y) for x, y in zip(a, b, strict=True)) / len(a)
+
+
+_SVG_HREF_RE = re.compile(r"""(?:xlink:href|href)\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
+_SVG_URL_RE = re.compile(r"""url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s"']+))\s*\)""", re.I)
+_SVG_BLOCKED_RE = re.compile(
+    r"<\s*(?:script|foreignObject|iframe|object|embed)\b|<!ENTITY|<\?xml-stylesheet", re.I
+)
+
+
+def _svg_is_self_contained(data: bytes) -> bool:
+    """Reject SVG markup that can make a renderer fetch external resources."""
+    text = data.decode("utf-8", "ignore")
+    if _SVG_BLOCKED_RE.search(text) or "@import" in text.lower():
+        return False
+    for match in _SVG_HREF_RE.finditer(text):
+        target = next((group for group in match.groups() if group is not None), "").strip()
+        if not target:
+            continue
+        low = target.lower()
+        if low.startswith("#") or low.startswith("data:image/"):
+            continue
+        return False
+    for match in _SVG_URL_RE.finditer(text):
+        target = next((group for group in match.groups() if group is not None), "").strip()
+        low = target.lower()
+        if low.startswith("#") or low.startswith("data:image/"):
+            continue
+        return False
+    return True
+
+
 def _render_svg_png(data: bytes) -> bytes | None:
+    if not data or not _svg_is_self_contained(data):
+        return None
     try:
         import cairosvg
     except ImportError:
@@ -303,6 +358,7 @@ class ImageCandidate:
     height: int
     kind: str
     dhash: str
+    color_signature: str
     source_sha256: str
     source_page_url: str = ""
     context: str = ""
@@ -324,6 +380,7 @@ class ImageCandidate:
             "source_sha256": self.source_sha256,
             "sha256": sha256_hex(self.png_bytes),
             "dhash": self.dhash,
+            "color_signature": self.color_signature,
             "width": self.width,
             "height": self.height,
             "kind": self.kind,
@@ -357,6 +414,7 @@ def decode_image(
                 png_bytes = buf.getvalue()
                 width, height = rgba.size
                 dhash = _dhash(rgba)
+                color_signature = _color_signature(rgba)
             kind = "svg"
         else:
             with Image.open(io.BytesIO(data)) as im:
@@ -367,6 +425,7 @@ def decode_image(
                 rgba.save(buf, "PNG")
                 png_bytes = buf.getvalue()
                 dhash = _dhash(rgba)
+                color_signature = _color_signature(rgba)
             kind = "raster"
     except Exception:
         return None
@@ -380,6 +439,7 @@ def decode_image(
         height=height,
         kind=kind,
         dhash=dhash,
+        color_signature=color_signature,
         source_sha256=sha256_hex(data),
         source_page_url=source_page_url,
         context=context[:250],
@@ -493,9 +553,10 @@ def _extract_candidates(html: str, base_url: str, fetcher: Fetcher) -> list[dict
             if mcode == 200 and mtext:
                 try:
                     man = json.loads(mtext)
+                    man_base = _mfinal or man_url
                     for ic in man.get("icons", []) or []:
                         add(
-                            ic.get("src", ""),
+                            _clean_url(str(ic.get("src", "")), man_base),
                             "manifest",
                             context=(
                                 str(ic.get("src", "")) + " manifest " + str(ic.get("sizes", ""))
@@ -517,11 +578,15 @@ def _extract_candidates(html: str, base_url: str, fetcher: Fetcher) -> list[dict
         add(u, "jsonld", context="json-ld logo")
 
     for im in soup.find_all("img"):
-        src = im.get("src") or im.get("data-src") or im.get("data-lazy-src") or ""
-        if not src and im.get("srcset"):
-            src = _split_srcset(im.get("srcset") or "")
-        if not src and im.get("data-srcset"):
-            src = _split_srcset(im.get("data-srcset") or "")
+        src = ""
+        for attr in ("src", "data-src", "data-lazy-src", "srcset", "data-srcset"):
+            raw_src = im.get(attr) or ""
+            if attr.endswith("srcset"):
+                raw_src = _split_srcset(raw_src)
+            candidate = _clean_url(raw_src, base_url)
+            if candidate.startswith(("http://", "https://")):
+                src = raw_src
+                break
         alt = im.get("alt") or ""
         title = im.get("title") or ""
         cls = _classes(im)
@@ -877,9 +942,14 @@ def discover_site_metadata(subject: LogoSubject, fetcher: Fetcher) -> MethodResu
             if mcode == 200 and mtext:
                 try:
                     man = json.loads(mtext)
+                    man_base = _mfinal or man_url
                     for ic in man.get("icons", []) or []:
                         priority = 2 if _size_score(str(ic.get("sizes", ""))) >= 512 * 512 else 3
-                        add(ic.get("src", ""), "manifest", priority)
+                        add(
+                            _clean_url(str(ic.get("src", "")), man_base),
+                            "manifest",
+                            priority,
+                        )
                 except Exception:
                     pass
         if "apple-touch-icon" in rl and href:
@@ -1484,6 +1554,13 @@ class LogoStore:
         self.logo_dir.mkdir(parents=True, exist_ok=True)
         dest = self.logo_dir / f"{key}.png"
         dest.write_bytes(data)
+        color_signature = str(selected.get("color_signature") or "")
+        if not color_signature:
+            try:
+                with Image.open(src) as im:
+                    color_signature = _color_signature(im)
+            except Exception:
+                color_signature = ""
         entry = {
             "key": key,
             "entity": proposal.get("entity", ""),
@@ -1494,6 +1571,7 @@ class LogoStore:
             "source_sha256": selected.get("source_sha256", ""),
             "sha256": sha256_hex(data),
             "dhash": selected.get("dhash", ""),
+            "color_signature": color_signature,
             "width": selected.get("width", 0),
             "height": selected.get("height", 0),
             "kind": selected.get("kind", ""),
@@ -1542,8 +1620,9 @@ class LogoStore:
         )
         if cand is None:
             raise ValueError(f"cannot decode override image: {path}")
-        self.logo_dir.mkdir(parents=True, exist_ok=True)
-        dest = self.logo_dir / f"{subject.key}.png"
+        override_dir = self.logo_dir / "overrides"
+        override_dir.mkdir(parents=True, exist_ok=True)
+        dest = override_dir / f"{subject.key}.png"
         dest.write_bytes(cand.png_bytes)
         overrides = self.load_overrides()
         overrides[subject.entity] = {
@@ -1553,6 +1632,7 @@ class LogoStore:
             "source_sha256": sha256_hex(raw) if source_url.strip() else "",
             "sha256": sha256_hex(cand.png_bytes),
             "dhash": cand.dhash,
+            "color_signature": cand.color_signature,
             "width": cand.width,
             "height": cand.height,
             "kind": cand.kind,
@@ -1648,7 +1728,13 @@ def check_source(record: dict, fetcher: Fetcher) -> tuple[str, dict]:
     if cand is not None:
         detail.update({"width": cand.width, "height": cand.height, "dhash": cand.dhash})
         old_dhash = str(record.get("dhash") or "")
-        if old_dhash and dhash_distance(cand.dhash, old_dhash) <= SIMILAR_HASH_MAX_DISTANCE:
+        old_color = str(record.get("color_signature") or "")
+        if (
+            old_dhash
+            and old_color
+            and dhash_distance(cand.dhash, old_dhash) <= SIMILAR_HASH_MAX_DISTANCE
+            and _color_distance(old_color, cand.color_signature) <= 24
+        ):
             return "unchanged_reencoded", detail
     return "source_changed", detail
 

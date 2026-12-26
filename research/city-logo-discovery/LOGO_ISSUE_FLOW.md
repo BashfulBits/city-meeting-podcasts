@@ -39,8 +39,8 @@ GitHub REST links sub-issues with the child's numeric database `id` (not the iss
 ```bash
 child_id=$(gh api repos/OWNER/REPO/issues -X POST \
   -f title="City logo review: Fort Worth, TX" \
-  -f body-file=issue.md \
-  -f labels=city-logo,needs:logo-review --jq .id)
+  -F body=@issue.md \
+  -f 'labels[]=city-logo' -f 'labels[]=needs:logo-review' --jq .id)
 echo "{\"sub_issue_id\": $child_id}" \
   | gh api repos/OWNER/REPO/issues/<add-city-number>/sub_issues -X POST --input -
 ```

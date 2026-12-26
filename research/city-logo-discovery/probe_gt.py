@@ -14,6 +14,7 @@ from common import (
     clean_url,
     download_image,
     fetch_text,
+    render_svg_to_png,
     same_site,
     split_srcset,
 )
@@ -83,13 +84,14 @@ def extract_candidates(html: str, base_url: str) -> list[dict]:
         href = link.get("href") or ""
         if "manifest" in rel_l and href:
             man_url = clean_url(href, base_url)
-            mtext, mcode, _ = fetch_text(man_url, max_time=15)
+            mtext, mcode, mfinal = fetch_text(man_url, max_time=15)
             if mcode == 200:
                 try:
                     man = json.loads(mtext)
+                    man_base = mfinal or man_url
                     for ic in man.get("icons", []) or []:
                         add(
-                            ic.get("src", ""),
+                            clean_url(ic.get("src", ""), man_base),
                             "manifest",
                             sizes=ic.get("sizes", ""),
                             anchor="manifest icon",
@@ -149,11 +151,15 @@ def extract_candidates(html: str, base_url: str) -> list[dict]:
 
     # img / source tags with context
     for im in soup.find_all("img"):
-        src = im.get("src") or im.get("data-src") or im.get("data-lazy-src") or ""
-        if not src and im.get("srcset"):
-            src = split_srcset(im.get("srcset") or "")
-        if not src and im.get("data-srcset"):
-            src = split_srcset(im.get("data-srcset") or "")
+        src = ""
+        for attr in ("src", "data-src", "data-lazy-src", "srcset", "data-srcset"):
+            raw_src = im.get(attr) or ""
+            if attr.endswith("srcset"):
+                raw_src = split_srcset(raw_src)
+            candidate = clean_url(raw_src, base_url)
+            if candidate.startswith(("http://", "https://")):
+                src = raw_src
+                break
         alt = im.get("alt") or ""
         title = im.get("title") or ""
         cls = " ".join(im.get("class") or [])
@@ -414,26 +420,11 @@ def main():
                 svg_path = stem.with_suffix(".svg")
                 svg_path.parent.mkdir(parents=True, exist_ok=True)
                 svg_path.write_text(c["svg_markup"])
+                png_path = stem.with_suffix(".png")
                 meta["raw"] = str(svg_path)
-                meta["png"] = str(stem.with_suffix(".png"))
+                meta["png"] = str(png_path)
                 meta["kind"] = "svg"
-                meta["ok"] = True
-                import subprocess
-
-                subprocess.run(
-                    [
-                        "magick",
-                        "-background",
-                        "none",
-                        "-density",
-                        "200",
-                        str(svg_path),
-                        "-resize",
-                        "1000x1000>",
-                        meta["png"],
-                    ],
-                    capture_output=True,
-                )
+                meta["ok"] = render_svg_to_png(svg_path, png_path)
             else:
                 meta.update(download_image(c["url"], stem))
             if meta.get("ok"):
