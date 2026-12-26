@@ -85,9 +85,9 @@ from citypods.judging.text_cache import TextCache
 from citypods.storage.base import StorageReadUnavailable
 
 ANCHOR_PURPOSE = "judge:anchor"
-# The most of one pass's anchor run cap that the anchors after the first may take together
-# (review/58 12.9): 30 of the lane's 120 packets a day.
-LATER_ANCHOR_SHARE = 0.25
+# The most packets one pass gives the anchors after the first together (review/58 12.9), unless
+# ``judging.later_anchor_packets_per_run`` says otherwise. They never take over half the run cap.
+DEFAULT_LATER_ANCHOR_PACKETS = 36
 # Packets refused by their terminal-failure marker that one shadow model may skip in a pass.
 SHADOW_BLOCKED_SKIP_LIMIT = 20
 SIBLING_PURPOSE = "judge:sibling"
@@ -143,6 +143,7 @@ class JudgingContext:
     # the StageContext's dict and lock), so the lane's per-run cap binds the whole run.
     run_caps: dict[str, int] = field(default_factory=dict)
     run_caps_lock: Any = None
+    later_anchor_packets: int = DEFAULT_LATER_ANCHOR_PACKETS
     # Plan and pack only: count what would be sent and submit nothing (the PR4 rehearsal).
     dry_run: bool = False
     # The Worker's learned input ratio for the anchor's route (None: unreadable, so packets are
@@ -1650,9 +1651,11 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
     _add_probes(units, ctx, stats)
     primary_anchor = ctx.anchor.primary_model
     # A later anchor (review/58 12.9) packs first, so the primary's backlog cannot take the whole
-    # anchor run cap ahead of it every pass, but takes at most a share of that cap.
+    # anchor run cap ahead of it every pass, but takes only its own limit, and half the cap at most.
     anchor_cap = ctx.run_caps.get(ANCHOR_PURPOSE)
-    later_anchor_left = None if anchor_cap is None else max(1, int(anchor_cap * LATER_ANCHOR_SHARE))
+    later_anchor_left = max(0, ctx.later_anchor_packets)
+    if anchor_cap is not None:
+        later_anchor_left = min(later_anchor_left, max(1, anchor_cap // 2))
     shadow_left = {model: max(0, int(cap)) for model, cap in ctx.shadow_anchors.items()}
     shadow_blocked = {model: 0 for model in ctx.shadow_anchors}
     order = sorted(
@@ -1694,7 +1697,7 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
                     stats.counts[f"run_cap_shadow:{model}"] += 1
                     break
                 shadow_left[model] -= 1
-            if later_anchor and later_anchor_left is not None:
+            if later_anchor:
                 if later_anchor_left <= 0:
                     stats.counts[f"run_cap_share:{model}"] += 1
                     break

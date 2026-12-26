@@ -2836,6 +2836,9 @@ class JudgeStage(LLMProducerStage):
             stop=ctx.stop,
             run_caps=ctx.judge_run_caps,
             run_caps_lock=ctx.judge_run_caps_lock,
+            later_anchor_packets=int(
+                config.get("later_anchor_packets_per_run", runner.DEFAULT_LATER_ANCHOR_PACKETS)
+            ),
             dry_run=dry_run,
             anchor_input_ratio=anchor_ratio,
             sibling_headroom=sibling_headroom,

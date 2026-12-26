@@ -1412,7 +1412,10 @@ Gemini anchor's backlog fills. So the runner packs a later anchor's packets firs
 and lets them take at most a quarter of that pass's anchor run cap (`LATER_ANCHOR_SHARE`, counter
 `run_cap_share:<model>`): **30 of the 120 packets a day**, which drains the backlog in about ten
 days. If the owner prefers, the lane ceiling can instead grow by 30; this PR does not change lane
-caps. The shared provider pool admits all OpenRouter calls up to 1,000/day, subject to each route's
+caps.
+**Update 2026-12-26 (maintainer):** the share is replaced by
+`judging.later_anchor_packets_per_run: 36`, at most half a pass's anchor room, and the anchor
+waiting limit rose from 120 to 160 packets. The shared provider pool admits all OpenRouter calls up to 1,000/day, subject to each route's
 RPM, concurrency, and normal provider availability.
 
 **Re-qualification** follows review/49: probes, the 2% stability sample, and agreement with the

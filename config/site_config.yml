@@ -514,7 +514,13 @@ judging:
   # Aligned 2026-11-14 with the lane ceilings of review/58 12.4 (anchor 120 and sibling 130 jobs a
   # day; was anchor 240, sibling 800): room above a lane's daily ceiling only produces ingress
   # refusals. The sibling figure applies per model.
-  max_outstanding_packets: {anchor: 120, sibling: 130, adjudicator: 66}
+  # 2026-12-26 (owner decision): anchor 120 -> 160, so the second anchor's larger share below does
+  # not take slots from the first.
+  max_outstanding_packets: {anchor: 160, sibling: 130, adjudicator: 66}
+  # Most anchor packets one run gives the second anchor (Perplexity Decider), never over half of
+  # the run's anchor room. It was a quarter (about 19); OpenRouter's shared 1,000 calls a day were
+  # about half used with thousands of items waiting for it.
+  later_anchor_packets_per_run: 36
   # A tighter per-model sibling limit (review/58 12.6): Qwen3.8 on Groq has about 200k tokens/day
   # (about 33 packets). Rule subjects no longer spill into its slot (review/58 12.9), so its room
   # holds only the Nemotron-produced entries no other sibling may judge.
