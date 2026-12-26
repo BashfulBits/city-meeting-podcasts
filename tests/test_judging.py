@@ -2824,9 +2824,28 @@ def test_typed_chat_contract_requires_the_answer_field_for_every_kind():
             with pytest.raises(ValueError):
                 contract.model_validate({"answers": [invalid]})
     with pytest.raises(ValueError):
-        contract.model_validate({"answers": [answer, answer]})
-    with pytest.raises(ValueError):
         contract.model_validate({"answers": [{**answer, "choice": "Option B"}]})
+
+
+def test_a_reply_that_repeats_ids_keeps_its_agreeing_answers():
+    import pytest
+
+    from citypods.compute.structured import response_model
+
+    ensure_contract()
+    contract = response_model("judge-answers-v3")
+
+    def row(qid, verdict, reason="copied evidence passage"):
+        return {"id": qid, "reason": reason, "kind": "validate", "verdict": verdict}
+
+    # A looping reply: identical judgments count once, wording aside; "b" is answered both ways.
+    reply = contract.model_validate(
+        {"answers": [row("a", True), row("b", True), row("a", True, "other"), row("b", False)]}
+    )
+    assert [(answer.id, answer.verdict) for answer in reply.answers] == [("a", True)]
+    # Nothing left to keep: the reply still fails as a whole.
+    with pytest.raises(ValueError):
+        contract.model_validate({"answers": [row("b", True), row("b", False)]})
 
 
 def test_typed_choose_reply_maps_both_orders_to_subjects_and_rejects_wrong_kind():

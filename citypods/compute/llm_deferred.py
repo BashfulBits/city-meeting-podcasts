@@ -797,9 +797,11 @@ def _discard_terminal_failure_locked(
     }
     # The Worker used every route's turn on something smaller packets could fix (review/78 §4.2).
     # Kept once set: a later, different failure does not make the packet fit again.
-    if getattr(error, "terminal_reason", None) == "split_required" or (
-        isinstance(prior, Mapping) and prior.get("split_required")
-    ):
+    # A content block is one item's words refusing the whole packet, so splitting isolates it.
+    if getattr(error, "terminal_reason", None) in {
+        "split_required",
+        "content_policy_violation",
+    } or (isinstance(prior, Mapping) and prior.get("split_required")):
         marker["split_required"] = True
     if quota_blocked:
         marker["status"] = "quota_blocked"

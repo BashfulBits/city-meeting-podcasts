@@ -15,6 +15,25 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **LLM dispatch: backups when primaries are down.** A queued job whose primary routes are all
+  failing now moves to its lane's backup models without first needing two failed calls it could
+  never make. It also picks up backups added to the lane after it was queued.
+
+- **LLM budget monitor: a whole day.** The monitor now reports the previous UTC day instead of the
+  few hours GitHub's late cron start happened to cover. `/v2/stats?detail=1` takes `utc_day`.
+
+- **LLM dispatch: gateway logs name the job.** Calls through AI Gateway now carry
+  `cf-aig-metadata` with the job id, purpose and attempt, so a logged failure can be traced to its
+  job.
+
+- **Judging: keep answers from a looping reply.** A judge reply that repeats question ids no longer
+  fails as a whole. Identical repeats count once, ids answered two ways are asked again, and the
+  rest are recorded.
+
+- **LLM dispatch: split a refused packet.** A packet refused for its content is now split, so one
+  blocked judge question no longer fails a whole packet again and again. A Gemini Decision safety
+  block is recorded as `content_policy_violation` rather than a request defect.
+
 - **The blocked-recipe release finishes (#3513).** It reads failure records in parallel; read one at
   a time, the workflow hit its 60-minute limit without reporting.
 

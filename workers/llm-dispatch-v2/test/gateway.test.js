@@ -376,12 +376,15 @@ test("compiled Google Gemma31B routes send exactly one Gateway attempt", async (
         route: catalog.routes_by_id[routeId],
         payload: { messages: [{ role: "user", content: "hi" }] },
         dispatchLimits: catalog,
+        metadata: { job_id: "job-1", purpose: "judge:sibling", attempt: 2 },
       });
     }
     assert.equal(sent.length, 2);
     for (const request of sent) {
       assert.match(request.url, /google-ai-studio/);
       assert.equal(request.headers["cf-aig-max-attempts"], "1");
+      assert.deepEqual(JSON.parse(request.headers["cf-aig-metadata"]),
+        { job_id: "job-1", purpose: "judge:sibling", attempt: 2 });
     }
     assert.equal(sent[0].headers.authorization, "Bearer primary");
     assert.equal(sent[1].headers.authorization, "Bearer secondary");

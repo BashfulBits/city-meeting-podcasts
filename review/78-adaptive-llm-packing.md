@@ -95,6 +95,12 @@ still eligible: the job waits for it.
 Learned limits (from other jobs' refusals) and route health only change the **order** routes are
 tried in. They never make a route ineligible.
 
+A lane's backup models normally join after `backup_after_attempts` failed calls. A job whose
+primary routes are all down (health ladder rung 3 or higher: repeated failures, cooling for 15
+minutes or more) never makes a call, so the Worker turns its backups on directly, with the lane's
+current backup list. A paused route means wait. Added 2026-12-26: about 400 chapter-locator jobs
+waited on two dead providers beside healthy backups.
+
 The Worker records, per job, each route that has had its turn and why. The job fails only when no
 eligible route is left.
 
@@ -131,7 +137,11 @@ Once every eligible route has had its turn:
 | Reasons recorded across the routes | Action |
 |---|---|
 | Any size refusal, timeout, output cut-off or invalid reply | split |
-| Only request defects or content policy | fail to the producer as today |
+| Content policy | split, when the packet holds more than one item (2026-12-26) |
+| Only request defects | fail to the producer as today |
+
+One item's words can get a whole packet refused: on 2026-12-24 to 26 about 25 questions explained
+309 refused Gemini Decision packets out of 1,443.
 
 Halves are new recipes that name their parent, and start with no route history. The parent is
 marked superseded and does not spend their retry budget. Depth limit 3. A single item that still
@@ -150,6 +160,8 @@ check before it rejects the whole reply.
 - Split (§4.2) applies only when nothing in the reply is usable.
 - Both validation layers change. Lanes whose reply is one indivisible object are unaffected.
 - Cut-off replies come second: the Worker does not store them today.
+- Built early (2026-12-26): repeated ids. Judge replies that loop (10 of 87 sampled sibling
+  replies) now keep their agreeing answers instead of failing the reply's unique-id check.
 
 ### 4.4 Packet ledger
 
