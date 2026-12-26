@@ -371,20 +371,23 @@ def test_full_state_handoff_restores_latest_v2_artifact_and_ignores_legacy():
 
 
 def test_every_anomaly_says_what_happens_next():
-    def anomaly(rid, verdict, **kw):
-        return Anomaly("p", rid, "m", verdict, "why", False, **kw)
+    def anomaly(rid, verdict, absent=True, **kw):
+        return Anomaly("p", rid, "m", verdict, "why", absent, **kw)
 
     report = Report(
         anomalies=[
             anomaly("gone", "retired", lane_usage=(("lane", ("other",)),)),
             anomaly("stalls", "retired", lane_usage=(("lane", ()),)),
+            anomaly("listed", "not_served", absent=False),
             anomaly("paid", "not_entitled"),
             anomaly("json", "structured_output_invalid", alternative_method="json_object"),
         ]
     )
     body = render_body(report, run_date="2026-10-31")
     # The three without a checkbox say what happens next; the paid route is a remove/ignore tick.
-    assert body.count("Next:") == 3
+    assert body.count("Next:") == 4
+    # A model the provider still lists is never removed (maintainer decision 2026-12-26).
+    assert "kept while the provider still lists the model" in body
     assert "opens a removal PR" in body and "no automatic removal while a lane would stall" in body
     assert "switch to `json_object`" in body and "keep as a paid route" in body
     assert "- [ ] `paid`: remove" in body and "- [ ] `paid`: ignore" in body

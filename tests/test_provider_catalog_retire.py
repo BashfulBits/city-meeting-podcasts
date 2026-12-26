@@ -154,6 +154,15 @@ def test_missing_or_mismatched_fresh_confirmation_defers(change):
     assert not _retirement_proven(ROUTE, report, config)
 
 
+def test_a_not_served_model_the_catalog_still_lists_is_kept():
+    report, config = evidence()
+    proof = report.anomalies[0]
+    proof.verdict = proof.retirement_confirmation["verdict"] = "not_served"
+    proof.absent_from_catalog = False
+    report.state["catalogs"]["host"]["models"] = ["creator/old"]
+    assert not _retirement_proven(ROUTE, report, config)
+
+
 def test_all_serving_accounts_must_agree():
     second = {**ROUTE, "route_id": "second-route", "account_id": "second"}
     report, config = evidence((ROUTE, second))

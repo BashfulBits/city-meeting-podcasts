@@ -240,6 +240,11 @@ def _anomaly_next(anomaly) -> str:
     if anomaly.verdict in {"retired", "not_served"}:
         from citypods.provider_catalog.retire import RETIREMENTS_ENABLED
 
+        if not anomaly.absent_from_catalog:
+            return (
+                "no tick needed -- the route is kept while the provider still lists the model; "
+                "it is removed only after the listing is gone"
+            )
         if not RETIREMENTS_ENABLED:
             return "automatic removal PRs are not enabled; remove the route by hand"
         stalls = any(not alternates for _lane, alternates in anomaly.lane_usage)
