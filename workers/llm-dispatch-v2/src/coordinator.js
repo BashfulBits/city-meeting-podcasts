@@ -533,6 +533,8 @@ const RETIREMENT_ROWS_PER_JOB = 4;
 // Backups for jobs whose primary routes are all down (_activateBackupsForDownPrimaries). A route is
 // down on the health ladder's long rungs (15 minutes and up), which a success clears.
 const DOWN_ROUTE_RUNG = 3;
+// A missing, withdrawn or forbidden model blocks its route's ledger and climbs no ladder rung.
+const DOWN_ROUTE_STATUSES = new Set([403, 404, 410]);
 const DOWN_PRIMARY_SCAN_LIMIT = 50;
 const DOWN_PRIMARY_SWEEP_MS = 300_000;
 // Rows billed to re-index one job.
@@ -2220,6 +2222,14 @@ export class LLMSchedulerDO extends DurableObjectBase {
       live += 1;
     }
     return live > 0;
+  }
+
+  /** Whether the provider answered that this route is missing or forbidden, and it is still
+   * blocked for it. Read only: it must not seed ledger rows for routes nothing has tried. */
+  _routeGone(routeId, now) {
+    const ledger = this._routeRow(routeId);
+    return Number(ledger?.blocked_until) > now &&
+      DOWN_ROUTE_STATUSES.has(Number(ledger.last_provider_status));
   }
 
   /**
@@ -7103,7 +7113,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
     this._downPrimarySweepAt = now;
     const catalog = this._dispatchLimits();
     const health = this._routeHealth();
-    const isDown = (routeId) => (health[routeId]?.rung || 0) >= DOWN_ROUTE_RUNG;
+    const isDown = (routeId) => {
+      if ((health[routeId]?.rung || 0) >= DOWN_ROUTE_RUNG) return true;
+      return this._routeGone(routeId, now);
+    };
     const routesOf = (source, model) => source.model_routes_map?.[canonicalModelName(model, catalog)] || [];
     const downModel = (model) => {
       const routeIds = routesOf(catalog, model);
@@ -8743,6 +8756,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
           }
           const asGated = (route) => (unlearned ? withoutLearnedCeilings(route) : route);
           const eligibleRoutes = this._preferredModelRoutes(job, jobRoutes, dispatchLimits, (route) =>
+            this._routeGone(route.route_id, now) ||
             Boolean(healthGate(route, chosen.filter((c) => c.route.route_id === route.route_id).length))
           ).sort((left, right) => {
             const leftPlan = modelPlansByModel.get(left.model);

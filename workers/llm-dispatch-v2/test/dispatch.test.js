@@ -5823,6 +5823,17 @@ test("the first model takes the job back once its cooldown has passed", async ()
   assert.deepEqual(await claimedRoute(coordinator, probe), ["first-route"]);
 });
 
+test("a per_model job moves to its fallback when the provider says the first model is gone", async () => {
+  const { coordinator } = fallbackCoordinator();
+  const now = Date.now();
+  coordinator._getOrCreateRouteLedger("first-route", now, FALLBACK_CATALOG.routes_by_id["first-route"]);
+  coordinator._getSql().exec(
+    "UPDATE routes SET blocked_until = ?, last_provider_status = 404 WHERE route_id = ?",
+    now + 600000, "first-route",
+  );
+  assert.deepEqual(await claimedRoute(coordinator), ["other-route"]);
+});
+
 test("a job fails only after every eligible route has had its turn, per failure class", async () => {
   const catalog = structuredClone(TEST_CATALOG);
   catalog.model_routes_map["gemini/gemini-flash-lite"] = ["route-a", "route-b"];
