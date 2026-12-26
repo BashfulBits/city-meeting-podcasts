@@ -13,7 +13,7 @@ A re-run or a cleared marker without a fix is not a result.
 | Source | Answers | Where | Limits |
 |---|---|---|---|
 | Worker health report | What is stuck **now**, and why can it not move? | `GET /v2/stats?health=1`, `scripts/llm_worker_health.py`, issue "LLM dispatch Worker health" (daily 06:17 UTC) | Snapshot only |
-| Budget monitor | Which budgets and request shapes waste calls **over a day**? | `/v2/stats?detail=1&utc_day=…`, `scripts/llm_budget_monitor.py`, issue #3280 | Today's partial counters until #3531 deploys |
+| Budget monitor | Which budgets and request shapes waste calls **over a day**? | `/v2/stats?detail=1&utc_day=…`, `scripts/llm_budget_monitor.py`, issue #3280 | `utc_day` is ignored until the follow-up to #3531 merges, so the monitor fails on a day mismatch |
 | AI Gateway logs | What happened on **one call**? | gateway `citypods-dispatch` | Job id and purpose only after #3531 deploys (`cf-aig-metadata`); omits calls the Worker aborts on some providers |
 | Packet outcome record | Did **the work** get done, at what size and cost? | `llm_packing/<utc day>/` in the bucket | No report yet; no valid-item counts yet |
 
@@ -50,22 +50,33 @@ A Paseo schedule, `citypods-llm-dispatch`, runs at 07:00 America/Chicago, after 
 Ask the maintainer before changing policy: paid spend, lanes, models, route removal, pauses,
 retry limits, or anything that drops or parks work.
 
+Maintainer rules (2026-12-26):
+
+- A job must not fail or be re-planned while an eligible route with enough room has not tried it.
+- Stay on free routes.
+- When a route is down, add another eligible route or model; do not replace the failing one.
+- Keep Nemotron 3 Ultra and MiniMax routes while the provider's model list still shows them as
+  free. Their outages are low-priority over the holidays.
+
 ## 4. Backlog
 
 First seen 2026-12-26. Numbers are from that day.
 
 | # | Observation | State on 2026-12-26 |
 |---|---|---|
-| 1 | `chapter-locator`: 429 queued, oldest about 62 h, only on MiniMax M3.1 Flash and Nemotron 3 Ultra | Cause found: both providers down, backups never activated. #3529 |
-| 2 | `chapter-titles`: 154 queued only on MiniMax, which has one route (NVIDIA, hanging) | Open: a lane and model decision for the maintainer |
-| 3 | `judge:sibling`: oldest queued about 174 h (66 jobs pinned to Qwen on Groq) | Cause: Groq's daily token quota. Open: a lane decision |
-| 4 | Gemini Decision 400s (92 that day) | Cause found: content blocks on about 25 questions. #3528 |
-| 5 | Coordination changes in §2.2 | 1 and 2: #3531. 3: not built |
+| 1 | `chapter-locator`: 429 queued, oldest about 62 h, only on MiniMax M3.1 Flash and Nemotron 3 Ultra | #3529 deployed but did not help: Ultra's routes are blocked as not found, which it did not count as down. 549 queued, oldest 66 h. Follow-up in `fix/backups-when-routes-missing` |
+| 2 | `chapter-titles`: 154 queued only on MiniMax, which has one route (NVIDIA, hanging) | DeepSeek V4.1 Flash added as a fourth model (`feat/chapter-titles-fourth-model`). Transcript title jobs named only MiniMax (`fix/transcript-title-fallback`) |
+| 3 | `judge:sibling`: oldest queued about 174 h (66 jobs pinned to Qwen on Groq) | Groq's daily token quota, about 21 calls a day. The producer is submitting no new Qwen packets and the queue fell 66 to 59; leave it to drain. Check 2027-01-02 |
+| 4 | Gemini Decision 400s (92 that day) | Content blocks on about 25 questions. #3528 merged; #3533 sends a refused question to the next anchor |
+| 5 | Coordination changes in §2.2 | 1 and 2: #3531 (deployed) plus the `utc_day` follow-up. 3: not built |
 | 6 | review/78 Phase 1 (§8) | Merged (#3514, #3516, #3520). §8.4 check due 2027-01-02 |
 | 7 | NVIDIA slots look about a third busy in gateway logs while work is queued | Partly explained: aborted hung calls hold slots and are not logged |
-| 8 | `judge:sibling`: 57 of 364 replies failed validation | Repeated answer ids, #3530. Re-measure after deploy |
+| 8 | `judge:sibling`: 57 of 364 replies failed validation | Repeated answer ids, #3530 merged. Re-measure |
 | 9 | Gemini moment calls hit 250k input tokens a minute; refusals for 3.5 and 3.7 Flash name the 3.6 and 3.8 quotas | Not investigated: the four may share two quotas |
 | 10 | Invalid replies: locator 16 of 219 (mostly OrcaRouter DeepSeek), moments 4 of 45 | Not investigated |
+| 11 | Nemotron answered no quote-choice (`choose`) question in judge packets; chat replies covered about 55 to 70% of items | Cause found: NVIDIA guided decoding does not produce the fourth branch of the answer union. `fix/judge-chat-flat-schema` |
+| 12 | About 99 `validate` items in the sample came back without an id | Not investigated; re-measure after row 11 |
+| 13 | Queued judge jobs the producer no longer tracks (superseded) still wait for quota | Not investigated: whether the producer should cancel them |
 
 ## 5. Log
 
@@ -88,4 +99,15 @@ First seen 2026-12-26. Numbers are from that day.
   - 10 of 87 sampled sibling replies repeated answer ids and were rejected whole. #3530.
   - Telemetry: #3531 (whole-day budget monitor, job names in gateway logs).
   - None of these is deployed yet; the next session re-measures queue, failures and invalid rate.
-
+- **2026-12-26 (later)** — #3528 to #3531 merged and deployed (15:32 UTC). Re-measured:
+  - Locator: newer jobs complete (336 to 374 in about two hours), the old backlog does not move
+    (549 queued, about 460 still listing only MiniMax and Ultra). Row 1.
+  - `utc_day` was dropped on the guarded stats path added by #3531. Found before the first
+    01:11 UTC monitor run.
+  - Quote-choice questions, on one captured 25-item packet sent to NVIDIA directly: current schema
+    0 of 10 `choose` items answered; flat schema 10 of 10, and 15 of 15 `validate` items.
+  - Title eval, dev split, 22 calls, mean score and full marks: DeepSeek V4.1 Flash 4.831 and
+    0.885, GLM 4.750 and 0.811, Beam 4.716 and 0.791, MiniMax 4.655 and 0.764, Nemotron 4.622
+    and 0.743 (review/62 §14.33). Gemma 4 31B and GLM 4.7 Flash failed on the route.
+  - Route removal already requires a model to be gone from the provider's list; only the catalog
+    issue's wording promised otherwise (`fix/catalog-listed-route-message`).
