@@ -2404,6 +2404,34 @@ def test_roster_ignores_vote_absentees_after_a_wrapped_tally():
     assert _names(rows, "absent") == []
 
 
+def test_roster_keeps_a_surname_that_looks_like_a_ward_prefix():
+    assert _names(parse_roster("PRESENT: Ward A. Smith\n")) == ["Ward A. Smith"]
+
+
+def test_roster_separates_an_inline_name_from_a_titled_continuation():
+    text = "PRESENT: Alice Smith\nMayor Bob Jones\nABSENT: None\n"
+    assert _names(parse_roster(text)) == ["Alice Smith", "Bob Jones"]
+
+
+def test_roster_adds_a_late_joiner_after_a_titled_attendance_block():
+    text = (
+        "Present\n"
+        "Mayor Alice Smith\n"
+        "Council Member Bob Jones\n"
+        "Call to order.\n"
+        "Council Member Carol White joined the meeting at 7:09pm.\n"
+    )
+    assert _names(parse_roster(text)) == ["Alice Smith", "Bob Jones", "Carol White"]
+
+
+def test_roster_rejects_an_oversized_single_line_cover_block():
+    assert parse_roster("Mayor Ann Lee\n" * 34) == []
+
+
+def test_roster_rejects_an_oversized_vertical_cover_block():
+    assert parse_roster("Ann Lee\nMayor\n" * 34) == []
+
+
 def test_roster_keeps_a_one_word_surname_that_also_names_a_department():
     text = "PRESENT: Parks, Smith\n"
     assert _names(parse_roster(text)) == ["Parks", "Smith"]

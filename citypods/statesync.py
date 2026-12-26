@@ -648,7 +648,15 @@ def pull_state(
     return restored
 
 
-def push_state(storage, state_dir: Path, *, only_prefixes=None, only_paths=None, log=None) -> int:
+def push_state(
+    storage,
+    state_dir: Path,
+    *,
+    only_prefixes=None,
+    only_paths=None,
+    exclude_prefixes=None,
+    log=None,
+) -> int:
     """Upload state files under ``state_dir`` to the bucket's ``state/`` prefix.
     Returns the number of durable-scope candidates reconciled. Unchanged candidates may require
     no PUT because the manifest already proves them current. No-op for backends without sync
@@ -688,6 +696,7 @@ def push_state(storage, state_dir: Path, *, only_prefixes=None, only_paths=None,
         raise ValueError("only_prefixes and only_paths are mutually exclusive")
     explicitly_scoped = only_prefixes is not None or only_paths is not None
     prefixes = tuple(only_prefixes) if only_prefixes is not None else None
+    excludes = tuple(exclude_prefixes) if exclude_prefixes else ()
     exact_paths = set()
     for raw_path in only_paths or ():
         path_obj = Path(raw_path)
@@ -716,6 +725,8 @@ def push_state(storage, state_dir: Path, *, only_prefixes=None, only_paths=None,
         # state tree just to rediscover one append-only event.
         candidates = []
         for rel in sorted(exact_paths):
+            if excludes and rel.startswith(excludes):
+                continue
             path = state_dir / rel
             try:
                 path.resolve().relative_to(state_dir.resolve())
@@ -735,6 +746,8 @@ def push_state(storage, state_dir: Path, *, only_prefixes=None, only_paths=None,
                 continue
             rel = path.relative_to(state_dir).as_posix()
             if rel in {MANIFEST_REL_PATH, DIRTY_JOURNAL_NAME, TOMBSTONE_JOURNAL_NAME}:
+                continue
+            if excludes and rel.startswith(excludes):
                 continue
             if prefixes is not None and not rel.startswith(prefixes):
                 continue
@@ -1472,12 +1485,7 @@ def push_membership_merged(storage, state_dir: Path, *, log=None) -> int:
     membership_dir = state_dir / "membership"
     if not membership_dir.is_dir():
         return 0
-    from citypods.membership import (
-        MembershipStore,
-        load_membership,
-        membership_path,
-        save_membership,
-    )
+    from citypods.membership import membership_path, merge_membership_claims
 
     paths = sorted(path for path in membership_dir.glob("*.json") if path.is_file())
     if not paths:
@@ -1486,6 +1494,7 @@ def push_membership_merged(storage, state_dir: Path, *, log=None) -> int:
     pushed = 0
     for path in paths:
         slug = path.stem
+        rel = f"membership/{slug}.json"
         try:
             with record_write_lock(storage, f"membership/{slug}", log=emit) as assert_held:
                 remote = _fetch_remote_membership(storage, slug)
@@ -1495,27 +1504,19 @@ def push_membership_merged(storage, state_dir: Path, *, log=None) -> int:
                         "skipping push"
                     )
                     continue
-                local = load_membership(state_dir, slug)
-                merged = MembershipStore(city=slug, claims=[])
-                merged.add(remote.claims)
-                merged.add(local.claims)
-                save_membership(state_dir, merged)
+                merge_membership_claims(state_dir, slug, remote.claims)
                 assert_held()
                 storage.put_file(
-                    f"{STATE_PREFIX}/membership/{slug}.json",
+                    f"{STATE_PREFIX}/{rel}",
                     membership_path(state_dir, slug),
                     "application/json",
                 )
+                publish_manifest_entries(storage, state_dir, [rel], log=emit)
                 pushed += 1
         except TransientStateSyncError as exc:
             emit(f"state: WARNING {exc}; skipping membership push")
-    if pushed:
-        publish_manifest_entries(
-            storage,
-            state_dir,
-            [f"membership/{path.stem}.json" for path in paths],
-            log=emit,
-        )
+        except (OSError, ValueError) as exc:
+            emit(f"state: WARNING membership ledger for {slug} unreadable; skipping push: {exc}")
     return pushed
 
 

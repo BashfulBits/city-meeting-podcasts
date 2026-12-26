@@ -57,6 +57,8 @@ def _calendar_year_url(calendar_url: str, year: int) -> str:
 _LEGISTAR_API_BASE = "https://webapi.legistar.com/v1"
 _CLIENT_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 _ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060]")
+_LEGISTAR_PAGE_SIZE = 1000
+_LEGISTAR_ID_FIELDS = {"bodies": "BodyId", "officerecords": "OfficeRecordId"}
 
 
 def _clean_member_text(value: object) -> str:
@@ -70,6 +72,34 @@ def _parse_member_date(value: object) -> date | None:
         return date.fromisoformat(str(value).strip()[:10])
     except ValueError:
         return None
+
+
+def _fetch_legistar_pages(session, api_base: str, endpoint: str, order_by: str) -> list:
+    """Fetch every page of one Legistar list endpoint in a stable ID order."""
+    items: list = []
+    skip = 0
+    while True:
+        url = f"{api_base}/{endpoint}?$top={_LEGISTAR_PAGE_SIZE}&$skip={skip}&$orderby={order_by}"
+        try:
+            response = session.get(url, timeout=DEFAULT_TIMEOUT)
+        except requests.RequestException as exc:
+            raise ProviderError(f"GET {url} failed: {exc}") from exc
+        if response.status_code >= 400:
+            raise ProviderError(
+                f"GET {url} returned {response.status_code}",
+                status_code=response.status_code,
+            )
+        try:
+            page = json.loads(response.content)
+        except (TypeError, ValueError) as exc:
+            raise ProviderError(f"invalid Legistar JSON from {url}: {exc}") from exc
+        if not isinstance(page, list):
+            raise ProviderError(f"invalid Legistar {endpoint} page from {url}: expected a list")
+        items.extend(page)
+        if len(page) < _LEGISTAR_PAGE_SIZE:
+            break
+        skip += len(page)
+    return items
 
 
 def _legistar_api_base(source: dict) -> str:
@@ -415,23 +445,10 @@ class LegistarProvider:
         """Fetch current and historical terms from the public Legistar Web API."""
         self.validate_membership_source(source)
         api_base = _legistar_api_base(source)
-        payloads: dict[str, object] = {}
+        payloads: dict[str, list] = {}
         with make_session() as session:
-            for endpoint in ("bodies", "officerecords"):
-                url = f"{api_base}/{endpoint}"
-                try:
-                    response = session.get(url, timeout=DEFAULT_TIMEOUT)
-                except requests.RequestException as exc:
-                    raise ProviderError(f"GET {url} failed: {exc}") from exc
-                if response.status_code >= 400:
-                    raise ProviderError(
-                        f"GET {url} returned {response.status_code}",
-                        status_code=response.status_code,
-                    )
-                try:
-                    payloads[endpoint] = json.loads(response.content)
-                except (TypeError, ValueError) as exc:
-                    raise ProviderError(f"invalid Legistar JSON from {url}: {exc}") from exc
+            for endpoint, order_by in _LEGISTAR_ID_FIELDS.items():
+                payloads[endpoint] = _fetch_legistar_pages(session, api_base, endpoint, order_by)
         return parse_membership_payloads(
             payloads["bodies"], payloads["officerecords"], api_base=api_base
         )

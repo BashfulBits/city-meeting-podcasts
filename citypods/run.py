@@ -4637,7 +4637,15 @@ def _build_impl(
             else:
                 if maintenance_lease is not None:
                     maintenance_lease.assert_held()
-                pushed = push_state(storage, state_dir, log=lambda msg: print(msg, flush=True))
+                pushed = push_membership_merged(
+                    storage, state_dir, log=lambda msg: print(msg, flush=True)
+                )
+                pushed += push_state(
+                    storage,
+                    state_dir,
+                    exclude_prefixes=["membership/"],
+                    log=lambda msg: print(msg, flush=True),
+                )
             if pushed:
                 print(f"state: pushed {pushed} file(s) to durable storage", flush=True)
             # Reap remote state objects with no local counterpart (e.g. records orphaned by a

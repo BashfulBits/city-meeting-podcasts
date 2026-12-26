@@ -17,6 +17,7 @@ from citypods.membership import (
     ingest_document_roster,
     ingest_provider_membership,
     load_membership,
+    membership_path,
     merge_membership_records,
     query_members,
     sync_city_membership,
@@ -146,18 +147,36 @@ def test_legistar_membership_validation_and_fetch(monkeypatch):
     bodies = _fixture_bytes("legistar_pflugerville_bodies.json")
     records = _fixture_bytes("legistar_pflugerville_office_records.json")
     base = "https://webapi.legistar.com/v1/pflugerville"
-    session = _Session(
-        {
-            f"{base}/bodies": _Response(content=bodies),
-            f"{base}/officerecords": _Response(content=records),
-        }
-    )
+    session = _Session(lambda url: _Response(content=bodies if "/bodies?" in url else records))
     monkeypatch.setattr("citypods.providers.legistar.make_session", lambda: session)
     rows = provider.fetch_membership(
         {"calendar_url": "https://pflugerville.legistar.com/Calendar.aspx"}
     )
     assert len(rows) == 4
-    assert session.urls == [f"{base}/bodies", f"{base}/officerecords"]
+    assert session.urls == [
+        f"{base}/bodies?$top=1000&$skip=0&$orderby=BodyId",
+        f"{base}/officerecords?$top=1000&$skip=0&$orderby=OfficeRecordId",
+    ]
+
+
+def test_legistar_membership_fetches_all_pages(monkeypatch):
+    body_rows = json.loads(_fixture_bytes("legistar_pflugerville_bodies.json"))
+    record_rows = json.loads(_fixture_bytes("legistar_pflugerville_office_records.json"))
+    base = "https://webapi.legistar.com/v1/example"
+
+    def get(url, **kwargs):
+        skip = int(url.split("$skip=")[1].split("&")[0])
+        source = body_rows if "/bodies?" in url else record_rows
+        return _Response(content=json.dumps(source[skip : skip + 2]).encode())
+
+    session = _Session(get)
+    monkeypatch.setattr("citypods.providers.legistar._LEGISTAR_PAGE_SIZE", 2)
+    monkeypatch.setattr("citypods.providers.legistar.make_session", lambda: session)
+    rows = LegistarProvider().fetch_membership({"api_base": base})
+    assert len(rows) == 4
+    assert any("/bodies?$top=2&$skip=2&$orderby=BodyId" in url for url in session.urls)
+    assert any("/officerecords?$top=2&$skip=2&" in url for url in session.urls)
+    assert any("/officerecords?$top=2&$skip=4&" in url for url in session.urls)
 
 
 # --- OneMeeting / PrimeGov ------------------------------------------------------------
@@ -538,6 +557,41 @@ def test_membership_sources_config_inherits_and_rejects_mixed(tmp_path):
         load_city_configs(tmp_path, {})
 
 
+def test_membership_feed_form_overrides_entity_form(tmp_path):
+    _write_config(
+        tmp_path,
+        "membership_provider: legistar\n"
+        "membership_source:\n"
+        "  calendar_url: https://foo.legistar.com/Calendar.aspx\n",
+    )
+    feed_path = tmp_path / "feeds" / "foo-tx.yml"
+    feed_path.write_text(
+        feed_path.read_text() + "membership_sources:\n"
+        "- provider: granicus\n"
+        "  source:\n"
+        "    membership_url: https://foo.granicus.com/boards/w/x/members\n"
+    )
+    city = load_city_configs(tmp_path, {})[0]
+    assert [row["provider"] for row in city.membership_sources] == ["granicus"]
+    assert city.membership_provider == "granicus"
+
+    _write_config(
+        tmp_path,
+        "membership_sources:\n"
+        "- provider: granicus\n"
+        "  source:\n"
+        "    membership_url: https://foo.granicus.com/boards/w/x/members\n",
+    )
+    feed_path.write_text(
+        feed_path.read_text() + "membership_provider: legistar\n"
+        "membership_source:\n"
+        "  calendar_url: https://foo.legistar.com/Calendar.aspx\n"
+    )
+    city = load_city_configs(tmp_path, {})[0]
+    assert [row["provider"] for row in city.membership_sources] == ["legistar"]
+    assert city.membership_provider == "legistar"
+
+
 def test_clerkbase_city_domain_is_allowed_for_membership_source():
     hosts = allowed_hosts_for_city("clerkbase", "https://www.fortworthtexas.gov")
     assert "*.clerkbase.com" in hosts
@@ -601,6 +655,30 @@ def test_merge_membership_records_overlap_and_history():
     assert current.person_id == "10"
     history = next(row for row in council if row.end_date == date(2023, 12, 31))
     assert history.start_date == date(2020, 1, 1)
+
+
+def test_merge_membership_records_preserves_overlapping_coverage():
+    merged = merge_membership_records(
+        [
+            MembershipRecord(
+                body="City Council",
+                full_name="Jane Doe",
+                start_date=date(2020, 1, 1),
+                end_date=date(2022, 12, 31),
+                provider="legistar",
+            ),
+            MembershipRecord(
+                body="City Council",
+                full_name="Jane Doe",
+                start_date=date(2022, 1, 1),
+                end_date=date(2024, 12, 31),
+                provider="ballotpedia",
+            ),
+        ]
+    )
+    assert len(merged) == 1
+    assert merged[0].start_date == date(2020, 1, 1)
+    assert merged[0].end_date == date(2024, 12, 31)
 
 
 def test_canonical_membership_query_and_document_ingestion(tmp_path):
@@ -692,6 +770,130 @@ def test_canonical_membership_query_and_document_ingestion(tmp_path):
         )
         == []
     )
+
+
+def test_membership_ledger_keeps_metadata_enrichment_and_best_display_name(tmp_path):
+    city_slug = "demo-tx"
+    ingest_document_roster(
+        tmp_path,
+        city_slug,
+        "City Council",
+        date(2026, 6, 1),
+        ["ALICE SMITH"],
+        source_kind="agenda",
+    )
+    ingest_provider_membership(
+        tmp_path,
+        city_slug,
+        [
+            MembershipRecord(
+                body="City Council",
+                full_name="Alice Smith",
+                title="Council Member",
+                start_date=date(2024, 1, 1),
+                end_date=date(2026, 12, 31),
+                person_id="42",
+                member_type="Member",
+            )
+        ],
+        provider="legistar",
+    )
+    ingest_provider_membership(
+        tmp_path,
+        city_slug,
+        [
+            MembershipRecord(
+                body="City Council",
+                full_name="Alice Smith",
+                title="Council Member",
+                start_date=date(2024, 1, 1),
+                end_date=date(2026, 12, 31),
+            )
+        ],
+        provider="legistar",
+    )
+    rows = query_members(tmp_path, city_slug, body="City Council", on=date(2026, 6, 1))
+    assert [row.full_name for row in rows] == ["Alice Smith"]
+    assert rows[0].person_id == "42"
+    assert rows[0].member_type == "Member"
+
+
+def test_membership_ledger_rejects_an_unreadable_existing_file(tmp_path):
+    path = membership_path(tmp_path, "demo-tx")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("not json")
+    with pytest.raises(ValueError, match="unreadable membership ledger"):
+        ingest_document_roster(
+            tmp_path,
+            "demo-tx",
+            "City Council",
+            date(2026, 6, 1),
+            ["Alice Smith"],
+            source_kind="minutes",
+        )
+    assert path.read_text() == "not json"
+
+
+def test_membership_name_key_preserves_unicode_letters(tmp_path):
+    ingest_document_roster(
+        tmp_path,
+        "demo-tx",
+        "City Council",
+        date(2026, 6, 1),
+        ["Zoë Martin", "Zoé Martin", "李 娜"],
+        source_kind="minutes",
+    )
+    names = {
+        row.full_name
+        for row in query_members(tmp_path, "demo-tx", body="City Council", on=date(2026, 6, 1))
+    }
+    assert names == {"Zoë Martin", "Zoé Martin", "李 娜"}
+
+
+def test_membership_query_closes_a_superseded_open_ended_term(tmp_path):
+    for end_date in (None, date(2024, 12, 31)):
+        ingest_provider_membership(
+            tmp_path,
+            "demo-tx",
+            [
+                MembershipRecord(
+                    body="City Council",
+                    full_name="Jane Doe",
+                    title="Council Member",
+                    start_date=date(2020, 1, 1),
+                    end_date=end_date,
+                )
+            ],
+            provider="legistar",
+        )
+    assert len(load_membership(tmp_path, "demo-tx").claims) == 2
+    assert query_members(tmp_path, "demo-tx", body="City Council", on=date(2025, 1, 1)) == []
+    current = query_members(tmp_path, "demo-tx", body="City Council", on=date(2023, 1, 1))
+    assert current[0].end_date == date(2024, 12, 31)
+
+
+def test_clerkbase_keeps_apostrophe_in_title_attribute():
+    content = (
+        b"<table><tr><td>City Council</td><td>Member</td>"
+        b"<td>01/01/2024 - Present</td>"
+        b'<td><a href="/board-members/123" title="John O\'Neil">O\'Neil, John</a></td>'
+        b"</tr></table>"
+    )
+    rows = parse_board_members(content, "https://example.clerkbase.com/board-members/")
+    assert [row.full_name for row in rows] == ["John O'Neil"]
+
+
+def test_push_state_can_exclude_membership_prefix(tmp_path):
+    bucket = LocalStorage(root=tmp_path / "bucket", url_prefix="https://x")
+    state_dir = tmp_path / "state"
+    ingest_provider_membership(
+        state_dir,
+        "demo-tx",
+        [MembershipRecord(body="City Council", full_name="Alex Sync")],
+        provider="ballotpedia",
+    )
+    assert push_state(bucket, state_dir, exclude_prefixes=["membership/"]) == 0
+    assert not bucket.exists("state/membership/demo-tx.json")
 
 
 def test_sync_city_membership_uses_all_sources(tmp_path, monkeypatch):

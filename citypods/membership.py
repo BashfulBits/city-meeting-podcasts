@@ -26,6 +26,7 @@ import os
 import re
 import tempfile
 import threading
+import unicodedata
 from collections.abc import Iterable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
@@ -43,7 +44,7 @@ MEMBERSHIP_VERSION = 1
 MEMBERSHIP_DIR = "membership"
 DOCUMENT_MEMBERSHIP_LOOKBACK_DAYS = 90
 _ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060]")
-_NAME_PUNCT_RE = re.compile(r"[^a-z0-9\s]")
+_NAME_PUNCT_RE = re.compile(r"(?:[^\w\s]|_)")
 _TERM_SOURCE_KINDS = frozenset({"provider", "ballotpedia"})
 _SOURCE_PRIORITY = {"provider": 0, "ballotpedia": 1, "minutes": 2, "agenda": 3}
 _LOCKS: dict[Path, threading.RLock] = {}
@@ -108,7 +109,8 @@ def _clean_text(value: object) -> str:
 
 
 def _name_key(name: str) -> str:
-    cleaned = _NAME_PUNCT_RE.sub(" ", _clean_text(name).casefold())
+    folded = unicodedata.normalize("NFC", _clean_text(name).casefold())
+    cleaned = _NAME_PUNCT_RE.sub(" ", folded)
     return " ".join(cleaned.split())
 
 
@@ -154,6 +156,8 @@ class MembershipClaim:
             self.status,
             self.source_url or "",
             _clean_text(self.title).casefold(),
+            self.person_id or "",
+            _clean_text(self.member_type).casefold(),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -244,7 +248,9 @@ class MembershipStore:
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> MembershipStore:
-        raw_claims = data.get("claims") if isinstance(data, Mapping) else []
+        if not isinstance(data, Mapping):
+            raise ValueError("membership ledger must be a JSON object")
+        raw_claims = data.get("claims")
         claims = [
             MembershipClaim.from_dict(row)
             for row in (raw_claims if isinstance(raw_claims, list) else [])
@@ -265,15 +271,19 @@ def membership_path(state_dir: str | Path, city_slug: str) -> Path:
     return Path(state_dir) / MEMBERSHIP_DIR / f"{safe}.json"
 
 
-def load_membership(state_dir: str | Path, city_slug: str) -> MembershipStore:
+def load_membership(
+    state_dir: str | Path, city_slug: str, *, strict: bool = False
+) -> MembershipStore:
     path = membership_path(state_dir, city_slug)
     if not path.exists():
         return MembershipStore(city=city_slug, claims=[])
     try:
         data = json.loads(path.read_text())
-    except (OSError, ValueError, TypeError):
+        store = MembershipStore.from_dict(data)
+    except (OSError, ValueError, TypeError) as exc:
+        if strict:
+            raise ValueError(f"unreadable membership ledger {path}: {exc}") from exc
         return MembershipStore(city=city_slug, claims=[])
-    store = MembershipStore.from_dict(data)
     if not store.city:
         store.city = city_slug
     return store
@@ -332,6 +342,7 @@ def _mark_membership_dirty(state_dir: str | Path, path: Path) -> None:
 
 
 def save_membership(state_dir: str | Path, store: MembershipStore) -> Path:
+    """Replace one city ledger; adding producers must use ``add_membership_claims`` instead."""
     path = membership_path(state_dir, store.city)
     path.parent.mkdir(parents=True, exist_ok=True)
     with _ledger_lock(path):
@@ -421,11 +432,16 @@ def _merge_record_pair(left: MembershipRecord, right: MembershipRecord) -> Membe
         (left, right) if _record_richness(left) >= _record_richness(right) else (right, left)
     )
     sources = tuple(dict.fromkeys((*_record_sources(left), *_record_sources(right))))
+    starts = [value for value in (left.start_date, right.start_date) if value is not None]
+    if left.end_date is None or right.end_date is None:
+        end_date = None  # an open-ended overlapping term covers every later date
+    else:
+        end_date = max(left.end_date, right.end_date)
     return replace(
         base,
         title=base.title or other.title,
-        start_date=base.start_date or other.start_date,
-        end_date=base.end_date if base.end_date is not None else other.end_date,
+        start_date=min(starts) if starts else None,
+        end_date=end_date,
         person_id=base.person_id or other.person_id,
         member_type=base.member_type or other.member_type,
         source_url=base.source_url or other.source_url,
@@ -522,18 +538,33 @@ def _claim_from_record(
     )
 
 
-def add_membership_claims(
+def _append_membership_claims(
     state_dir: str | Path, city_slug: str, claims: Iterable[MembershipClaim]
-) -> int:
-    """Append claims through the module API and return how many were new."""
+) -> tuple[int, MembershipStore]:
     path = membership_path(state_dir, city_slug)
     with _ledger_lock(path):
-        store = load_membership(state_dir, city_slug)
+        store = load_membership(state_dir, city_slug, strict=True)
         added = store.add(claims)
         if added:
             _write_membership_file(path, store)
             _mark_membership_dirty(state_dir, path)
+    return added, store
+
+
+def add_membership_claims(
+    state_dir: str | Path, city_slug: str, claims: Iterable[MembershipClaim]
+) -> int:
+    """Append claims through the module API and return how many were new."""
+    added, _store = _append_membership_claims(state_dir, city_slug, claims)
     return added
+
+
+def merge_membership_claims(
+    state_dir: str | Path, city_slug: str, claims: Iterable[MembershipClaim]
+) -> MembershipStore:
+    """Add claims under the ledger lock and return the resulting merged store."""
+    _added, store = _append_membership_claims(state_dir, city_slug, claims)
+    return store
 
 
 def ingest_provider_membership(
@@ -652,6 +683,40 @@ def _term_covers(claim: MembershipClaim, on: date) -> bool:
     return True
 
 
+def _latest_term_claims(claims: list[MembershipClaim]) -> list[MembershipClaim]:
+    """Resolve superseded observations of one source term before date coverage.
+
+    The ledger keeps every observation for audit, but an open-ended term followed by a closed
+    observation of the same source term must not stay active past its end date.
+    """
+    latest: dict[tuple, MembershipClaim] = {}
+    others: list[MembershipClaim] = []
+    for claim in claims:
+        if claim.source_kind not in _TERM_SOURCE_KINDS:
+            others.append(claim)
+            continue
+        key = (
+            _body_key(claim.body),
+            _name_key(claim.full_name),
+            claim.start_date,
+            _clean_text(claim.title).casefold(),
+            claim.source_kind,
+            claim.source,
+        )
+        previous = latest.pop(key, None)
+        if previous is not None and (
+            not claim.person_id or not claim.member_type or not claim.source_url
+        ):
+            claim = replace(
+                claim,
+                person_id=claim.person_id or previous.person_id,
+                member_type=claim.member_type or previous.member_type,
+                source_url=claim.source_url or previous.source_url,
+            )
+        latest[key] = claim
+    return [*latest.values(), *others]
+
+
 def _claim_priority(claim: MembershipClaim) -> int:
     return _SOURCE_PRIORITY.get(claim.source_kind, 5)
 
@@ -662,29 +727,13 @@ def _merge_canonical(
     claims: list[MembershipClaim],
 ) -> list[CanonicalMember]:
     grouped: dict[str, list[MembershipClaim]] = {}
-    display_names: dict[str, str] = {}
     for claim in claims:
         key = _name_key(claim.full_name)
         if not key:
             continue
         grouped.setdefault(key, []).append(claim)
-        current = display_names.get(key)
-        if current is None:
-            display_names[key] = claim.full_name
-        else:
-            current_best = min(
-                (c for c in grouped[key] if _name_key(c.full_name) == key),
-                key=lambda c: (_claim_priority(c), -len(c.full_name)),
-            )
-            if (_claim_priority(claim), -len(claim.full_name)) < (
-                _claim_priority(current_best),
-                -len(current_best.full_name),
-            ):
-                display_names[key] = claim.full_name
-            elif current:
-                display_names[key] = current
     members: list[CanonicalMember] = []
-    for key, rows in grouped.items():
+    for _key, rows in grouped.items():
         ordered = sorted(
             rows,
             key=lambda c: (
@@ -696,7 +745,13 @@ def _merge_canonical(
         )
         primary = ordered[0]
         names = list(dict.fromkeys(row.full_name for row in ordered if row.full_name))
-        name = display_names.get(key) or names[0]
+        name = (
+            min(
+                ordered,
+                key=lambda c: (_claim_priority(c), -len(c.full_name), c.full_name.casefold()),
+            ).full_name
+            or names[0]
+        )
         titles = [row.title for row in ordered if row.title]
         term_rows = [row for row in ordered if row.source_kind in _TERM_SOURCE_KINDS]
         start = next((row.start_date for row in term_rows if row.start_date), None)
@@ -772,7 +827,8 @@ def query_members(
         body_names.setdefault(key, claim.body)
 
     results: list[CanonicalMember] = []
-    for key, claims in by_body.items():
+    for key, body_claims in by_body.items():
+        claims = _latest_term_claims(body_claims)
         term_claims = [
             claim
             for claim in claims

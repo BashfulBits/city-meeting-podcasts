@@ -2046,23 +2046,28 @@ def _clean_roster_name(raw: str) -> str | None:
     if not name or len(name) > _MAX_ROSTER_NAME_CHARS:
         return None
     words = name.split(" ")
+    office_stripped = False
     while words:
         lowered = tuple(word.casefold().strip(".") for word in words)
         for title in _ROSTER_NAME_TITLES:
             if lowered[: len(title)] == title:
                 words = words[len(title) :]
+                office_stripped = True
                 break
             consumed = _fragmented_title_length(lowered, title)
             if consumed:
                 words = words[consumed:]
+                office_stripped = True
                 break
         else:
             # Travis County prints "Commissioner Precinct 1 Jeffrey Travillion": strip the
             # district prefix after the office so the precinct number is not read as a name.
+            prefix_value = words[1].strip(".,") if len(words) > 1 else ""
             if (
                 len(words) > 2
                 and lowered[0] in _DISTRICT_PREFIX_WORDS
-                and _DISTRICT_NUMBER_RE.match(words[1].strip(".,"))
+                and _DISTRICT_NUMBER_RE.match(prefix_value)
+                and (office_stripped or not (len(prefix_value) == 1 and prefix_value.isalpha()))
             ):
                 words = words[2:]
                 continue
@@ -2357,6 +2362,8 @@ def _names_after_heading(
             # roster would exclude the rest from speaker correction. None tells the caller to
             # reject the whole heading, which is not the same as "no continuation".
             return None
+        if not names and previous and _titled_entry_line(stripped):
+            joined = ", "  # a complete titled entry follows the inline names as its own entry
         if names:
             # Lines are separate entries unless one visibly wraps onto the next: joining
             # "ALICE SMITH" and "BOB JONES" with a space would make one four-word name.
@@ -3095,6 +3102,7 @@ def _parse_cover_roster_blocks(text: str) -> list[dict]:
         if vertical is not None:
             entries: list[tuple[str, list[str]]] = []
             cursor = index
+            oversize = False
             while cursor < len(lines):
                 entry = _vertical_cover_entry(lines, cursor)
                 if entry is None:
@@ -3102,7 +3110,16 @@ def _parse_cover_roster_blocks(text: str) -> list[dict]:
                 name, cursor, raw_lines = entry
                 entries.append((name, raw_lines))
                 if len(entries) > _MAX_ROSTER_CONTINUATION_LINES:
+                    oversize = True
                     break
+            if oversize:
+                while cursor < len(lines):
+                    entry = _vertical_cover_entry(lines, cursor)
+                    if entry is None:
+                        break
+                    _name, cursor, _raw_lines = entry
+                index = max(index + 1, cursor)
+                continue
             status = _cover_block_status(lines, index)
             if status is not None and 2 <= len(entries) <= _MAX_ROSTER_CONTINUATION_LINES:
                 rows += _cover_rows(entries, status)
@@ -3114,6 +3131,7 @@ def _parse_cover_roster_blocks(text: str) -> list[dict]:
         block: list[tuple[str, list[str]]] = []
         cursor = index
         blanks = 0
+        oversize = False
         while cursor < len(lines):
             raw = lines[cursor]
             if not raw.strip():
@@ -3129,7 +3147,24 @@ def _parse_cover_roster_blocks(text: str) -> list[dict]:
             blanks = 0
             cursor += 1
             if len(block) > _MAX_ROSTER_CONTINUATION_LINES:
+                oversize = True
                 break
+        if oversize:
+            blanks = 0
+            while cursor < len(lines):
+                raw = lines[cursor]
+                if not raw.strip():
+                    blanks += 1
+                    if blanks > 2:
+                        break
+                    cursor += 1
+                    continue
+                if _cover_roster_name(raw) is None:
+                    break
+                blanks = 0
+                cursor += 1
+            index = max(index + 1, cursor)
+            continue
         status = _cover_block_status(lines, index)
         if status is not None and 2 <= len(block) <= _MAX_ROSTER_CONTINUATION_LINES:
             rows += _cover_rows(block, status)
@@ -3247,7 +3282,12 @@ def parse_roster(text: str) -> list[dict]:
             wrapped = _names_after_heading(text, match.end(), wrapped=True, previous=names_text)
             if wrapped is None:
                 continue
-            names_text = f"{names_text} {wrapped[0]}".strip()
+            wrapped_text = wrapped[0]
+            names_text = (
+                f"{names_text}{wrapped_text}"
+                if wrapped_text.startswith(",")
+                else f"{names_text} {wrapped_text}".strip()
+            )
             evidence_end = max(evidence_end, wrapped[1])
         if not names_text and section != "staff" and not _follows_heading(text, match.start()):
             # Staff blocks are "Name, Title; Name, Title" runs whose titles cannot be told from
@@ -3291,18 +3331,19 @@ def parse_roster(text: str) -> list[dict]:
     prose = []
     for row in _parse_prose_attendance(text):
         name_key = _roster_key(row["name"])
-        if row["status"] in covered:
-            # A member who arrives after the roll call is present but absent from the roll-call
-            # list: "ARRIVED LATE: Mayor Chris Watts arrived at 2:56 p.m." (Denton).
-            if not (
-                row["status"] == "present"
-                and _LATE_JOIN_EVIDENCE_RE.search(row["evidence"])
-                and name_key not in covered_present_names
-                and name_key not in titled_present_names
-            ):
-                continue
+        # A member who arrives after the roll call is present but absent from the roll-call
+        # list: "ARRIVED LATE: Mayor Chris Watts arrived at 2:56 p.m." (Denton).
+        late_join = (
+            row["status"] == "present"
+            and _LATE_JOIN_EVIDENCE_RE.search(row["evidence"]) is not None
+            and name_key not in covered_present_names
+            and name_key not in titled_present_names
+        )
+        if row["status"] in covered and not late_join:
+            continue
         if row["status"] in titled_covered and not (
-            row["evidence"].endswith(" called to order") and name_key not in titled_names
+            (row["evidence"].endswith(" called to order") and name_key not in titled_names)
+            or late_join
         ):
             continue
         prose.append(row)

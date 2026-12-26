@@ -444,9 +444,11 @@ def _build_city(
         aux_provider.validate(aux_source)
         validate_city_sources(aux_provider_name, aux_source, _get("city_website"))
 
-    membership_sources_raw = _get("membership_sources")
-    membership_provider_name = _get("membership_provider")
-    membership_source = _get("membership_source")
+    membership_keys = ("membership_sources", "membership_provider", "membership_source")
+    membership_layer = raw if any(key in raw for key in membership_keys) else entity
+    membership_sources_raw = membership_layer.get("membership_sources")
+    membership_provider_name = membership_layer.get("membership_provider")
+    membership_source = membership_layer.get("membership_source")
     membership_sources: list[dict] = []
     if membership_sources_raw is not None:
         if membership_provider_name is not None or membership_source is not None:

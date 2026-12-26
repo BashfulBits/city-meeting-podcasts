@@ -27,7 +27,9 @@ _MEMBER_LINK_RE = re.compile(
     r"<a\b[^>]*href=[\"']([^\"']*?/board-members/(\d+)[^\"']*)[\"'][^>]*>(.*?)</a>",
     re.IGNORECASE | re.DOTALL,
 )
-_TITLE_ATTR_RE = re.compile(r"\btitle=[\"']([^\"']*)[\"']", re.IGNORECASE)
+_TITLE_ATTR_RE = re.compile(
+    r"\btitle=(?P<quote>[\"'])(?P<value>.*?)(?P=quote)", re.IGNORECASE | re.DOTALL
+)
 _DATE_RANGE_RE = re.compile(r"(\d{1,2}/\d{1,2}/\d{2,4})\s*(?:-|–|—|\bto\b)\s*(.+)", re.IGNORECASE)
 
 
@@ -73,8 +75,8 @@ def _cell_items(cell: str) -> list[str]:
 
 def _member_name(anchor: str, link_text: str) -> str:
     title = _TITLE_ATTR_RE.search(anchor)
-    if title and html.unescape(title.group(1)).strip():
-        return _text(html.unescape(title.group(1)))
+    if title and html.unescape(title.group("value")).strip():
+        return _text(html.unescape(title.group("value")))
     name = _text(link_text)
     if name.count(",") == 1:
         last, first = (part.strip() for part in name.split(",", 1))

@@ -13,8 +13,8 @@
   merges names, titles and sources across providers and documents.
 - **Concurrent-safe membership ledger and state sync.** Ledger writes take a per-city file lock
   and replace the file atomically. Durable state sync includes `membership/` in shard restores,
-  and scoped runs union remote and local claims before upload so concurrent producers do not
-  lose claims.
+  and runs union remote and local claims under a per-city write lock before upload so concurrent
+  producers do not lose claims.
 - **Document roster parsing across city formats.** Agenda/minutes roster ingestion now reads
   Waco's `Name – Office` and Austin's title-first agenda cover rosters, IQM2 `Attendee Name ...
   Status` minutes tables (keeping the table status over later vote lines), Pflugerville's
