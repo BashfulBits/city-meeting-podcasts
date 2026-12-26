@@ -473,7 +473,7 @@ def test_light_logo_option_gets_a_brand_tile_preview(tmp_path):
     buf = io.BytesIO()
     img.save(buf, "PNG")
     cand = decode_image(
-        buf.getvalue(), source_url="https://city.example.gov/logo.svg", method="site_crawl"
+        buf.getvalue(), source_url="https://city.example.gov/logo.png", method="site_crawl"
     )
     assert cand is not None
     proposal = store.save_proposal(subj, cand, reason="no_approved_logo", now=NOW)
