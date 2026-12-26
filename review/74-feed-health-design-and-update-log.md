@@ -457,6 +457,25 @@ them in the update log.
 
 What recurring tickets traced back to, so the next pass can start from here. Newest first.
 
+### 2026-12-26 (#2781, the only open feed-health ticket)
+
+Compare the stored records with the run logs: a generic code hid three different faults. The fixes
+were in an open PR when this was written.
+
+| Population | Root cause | Outcome |
+|---|---|---|
+| 515 Pflugerville `timeline-cache` | Removed by the publisher; the `missing` verdicts were erased on 2026-12-25 (below) | Expected to be `missing` again on the first Audio run after about 2026-12-26 21:00 UTC. No change |
+| 7 Austin and Dallas `deferred` (2009-2019) | Multi-part meetings behind a `complete-empty` timeline marker from July 2026. The concat planner never ran again, and the audio step failed every time. Same class as #3498, one stage earlier | A multi-part failure re-runs the planner |
+| 2 Dallas `error` (106 and 121 segments) | FFmpeg refuses a `+` chain of about 100 terms (`Cannot allocate memory`), so a meeting with that many cuts could not encode | Balanced expression. The code is now `ffmpeg-error`, with stderr logged |
+| 1 Austin `error` (2011, 19 parts) | Part 104 is video only, so the concat has no stream to map | Such a part now fails the probe. This meeting still cannot publish: see open questions |
+| 8 Denton `timeline-cache` (settled) | For 6 the publisher stores the same 1,245-byte object as the recording (the one opened is a "404" HTML page); the other 2 have no `moov` atom | An HTML error page is `missing`. Files without `moov` still settle monthly |
+| 8 `corrupt-segment` (2009-2010 Austin, settled) | One part of a multi-part meeting does not decode | No change: see open questions |
+| 37 Austin `source-http-500`, 10 Fort Worth `rate_limited` | Publisher errors | No change (decided 2026-12-24 and 2026-12-22). #2781 stays open until the Austin ones settle, around March 2027 |
+
+**Open questions (maintainer).** Should a multi-part meeting with an unreadable part (missing file,
+no audio stream or corrupt audio) be published without it, marked partial? A sampled Dallas meeting
+(47 parts) has 2 parts answering 403, so it cannot publish at all today.
+
 ### 2026-12-25, evening: records overwritten after a failed download
 
 The Audio run dispatched after #3498 (51824664642) could not download Pflugerville's record file
