@@ -1887,6 +1887,11 @@ def append_routing_regressions(rows: list[dict[str, str]], path: str | Path) -> 
     return True
 
 
+# The full suite takes about 12 minutes on a runner. The script stops classifying early enough to
+# leave this long, and the workflow step allows for both.
+VERIFY_BUDGET_SECONDS = 900
+
+
 def verify_remedy_mutations(repo_root: str | Path = ".") -> tuple[bool, str]:
     """Run the repository's own gate before any automated change is offered for review.
 
@@ -1907,7 +1912,7 @@ def verify_remedy_mutations(repo_root: str | Path = ".") -> tuple[bool, str]:
         (["ruff", "format", "--check", "."], "Ruff format"),
         (["pytest", "-q"], "Pytest"),
     )
-    deadline = time.monotonic() + 540
+    deadline = time.monotonic() + VERIFY_BUDGET_SECONDS
     for command, label in checks:
         try:
             completed = subprocess.run(

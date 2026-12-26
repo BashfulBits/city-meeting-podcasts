@@ -147,7 +147,8 @@ jobs:
 
       - name: Classify and report
         id: classify
-        timeout-minutes: 40
+        # 30 minutes to classify, then VERIFY_BUDGET_SECONDS for the test suite.
+        timeout-minutes: 48
         env:
           LLM_SAFE_DIAGNOSTICS: "1"
           # Classification is queued on the Worker's interactive lane (#2249); the Worker holds
