@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+fix: use Waco's current navy and yellow brand colors
+
+Update Waco's configured colors to match its website style (#070353 navy and
+#eecc1e yellow). Logo palette detection now prefers the configured brand
+primary when a logo's color is close to it, skips same-hue shades as accents,
+and falls back to the configured accent for single-color logos.
+
 fix: find higher-resolution logos at the 400 px boundary
 
 Treat 400 px logos as small enough for a similar-image search. Detect white
