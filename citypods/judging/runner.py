@@ -135,6 +135,8 @@ class JudgingContext:
     submit: Callable[[Packet, Any], Any]
     # True when a packet's job failed in a way only a smaller packet can fix.
     needs_split: Callable[[str], bool] = lambda _recipe: False
+    # True when the provider's content filter refused a packet's job.
+    content_refused: Callable[[str], bool] = lambda _recipe: False
     all_tiers_sample_rate: float = 0.05
     stop: Callable[[], bool] | None = None
     # purpose -> packets left this run. Shared across every source the run visits (the stage passes
@@ -342,6 +344,8 @@ def _marker(packet: Packet, item: Item, subject: Subject) -> dict[str, Any]:
         "judge_role": packet.role,
         "purpose": packet.purpose,
         "recipe_hash": packet.recipe_hash,
+        # A refusal of a one-item packet names the item (see ``_collect``).
+        "packet_items": len(packet.items),
         "sample": item.sample,
         "options": [list(pair) for pair in item.options],
     }
@@ -653,6 +657,15 @@ def _needs_split(ctx: JudgingContext, recipe: str) -> bool | None:
         return None
 
 
+def _content_refused(ctx: JudgingContext, recipe: str) -> bool | None:
+    """``ctx.content_refused``, or ``None`` when the record cannot be read just now."""
+    try:
+        return ctx.content_refused(recipe)
+    except Exception as exc:  # noqa: BLE001 -- one unreadable record must not abort the lane
+        print(f"[judge] failure record unreadable for {recipe}: {exc}", flush=True)
+        return None
+
+
 def _collect(
     subjects: Sequence[Subject],
     ctx: JudgingContext,
@@ -682,6 +695,7 @@ def _collect(
             packet_items.setdefault(recipe, set()).add(str(marker.get("qid") or ""))
     packet_sizes = {recipe: len(qids) for recipe, qids in packet_items.items()}
     split: dict[str, bool | None] = {}
+    refused: dict[str, bool | None] = {}
     for subject in collected:
         for marker in ledger.pending(subject):
             recipe = str(marker.get("recipe_hash") or "")
@@ -726,6 +740,19 @@ def _collect(
                             packet_sizes[recipe] // 2,
                         )
                         stats.counts["replanned_smaller"] += 1
+                elif (
+                    recipe
+                    and marker.get("judge_role") == "anchor"
+                    and marker.get("packet_items") == 1
+                ):
+                    if recipe not in refused:
+                        refused[recipe] = _content_refused(ctx, recipe)
+                    if refused[recipe] is None:
+                        stats.counts["still_pending"] += 1
+                        continue
+                    if refused[recipe]:
+                        ledger.mark_anchor_refused(subject, str(marker.get("judge_model") or ""))
+                        stats.counts["anchor_refused"] += 1
                 ledger.drop_pending(subject, marker)
                 stats.counts["replanned"] += 1
                 continue
@@ -1069,7 +1096,7 @@ def plan(
             per_question = [q for q in spec.questions if q.kind != "choose"]
             group_units: dict[tuple[str, str], list[Item]] = {}
             for subject in subjects:
-                anchor_model = _anchor_of(ctx, [subject.producer_model])
+                anchor_model = _anchor_of(ctx, [subject])
                 used = _models_used(subject)
                 sibling = _pick_sibling(
                     _sibling_pool(ctx, subject.producer_model, anchor_model, used), used, ctx
@@ -1191,10 +1218,15 @@ def _anchor_exclusion(ctx: JudgingContext, anchor_model: str | None = None) -> f
     return frozenset({family}) if family and family != UNKNOWN_FAMILY else frozenset()
 
 
-def _anchor_of(ctx: JudgingContext, producer_models: Sequence[str | None]) -> str | None:
-    """The anchor for entries of these producers: the first active anchor model independent of
-    every one of them (review/58 12.9), or None."""
-    return anchor_for(producer_models, ctx.anchor.models, ctx.families)
+def _anchor_of(ctx: JudgingContext, subjects: Sequence[Subject]) -> str | None:
+    """The anchor for these subjects: the first active anchor model independent of every producer
+    (review/58 12.9) that has not refused to read one of them, or None."""
+    refused = frozenset().union(*(ledger.anchor_refusals(subject) for subject in subjects))
+    return anchor_for(
+        [subject.producer_model for subject in subjects],
+        [model for model in ctx.anchor.models if model not in refused],
+        ctx.families,
+    )
 
 
 def _sibling_pool(
@@ -1285,7 +1317,7 @@ def _plan_choose(spec, subjects, texts, ctx, group_units) -> None:
         return
     question = choose[0]
     producers = [s.producer_model for s in subjects]
-    anchor_model = _anchor_of(ctx, producers)
+    anchor_model = _anchor_of(ctx, subjects)
     sibling = _pick_sibling(
         choose_sibling_candidates(
             producers,
@@ -1352,10 +1384,10 @@ def plan_adjudication(
         return units
     primary = ctx.anchor.primary_model
 
-    def anchor_of(producers: Sequence[str | None]) -> str:
+    def anchor_of(group: Sequence[Subject]) -> str:
         # The subject's own anchor (review/58 12.9); the primary when none is independent, so a
         # stored reading by the primary is still compared as before.
-        return _anchor_of(ctx, producers) or primary
+        return _anchor_of(ctx, group) or primary
 
     planned = 0
     for ep in episodes:
@@ -1377,12 +1409,12 @@ def plan_adjudication(
                 for due in due_questions(
                     subject,
                     spec,
-                    anchor_model=anchor_of([subject.producer_model]),
+                    anchor_model=anchor_of([subject]),
                     calibration_rate=ctx.calibration_sample_rate,
                     families=ctx.families,
                 )
             ]
-            group_anchor = anchor_of([s.producer_model for s in subjects])
+            group_anchor = anchor_of(subjects)
             group_due = choose_due(
                 subjects,
                 spec,
@@ -1406,7 +1438,7 @@ def plan_adjudication(
                     due.question.id,
                     lane,
                     ctx.families,
-                    anchor_model=anchor_of([subject.producer_model]),
+                    anchor_model=anchor_of([subject]),
                 )
                 if model is None:
                     stats.counts["no_independent_adjudicator"] += 1
@@ -1689,6 +1721,16 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
                 outcome = ctx.submit(packet, job)
             except LLMRetryBlockedError as exc:
                 _return_run_slot(ctx, purpose)
+                if (
+                    role == "anchor"
+                    and not shadow
+                    and len(packet.items) == 1
+                    and _content_refused(ctx, job.recipe_hash)
+                ):
+                    # Refused until its retries ran out, leaving no marker to collect.
+                    for subject in packet.items[0].subjects:
+                        ledger.mark_anchor_refused(subject, model)
+                    stats.counts["anchor_refused"] += 1
                 if len(packet.items) > 1 and _needs_split(ctx, job.recipe_hash):
                     # The packet failed without ever leaving a marker: cap its items so a later
                     # pass packs them smaller.
@@ -1867,7 +1909,7 @@ def episode_needs_judging(
                 )
                 for r in rows
             }
-            anchor_model = _anchor_of(ctx, [subject.producer_model])
+            anchor_model = _anchor_of(ctx, [subject])
             used = _models_used(subject)
             judge_model = _pick_sibling(
                 _sibling_pool(ctx, subject.producer_model, anchor_model, used), used, None
@@ -1907,7 +1949,7 @@ def episode_needs_judging(
             adjudicator=adjudicator,
             families=families,
             identity=identity,
-            anchor_of=lambda producers: _anchor_of(ctx, producers) or anchor.primary_model,
+            anchor_of=lambda group: _anchor_of(ctx, group) or anchor.primary_model,
         ):
             return True
         choose = [q for q in spec.questions if q.kind == "choose"]
@@ -1915,7 +1957,7 @@ def episode_needs_judging(
             first = subjects[0]
             asked = {(r.get("question_id"), r.get("judge_model")) for r in ledger.judgments(first)}
             producers = [s.producer_model for s in subjects]
-            meeting_anchor = _anchor_of(ctx, producers)
+            meeting_anchor = _anchor_of(ctx, subjects)
             judges = [meeting_anchor] if meeting_anchor else []
             meeting_sibling = _pick_sibling(
                 choose_sibling_candidates(

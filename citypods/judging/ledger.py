@@ -121,6 +121,19 @@ def set_pack_cap(subject: Any, question_id: str, judge_model: str, cap: int) -> 
     }
 
 
+def anchor_refusals(subject: Any) -> frozenset[str]:
+    """Anchor models that refused to read this subject (a provider content block)."""
+    entry = _entry(subject, create=False)
+    value = (entry or {}).get("anchor_refused")
+    return frozenset(map(str, value)) if isinstance(value, list) else frozenset()
+
+
+def mark_anchor_refused(subject: Any, judge_model: str) -> None:
+    refused = anchor_refusals(subject)
+    if judge_model not in refused:
+        _entry(subject, create=True)["anchor_refused"] = sorted(refused | {judge_model})
+
+
 def unbuildable_key(question_id: str, judge_model: str, prompt_version: str, tier: str) -> str:
     return f"{question_id}|{judge_model}|{prompt_version}|{tier}"
 
