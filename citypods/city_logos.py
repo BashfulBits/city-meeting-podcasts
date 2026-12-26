@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
-from urllib.parse import quote_plus, urljoin, urlparse
+from urllib.parse import parse_qsl, quote_plus, urlencode, urljoin, urlparse
 
 import yaml
 from bs4 import BeautifulSoup
@@ -1149,14 +1149,50 @@ def _is_similar(seed: ImageCandidate, cand: ImageCandidate) -> bool:
     return _content_similar(seed, cand)
 
 
+RESIZE_DIM_KEYS = {
+    "width",
+    "height",
+    "w",
+    "h",
+    "maxwidth",
+    "maxheight",
+    "max_width",
+    "max_height",
+    "size",
+    "sizes",
+    "resize",
+}
+RESIZE_COMPANION_KEYS = {
+    "mode",
+    "crop",
+    "fit",
+    "quality",
+    "q",
+    "dpr",
+    "ar",
+    "aspect",
+    "ratio",
+}
+
+
 def _size_variant_urls(url: str) -> list[str]:
     parsed = urlparse(url)
     if not parsed.scheme or "brandfetch" in parsed.netloc:
         return []
+    variants: list[str] = []
     path = re.sub(r"-\d+x\d+(?=\.(?:png|jpe?g|webp|gif|svg)$)", "", parsed.path, flags=re.I)
-    if path == parsed.path:
-        return []
-    return [parsed._replace(path=path).geturl()]
+    base = parsed._replace(path=path)
+    if path != parsed.path:
+        variants.append(base.geturl())
+    pairs = parse_qsl(base.query, keep_blank_values=True)
+    if any(key.lower() in RESIZE_DIM_KEYS for key, _value in pairs):
+        drop = RESIZE_DIM_KEYS | RESIZE_COMPANION_KEYS
+        kept = [(key, value) for key, value in pairs if key.lower() not in drop]
+        if len(kept) != len(pairs):
+            variant = base._replace(query=urlencode(kept)).geturl()
+            if variant not in variants:
+                variants.append(variant)
+    return variants
 
 
 def _bing_image_results(subject: LogoSubject, fetcher: Fetcher) -> list[tuple[str, str]]:
@@ -1189,11 +1225,13 @@ def similar_image_search(
     seed: ImageCandidate,
     pool: list[ImageCandidate],
     fetcher: Fetcher,
+    *,
+    web_search: bool = True,
 ) -> tuple[ImageCandidate | None, dict]:
-    """Find a larger visually similar image for a small chosen logo."""
+    """Find a larger visually similar image for a small or resized chosen logo."""
     info: dict = {
         "attempted": True,
-        "reason": "small",
+        "reason": "small" if seed.is_small else "resized",
         "threshold_px": SMALL_LOGO_MAX_DIM,
         "seed": {
             "source_url": seed.source_url,
@@ -1217,7 +1255,7 @@ def similar_image_search(
         )
         if cand is not None and cand.max_dim > seed.max_dim and _is_similar(seed, cand):
             matches.append(("url_variant", cand))
-    if not matches:
+    if not matches and web_search:
         results = _bing_image_results(subject, fetcher)
         info["web_results"] = len(results)
         official = [
@@ -1310,8 +1348,10 @@ def discover_logo(subject: LogoSubject, fetcher: Fetcher) -> DiscoveryResult:
         if is_recommended:
             method = res.method
         cand = res.candidate
-        if cand.is_small:
-            upgraded, similar = similar_image_search(subject, cand, res.pool, fetcher)
+        if cand.is_small or _size_variant_urls(cand.source_url):
+            upgraded, similar = similar_image_search(
+                subject, cand, res.pool, fetcher, web_search=cand.is_small
+            )
             if similar:
                 option_similar[res.method] = similar
             if upgraded is not None:
