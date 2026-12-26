@@ -51,12 +51,14 @@ DEFER_PARTIAL_SOURCE = "deferred_partial_source"
 _SOURCE_TRUNCATION_MIN_RATIO = 0.9
 
 
-def _defer_timeline_plan(ep, reason: str, *, failure_code: str | None = None) -> None:
+def _defer_timeline_plan(
+    ep, reason: str, *, failure_code: str | None = None, detail: str | None = None
+) -> None:
     ep.timeline_defer_reason = reason
     if failure_code:
         from citypods.media import record_materialize_failure
 
-        record_materialize_failure(ep, failure_code)
+        record_materialize_failure(ep, failure_code, detail=detail)
 
 
 def _describe_media_locator(locator: str) -> str:
@@ -626,7 +628,12 @@ class SilencePlanner:
                 _stamp_availability(
                     ep, "missing", profile, reason="source URL returns 404/410 (removed)"
                 )
-            _defer_timeline_plan(ep, DEFER_CACHE_UNAVAILABLE, failure_code="timeline-cache")
+            _defer_timeline_plan(
+                ep,
+                DEFER_CACHE_UNAVAILABLE,
+                failure_code="timeline-cache",
+                detail=f"source could not be cached: {source_url}",
+            )
             return None
         detect_url = str(local)
 

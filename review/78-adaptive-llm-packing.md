@@ -99,7 +99,8 @@ A lane's backup models normally join after `backup_after_attempts` failed calls.
 primary routes are all down (health ladder rung 3 or higher: repeated failures, cooling for 15
 minutes or more) never makes a call, so the Worker turns its backups on directly, with the lane's
 current backup list. A paused route means wait. Added 2026-12-26: about 400 chapter-locator jobs
-waited on two dead providers beside healthy backups.
+waited on two dead providers beside healthy backups. A route the provider answered 403, 404 or 410
+for, and that is still blocked for it, counts as down too: those blocks do not climb the ladder.
 
 The Worker records, per job, each route that has had its turn and why. The job fails only when no
 eligible route is left.
@@ -111,6 +112,11 @@ eligible route is left.
 | Response timeout | after 2, and only once every other eligible route has had a first try |
 | Server error (5xx) | after 3 on that route |
 | Capacity, rate limit, gateway limit, payment, route unavailable | never; the job waits |
+
+A content block also splits a packet of more than one item, since one item's words refuse all of
+it. A judge question the anchor still refuses on its own moves to the next independent anchor
+(maintainer decision 2026-12-26). About 25 poison questions explained nearly all of the 309
+Gemini-refused packets seen 2026-12-24 to 26.
 
 Server errors are limited (three per route, decided by the maintainer 2026-12-25) so that a job which
 always draws one cannot loop for ever. Waiting never fails a job: there is no age limit, because it could end a job that no route has

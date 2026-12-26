@@ -9,3 +9,7 @@ aux_provider: onemeeting
 aux_source:
   portal_url: https://wacotexas.primegov.com
   backfill_since: 2020
+membership_provider: granicus
+membership_source:
+  membership_url: https://waco-texas.granicus.com/boards/w/6737f0b6d9fe2858/members
+  include_history: false

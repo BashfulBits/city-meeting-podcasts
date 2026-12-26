@@ -311,6 +311,7 @@ class Episode:
     # for every other failure code and for records written before this field existed.
     materialize_error_probed_seconds: float | None = None
     materialize_error_declared_seconds: float | None = None
+    materialize_error_detail: str | None = None  # the failure message, redacted and short
     # Byte size of the hosted audio object, captured at put_file time (issue #124). Drives
     # exact per-feed and per-city GB totals in the status dashboard without a storage round-trip.
     # Older records carry ``None`` until re-hosted; the dashboard shows "~estimated" in that case.
@@ -370,6 +371,44 @@ class Episode:
         return self.media_kind == "hls" and not self.hosted_audio_url
 
 
+@dataclass(frozen=True)
+class MembershipRecord:
+    """One person's appointment to a public body, normalized across providers.
+
+    Providers return these as best-effort name sources for diarization, metadata and
+    transcripts.  Dates describe the appointment term, so a record can be current or
+    historical without a separate status flag.  ``person_id`` is the provider's native
+    identifier when it has one; it is only meaningful within that provider.
+    """
+
+    body: str
+    full_name: str
+    title: str = ""
+    start_date: date | None = None
+    end_date: date | None = None
+    person_id: str | None = None
+    member_type: str = ""
+    source_url: str | None = None
+    # Provider that produced the row (e.g. "legistar", "granicus").  Merged rows carry
+    # every contributing provider in ``sources``.
+    provider: str = ""
+    sources: tuple[str, ...] = ()
+    # Date the claim was observed when the source gives no term dates (minutes/agenda rows).
+    observed_on: date | None = None
+
+    def is_current(self, on: date | None = None) -> bool:
+        """Return whether the term covers ``on`` (today by default).
+
+        Missing dates count as current because the source does not say otherwise.
+        """
+        day = on or date.today()
+        if self.start_date is not None and day < self.start_date:
+            return False
+        if self.end_date is not None and day > self.end_date:
+            return False
+        return True
+
+
 @dataclass
 class AgendaRecord:
     """A durable calendar row, optionally linked to a separately recorded meeting.
@@ -424,6 +463,13 @@ class City:
     # durable calendar-metadata store; it never turns no-video rows into episodes.
     aux_provider: str | None = None
     aux_source: dict | None = None
+    # Optional public board/commission membership source.  Membership is additive and
+    # best-effort; it is independent of the meeting provider and auxiliary agenda source.
+    membership_provider: str | None = None
+    membership_source: dict | None = None
+    # Ordered list of membership sources: [{"provider": str, "source": dict}, ...].
+    # Single-source configs mirror their one source here as well as in the legacy pair.
+    membership_sources: list[dict] = field(default_factory=list)
     # Slug of the config/cities/<slug>.yml entity that supplied
     # city_website / meetings_url / state / colors.
     city_entity: str | None = None

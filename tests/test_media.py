@@ -1404,10 +1404,10 @@ def test_categorized_failure_records_its_code(tmp_path):
     assert ep.materialize_error == MEDIA_DEAD and ep.materialize_attempts == 1
 
 
-def test_uncategorized_failure_records_generic_error(tmp_path):
+def test_a_failed_render_records_an_ffmpeg_error(tmp_path):
     ep = _ep("bad", url="https://src/FAIL.m3u8")
     _materialize(_city(), [ep], _store(tmp_path), _FailUrls())
-    assert ep.materialize_error == "error"
+    assert ep.materialize_error == "ffmpeg-error"
 
 
 def test_encode_timeout_is_caught_and_tagged_timeout(tmp_path):
@@ -4356,3 +4356,48 @@ def test_publisher_5xx_is_named_in_the_stored_error_code():
     assert _failure_code(ProviderError("GET returned 404", status_code=404)) == "error"
     assert _failure_code(ProviderError("boom")) == "error"
     assert _failure_code(media.TruncatedAudioError("short", probed_seconds=1.0)) == "truncated"
+
+
+def test_a_failed_ffmpeg_run_is_named_and_logs_its_stderr():
+    import citypods.media as media
+
+    exc = subprocess.CalledProcessError(
+        244, ["ffmpeg", "-i", "x"], stderr=b"Error parsing global options: Cannot allocate memory"
+    )
+    assert media._failure_code(exc) == "ffmpeg-error"
+    assert media._failure_detail(exc) == (
+        "ffmpeg exit 244: Error parsing global options: Cannot allocate memory"
+    )
+    assert media._failure_detail(ValueError("boom")) == "boom"
+
+
+@pytest.mark.parametrize("cuts", [101, 2000])
+def test_a_many_cut_filter_is_accepted_by_ffmpeg(tmp_path, cuts):
+    """A flat ``a+b+...`` select expression fails from about 100 terms (#2781)."""
+    if shutil.which("ffmpeg") is None:
+        pytest.skip("ffmpeg not installed")
+    import citypods.media as media
+
+    expression = media._balanced_sum(
+        [f"gte(pts\\,{i * 10})*lt(pts\\,{i * 10 + 5})" for i in range(cuts)]
+    )
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=d=1",
+            "-filter_complex",
+            f"[0:a]aselect='{expression}'[o]",
+            "-map",
+            "[o]",
+            "-f",
+            "null",
+            "-",
+        ],
+        check=True,
+        capture_output=True,
+    )

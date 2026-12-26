@@ -606,6 +606,19 @@ test("one primary route that is not down keeps the backups off", async (t) => {
   assert.equal(jobState(f.sql, "j1"), "queued");
 });
 
+// 2026-12-26: NVIDIA's "function not found" blocked all three Nemotron Ultra routes without ever
+// climbing the ladder, so about 460 locator jobs never got their backups.
+for (const [status, activates] of [[404, true], [410, true], [429, false]]) {
+  test(`a primary route blocked by a ${status} ${activates ? "counts" : "does not count"} as down`,
+    async (t) => {
+      const f = await downFixture(t, { "acme-a": down(4), "beta-a": down(0) });
+      f.sql.exec("UPDATE routes SET last_provider_status = ? WHERE route_id = 'beta-a'", status);
+      f.coordinator = f.remake();
+      await f.coordinator.claimDispatchWindow(f.clock.value, 25);
+      assert.equal(policyOf(f.sql, "j1").primaries_down, activates ? true : undefined);
+    });
+}
+
 test("a job keeps waiting when every backup is down too", async (t) => {
   const f = await downFixture(t, { "acme-a": down(4), "beta-a": down(4), "solo-a": down(4) });
   await f.coordinator.claimDispatchWindow(f.clock.value, 25);
@@ -626,6 +639,25 @@ test("a producer cannot set primaries_down itself", async (t) => {
     backup_after_attempts: 2, primaries_down: true,
   }) }]);
   assert.equal(policyOf(f.sql, "j1").primaries_down, undefined);
+});
+
+test("an escaped primaries_down key is stripped on insert and on supersede", async (t) => {
+  const f = make(t, { INGRESS_PURPOSE_RESERVATIONS: BACKUP_LANE });
+  // No literal "primaries_down" in the string; JSON.parse still decodes the key to it.
+  const policy_json = '{"purpose":"tags","allowed_models":["acme/pair"],'
+    + '"backup_models":["solo/one"],"backup_after_attempts":2,"\\u0070rimaries_down":true}';
+  assert.equal(policy_json.includes("primaries_down"), false);
+  assert.equal(JSON.parse(policy_json).primaries_down, true);
+  for (const request_digest of ["digest-1", "digest-2"]) {
+    const result = await f.coordinator.enqueueBatch(
+      [{ ...laneJob("j1"), request_digest, policy_json }]);
+    assert.equal(result.accepted.length, 1);
+    assert.equal(result.accepted[0].superseded === true, request_digest === "digest-2");
+    const stored = policyOf(f.sql, "j1");
+    assert.equal(stored.primaries_down, undefined);
+    assert.deepEqual(stored.backup_models, ["solo/one"]);
+    assert.equal(stored.backup_after_attempts, 2);
+  }
 });
 
 test("a backup the lane removed is not switched on", async (t) => {

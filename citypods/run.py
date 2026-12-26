@@ -77,6 +77,7 @@ from citypods.media import (
     SourceCache,
     probe_hosted_audio_duration_seconds,
 )
+from citypods.membership import sync_city_membership
 from citypods.models import (
     DEFAULT_FULL_ARTIFACT_EPISODES,
     DEFAULT_METADATA_RETENTION_EPISODES,
@@ -198,6 +199,7 @@ from citypods.statesync import (
     pull_state,
     push_asr_runtime_log_merged,
     push_calendar_records_merged,
+    push_membership_merged,
     push_records_merged,
     push_refresh_state_merged,
     push_state,
@@ -332,6 +334,7 @@ class SourcePipeline:
         )
         self._cache: dict[str, list[Episode]] = {}
         self._cache_cities: dict[str, City] = {}
+        self._membership_synced: set[str] = set()
         # A companion's no-video rows live beside, but never inside, episodes.json.
         self._calendar_cache: dict[str, list[AgendaRecord]] = {}
         self._calendar_store: dict[str, dict[str, AgendaRecord]] = {}
@@ -398,6 +401,28 @@ class SourcePipeline:
         if key not in self._dirty_uids:
             return None
         return frozenset(self._dirty_uids[key])
+
+    def _sync_membership(self, city: City) -> None:
+        """Best-effort provider roster scrape once per city entity per run."""
+        if not self.persist_records or self.ctx.dry_run or self.ctx.storage is None:
+            return
+        entity = city.city_entity or city.slug
+        with self._guard:
+            if entity in self._membership_synced:
+                return
+            self._membership_synced.add(entity)
+        try:
+            added = sync_city_membership(city, self.state_dir)
+            if added:
+                print(
+                    f"[enrich] membership synced slug={city.slug} entity={entity} added={added}",
+                    flush=True,
+                )
+        except Exception as exc:  # noqa: BLE001 — membership is additive and best-effort
+            print(
+                f"[enrich] membership failed slug={city.slug} entity={entity} error={exc}",
+                flush=True,
+            )
 
     def _refresh_meta(
         self,
@@ -502,6 +527,7 @@ class SourcePipeline:
         prepare step shared by ``enrich`` (per-source) and the global orchestrator (PR3).
         Returns ``(provider, episodes, persisted, seeded)``. ``ProviderError`` propagates."""
         provider = get_provider(city.provider)
+        self._sync_membership(city)
         persisted = load_records(self.state_dir, key)
         # Snapshot BEFORE any stage below can touch it — see ``agenda_link_baseline``'s docstring
         # at __init__. `enrich()` calls `fetch_merge` at most once per source per run (cache-guarded
@@ -4557,6 +4583,9 @@ def _build_impl(
                     owned_source_keys=owned,
                     log=lambda msg: print(msg, flush=True),
                 )
+                pushed += push_membership_merged(
+                    storage, state_dir, log=lambda msg: print(msg, flush=True)
+                )
                 pushed += push_state(
                     storage,
                     state_dir,
@@ -4608,7 +4637,15 @@ def _build_impl(
             else:
                 if maintenance_lease is not None:
                     maintenance_lease.assert_held()
-                pushed = push_state(storage, state_dir, log=lambda msg: print(msg, flush=True))
+                pushed = push_membership_merged(
+                    storage, state_dir, log=lambda msg: print(msg, flush=True)
+                )
+                pushed += push_state(
+                    storage,
+                    state_dir,
+                    exclude_prefixes=["membership/"],
+                    log=lambda msg: print(msg, flush=True),
+                )
             if pushed:
                 print(f"state: pushed {pushed} file(s) to durable storage", flush=True)
             # Reap remote state objects with no local counterpart (e.g. records orphaned by a

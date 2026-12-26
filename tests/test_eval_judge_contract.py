@@ -56,8 +56,9 @@ def test_evaluator_scores_decisions_separately_from_quote_quality():
     assert adjudicated["contract_pass"] and not adjudicated["pass"]
     next(a for a in answers if a["kind"] == "choose").pop("choice")
     result = eval_contract.inspect_reply(backend, packet, output())
-    assert not result["schema_valid"] and not result["pass"]
-    assert result["parsed_items"] == 0
+    # The bad answer is dropped and asked again; the packet still does not meet the contract.
+    assert result["schema_valid"] and not result["contract_pass"] and not result["pass"]
+    assert result["parsed_items"] == len(packet.items) - 1
 
 
 def test_non_object_provider_error_is_saved_without_crashing(tmp_path, monkeypatch):
