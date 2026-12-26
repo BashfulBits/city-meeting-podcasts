@@ -1,13 +1,13 @@
 name: LLM token-budget monitor
 
-# Reads the v2 dispatch Worker's per-route failure counts near the end of each UTC day (they reset
-# at 00:00 UTC) and keeps one rolling issue with token-budget and request-shape findings: replies
+# Reads the v2 dispatch Worker's per-route failure counts and usage for the previous, complete UTC
+# day (the Worker keeps a week) and keeps one rolling issue with token-budget and request-shape findings: replies
 # cut off at their output limit, 200s without usable JSON, our own token-rate 429s, and oversized
 # inputs. Each finding names the lanes involved and the config key that would correct it; the
 # workflow never changes config. The issue closes itself on a day with no findings.
 on:
   schedule:
-    - cron: "11 23 * * *"
+    - cron: "11 1 * * *" # GitHub may start it hours late; it always reads yesterday
   workflow_dispatch: {}
 
 permissions:
@@ -64,5 +64,5 @@ jobs:
               gh issue create --title "$TITLE" --body-file body.md
             fi
           elif [ -n "$existing" ]; then
-            gh issue close "$existing" --comment "No token-budget findings on this UTC day. Run: $RUN_URL"
+            gh issue close "$existing" --comment "No token-budget findings on the previous UTC day. Run: $RUN_URL"
           fi

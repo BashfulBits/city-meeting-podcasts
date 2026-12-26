@@ -4966,8 +4966,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
    * (over-reservation that wastes TPM admission), output above it (reservation too small), and
    * calls near the Worker's response ceiling (a slow route or runaway reasoning).
    */
-  _usageToday(sql, now) {
-    const today = new Date(now).toISOString().slice(0, 10);
+  _usageToday(sql, today) {
     const packed = this._packed();
     const rows = packed
       ? Array.from({ length: TELEMETRY_SHARDS }, (_, index) => Object.values(packed.shard(index).usage))
@@ -5708,14 +5707,14 @@ export class LLMSchedulerDO extends DurableObjectBase {
    * `budget_exhausted` (or HTTP 429 when there is none). The counters live in memory: a DO that is
    * evicted starts a fresh day's count, which only ever errs toward allowing a few more.
    */
-  async detailedStatsGuarded(now, limit = 20, { failureClasses = null } = {}) {
+  async detailedStatsGuarded(now, limit = 20, { failureClasses = null, utcDay = null } = {}) {
     const day = new Date(now).toISOString().slice(0, 10);
     if (this._detailedStatsDay !== day) {
       this._detailedStatsDay = day;
       this._detailedStatsComputed = 0;
     }
     this._detailedStatsCache ??= new Map();
-    const key = JSON.stringify([limit, failureClasses || []]);
+    const key = JSON.stringify([limit, failureClasses || [], utcDay]);
     const hit = this._detailedStatsCache.get(key);
     const meta = (extra) => ({
       age_ms: hit ? now - hit.at : 0,
@@ -5751,7 +5750,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
     }
   }
 
-  async detailedStats(now, limit = 20, { failureClasses = null } = {}) {
+  /** `utcDay` picks which day's per-route failures and usage to return (kept for
+   * ATTEMPT_RETENTION_DAYS); queue and route state are always current. */
+  async detailedStats(now, limit = 20, { failureClasses = null, utcDay = null } = {}) {
     this._transactionSync(() => this._ensureQueuedJobCounter());
     const sql = this._getSql();
     const one = (query, ...args) => [...sql.exec(query, ...args)][0] || {};
@@ -5835,7 +5836,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
     const scheduler = one("SELECT * FROM scheduler WHERE id = 1");
     const lastClaimDiagnostics = parseJsonObject(scheduler.last_claim_diagnostics_json);
 
-    const today = new Date(now).toISOString().slice(0, 10);
+    const statsDay = utcDay || new Date(now).toISOString().slice(0, 10);
     // A caller that names failure classes (the budget monitor) gets every row of those classes,
     // up to FILTERED_FAILURE_LIMIT, so unrelated high-count rows cannot push them past `limit`.
     const classes = Array.isArray(failureClasses) && failureClasses.length ? failureClasses : null;
@@ -5844,7 +5845,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
     const routeFailures = packedState
       ? Array.from({ length: TELEMETRY_SHARDS }, (_, index) => Object.values(packedState.shard(index).failures))
         .flat()
-        .filter(cell => cell.utc_day === today && (!classes || classes.includes(cell.failure_class)))
+        .filter(cell => cell.utc_day === statsDay && (!classes || classes.includes(cell.failure_class)))
         .sort((a, b) => b.count - a.count)
         .slice(0, failureLimit)
         .map(({ utc_day, route_id, failure_class, count, last_status, last_seen_at, last_max_tokens_sent,
@@ -5857,7 +5858,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         WHERE utc_day = ?${classes ? ` AND failure_class IN (${classes.map(() => "?").join(",")})` : ""}
         ORDER BY count DESC
         LIMIT ?`,
-      today,
+      statsDay,
       ...(classes || []),
       failureLimit
     )];
@@ -5881,7 +5882,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
         all: routes.slice(0, limit),
       },
       route_failures: routeFailures,
-      usage_today: this._usageToday(sql, now),
+      stats_day: statsDay,
+      usage_today: this._usageToday(sql, statsDay),
       calibration: this._calibrationStats(sql),
       bundles: (() => {
         const active = [...this._activeBundles().values()];

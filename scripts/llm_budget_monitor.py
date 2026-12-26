@@ -47,6 +47,7 @@ import json
 import os
 import sys
 from collections.abc import Mapping
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin
@@ -94,7 +95,7 @@ STATS_CLASS_FILTER_LIMIT = 10
 STATS_FILTERED_ROW_LIMIT = 1000
 
 
-def fetch_stats(url: str, token: str) -> dict[str, Any]:
+def fetch_stats(url: str, token: str, utc_day: str) -> dict[str, Any]:
     classes = sorted(THRESHOLDS)
     # The Worker truncates the filter silently, so a class past its cap would vanish from the
     # report without any sign: fail instead of under-reporting.
@@ -108,12 +109,21 @@ def fetch_stats(url: str, token: str) -> dict[str, Any]:
         # Only the classes this report acts on: a filtered request returns up to
         # STATS_FILTERED_ROW_LIMIT rows of those classes, so unrelated high-count rows cannot
         # crowd them out of the window.
-        params={"detail": "1", "limit": "100", "failure_class": ",".join(classes)},
+        params={
+            "detail": "1",
+            "limit": "100",
+            "failure_class": ",".join(classes),
+            "utc_day": utc_day,
+        },
         headers={"Authorization": f"Bearer {token}"},
         timeout=60,
     )
     response.raise_for_status()
-    return response.json()
+    stats = response.json()
+    # A Worker that ignores utc_day answers with today's few hours: fail rather than report them.
+    if stats.get("stats_day") != utc_day:
+        raise RuntimeError(f"/v2/stats did not return UTC day {utc_day}; deploy the Worker first")
+    return stats
 
 
 def _has_token_quota(route: Mapping[str, Any]) -> bool:
@@ -361,18 +371,24 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", type=Path, help="write report.md and has_findings here")
     parser.add_argument("--stats-json", type=Path, help="read /v2/stats output from a file")
+    parser.add_argument(
+        "--day", help="UTC day to report, YYYY-MM-DD (default: yesterday, the last full day)"
+    )
     args = parser.parse_args(argv)
+    day = args.day or (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%d")
     if args.stats_json:
         stats = json.loads(args.stats_json.read_text())
     else:
         stats = fetch_stats(
-            os.environ["LLM_DISPATCH_V2_URL"], os.environ["LLM_DISPATCH_V2_AUTH_TOKEN"]
+            os.environ["LLM_DISPATCH_V2_URL"], os.environ["LLM_DISPATCH_V2_AUTH_TOKEN"], day
         )
     failures = list(stats.get("route_failures") or [])
     routes = json.loads(WORKER_CATALOG.read_text())["routes_by_id"]
     report, findings = build_report(
         failures, routes, load_lanes(), list(stats.get("usage_today") or [])
     )
+    if stats.get("stats_day"):
+        report = f"UTC day {stats['stats_day']}.\n\n{report}"
     print(report)
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)

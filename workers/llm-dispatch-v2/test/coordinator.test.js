@@ -5523,3 +5523,17 @@ test("pollBatch reports settled jobs' outcome facts and accumulated busy time", 
   assert.deepEqual(settled.response_timeout_routes, { r1: 2 });
   assert.deepEqual(settled.size_excluded_routes, ["r2"]);
 });
+
+test("detailedStats reads an earlier day's usage and failures when asked", async () => {
+  const { coordinator, sql } = makeCoordinator();
+  const now = Date.now();
+  const yesterday = new Date(now - 86_400_000).toISOString().slice(0, 10);
+  sql.exec(
+    "INSERT INTO attempt_usage (utc_day, purpose, route_id, calls) VALUES (?, 'r6-moments', 'route-a', 3)",
+    yesterday
+  );
+  const stats = await coordinator.detailedStats(now, 20, { utcDay: yesterday });
+  assert.equal(stats.stats_day, yesterday);
+  assert.deepEqual(stats.usage_today.map((row) => row.calls), [3]);
+  assert.deepEqual((await coordinator.detailedStats(now, 20)).usage_today, []);
+});

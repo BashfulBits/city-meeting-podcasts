@@ -763,6 +763,9 @@ export async function handleRequest(request, env) {
       .map((name) => name.trim())
       .filter((name) => /^[a-z0-9_]{1,64}$/.test(name))
       .slice(0, 10);
+    // `utc_day=YYYY-MM-DD` with detail=1 reads an earlier day's failures and usage.
+    const requestedDay = url.searchParams.get("utc_day") || "";
+    const utcDay = /^\d{4}-\d{2}-\d{2}$/.test(requestedDay) ? requestedDay : null;
     try {
       const snapshot = counterOnly
         ? await coordinator.rateFailureStats(Date.now())
@@ -775,7 +778,7 @@ export async function handleRequest(request, env) {
         : healthOnly
         ? await coordinator.healthStats(Date.now(), limit)
         : detailed
-        ? await coordinator.detailedStatsGuarded(Date.now(), limit, { failureClasses })
+        ? await coordinator.detailedStatsGuarded(Date.now(), limit, { failureClasses, utcDay })
         : await coordinator.stats(Date.now());
       if (snapshot?.ok === false) {
         return errorResponse(429, snapshot.error, snapshot.detail);
