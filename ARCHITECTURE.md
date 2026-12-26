@@ -876,7 +876,8 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   never use a turn: the job waits, however long. Learned ceilings only steer: a job they block on
   every route is tried anyway, and only configured limits make it `unadmissible`. A job that runs out
   of turns over size, timeouts or invalid replies fails as `split_required`. A lane that can still
-  make that packet smaller never sends it again unchanged: tags, moments, the chapter locator and
+  make that packet smaller never sends it again unchanged, and does the same after a content-policy
+  refusal, which one item's words can cause for the whole packet: tags, moments, the chapter locator and
   the judges split it (review/78 §8.3); chapter titles and the audit remedy do not yet.
 
   **Google Gemma TPM recovery** (review/56): a packet restricted to one Gemma 4 model with no
@@ -1964,7 +1965,8 @@ existing two Gemini keys, `output_context_limit: 1`, `hard_input_ceiling` 45,000
 published 50,000 TPM). It maps question keys to Google's `[A-Za-z0-9_-]{1,64}` charset and back,
 drops `criteria` from `noul`, and reads `total_input_tokens`. Shapes may define `authHeaders`,
 `normalizeReply` and `normalizeStatus`; `decisions` uses the last to report a quota 400 as 429 so it
-takes the rate path, while `classifyDecisions400` makes a safety block terminal, an input limit
+takes the rate path, while `classifyDecisions400` makes a safety block `content_policy_violation`
+(the packet's words, not the route's health), an input limit
 `route_input_limit`, a location refusal `upstream_capacity` (above) and a bad key or missing model
 `route_unavailable`. In Python,
 `DecisionBackend` (a `JevBackend` subclass with its own route and ceiling) is chosen by

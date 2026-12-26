@@ -3977,6 +3977,40 @@ test("output_budget_exhausted excludes the cut-off route and fails once no route
   assert.equal(afterSecond.terminal_reason, "split_required");
 });
 
+test("a packet every route refuses for content fails as content_policy_violation", async () => {
+  const route = (id) => ({
+    route_id: id, model: "zai/glm-5.3-flash", provider: "nvidia", input_context_limit: 100000,
+    output_context_limit: 4096, rpm: 10, concurrency: 1, free: true,
+  });
+  const catalog = {
+    routes_by_id: { key_a: route("key_a"), key_b: route("key_b") },
+    model_routes_map: { "zai/glm-5.3-flash": ["key_a", "key_b"] },
+    model_aliases: {},
+    route_model_aliases: {},
+  };
+  const { coordinator, sql } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: catalog });
+  const now = Date.now();
+  await coordinator.enqueueBatch([{
+    id: "j-block", idempotency_key: "idem-block", request_digest: "digest-block",
+    policy_json: JSON.stringify({ allowed_models: ["zai/glm-5.3-flash"], allow_paid: false }),
+    prompt_family: "judge", input_token_estimate: 500, max_output_token_estimate: 100,
+    payload_key: "payloads/j-block/request.json",
+  }]);
+  for (let step = 0; step < 2; step += 1) {
+    const claim = await coordinator.claimDispatchWindow(now + step * 1000, 10);
+    assert.equal(claim.jobs.length, 1);
+    await coordinator.completeBatch(claim.bundle_id, claim.execution_token, [{
+      job_id: "j-block", lease_token: claim.jobs[0].lease_token, attempt_id: `att-block-${step}`,
+      planned_at: claim.jobs[0].not_before_at, actual_start_at: now + step * 1000,
+      actual_end_at: now + step * 1000 + 500, outcome: "retryable_error",
+      provider_status_code: 400, failure_class: "content_policy_violation",
+    }]);
+  }
+  const row = [...sql.exec("SELECT state, terminal_reason FROM jobs WHERE id = 'j-block'")][0];
+  assert.equal(row.state, "failed");
+  assert.equal(row.terminal_reason, "content_policy_violation");
+});
+
 test("usage_today keeps a retired job's lane and leaves unmeasured calls out of the percentiles", async () => {
   const { coordinator, sql } = makeCoordinator();
   const now = Date.now();

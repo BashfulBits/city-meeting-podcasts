@@ -1536,3 +1536,23 @@ def test_a_split_required_packet_is_refused_unchanged_only_while_it_can_shrink()
     assert needs_split(storage, handle.recipe_hash) is True
     assert terminal_failure_retry_allowed(storage, handle.recipe_hash, splittable=True) is False
     assert terminal_failure_retry_allowed(storage, handle.recipe_hash) is True
+
+
+def test_a_content_block_splits_a_packet_that_can_shrink():
+    from citypods.compute.llm import LLMDispatchTerminalError
+    from citypods.compute.llm_deferred import needs_split
+
+    storage = MemStorage()
+    handle = _pending_handle("recipe-blocked")
+    write_deferred(storage, handle.recipe_hash, handle, now=NOW)
+    snapshot = load_deferred_snapshot(storage, now=NOW)
+
+    error = LLMDispatchTerminalError(
+        "failed", terminal_reason="content_policy_violation", diagnostic={"status": 400}
+    )
+    discard_terminal_failure(storage, snapshot, handle, error, now=NOW)
+
+    assert needs_split(storage, handle.recipe_hash) is True
+    assert terminal_failure_retry_allowed(storage, handle.recipe_hash, splittable=True) is False
+    # A single-item packet keeps the ordinary retry budget.
+    assert terminal_failure_retry_allowed(storage, handle.recipe_hash) is True
