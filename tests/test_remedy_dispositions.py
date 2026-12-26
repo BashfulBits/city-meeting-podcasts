@@ -227,3 +227,14 @@ def test_standing_rule_drops_later_recordings_and_yields_to_a_label_decision(tmp
         "b": {"body": "Arts Spanish", "episodes": [later]},
     }
     assert set(drop_decided_rows(rows, index, "k")) == {"b"}
+
+
+def test_rules_are_ordered_by_date_and_match_doubled_labels(tmp_path):
+    base = {"source_key": "k", "pattern": "^council$", "rationale": "r", "approval_ref": "test"}
+    newer = {**base, "disposition": "excluded", "decided_at": "2026-12-26"}
+    older = {**base, "disposition": "archive_only", "decided_at": "2026-12-25"}
+    _write_config(tmp_path, [])
+    path = tmp_path / "config" / "remedy_dispositions.yml"
+    path.write_text(path.read_text() + yaml.safe_dump({"rules": [newer, older]}))
+    index = load_dispositions(tmp_path)
+    assert blocking_disposition(index, "k", "Council Council").disposition == "excluded"

@@ -90,7 +90,9 @@ class DispositionIndex:
         return tuple(
             rule
             for rule in self.rules
-            if rule.source_key == source_key and re.search(rule.body, label, re.IGNORECASE)
+            if rule.source_key == source_key
+            # The collapsed form too, so a doubled label matches like a single one.
+            and any(re.search(rule.body, text, re.IGNORECASE) for text in (label, key))
         )
 
     def latest(self, source_key: str, label: str) -> RecordedDisposition | None:
@@ -193,7 +195,13 @@ def load_dispositions(repo_root: str | Path = ".") -> DispositionIndex:
         for key, entries in grouped.items()
     }
     return DispositionIndex(
-        ordered, tuple(_parse_rule(item, position) for position, item in enumerate(rules))
+        ordered,
+        tuple(
+            sorted(
+                (_parse_rule(item, position) for position, item in enumerate(rules)),
+                key=lambda rule: rule.decided_at,
+            )
+        ),
     )
 
 
