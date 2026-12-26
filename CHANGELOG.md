@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **LLM budget monitor: a whole day.** The monitor now reports the previous UTC day instead of the
+  few hours GitHub's late cron start happened to cover. `/v2/stats?detail=1` takes `utc_day`.
+
+- **LLM dispatch: gateway logs name the job.** Calls through AI Gateway now carry
+  `cf-aig-metadata` with the job id, purpose and attempt, so a logged failure can be traced to its
+  job.
+
 - **Judging: keep answers from a looping reply.** A judge reply that repeats question ids no longer
   fails as a whole. Identical repeats count once, ids answered two ways are asked again, and the
   rest are recorded.
