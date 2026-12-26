@@ -739,17 +739,24 @@ export async function handleRequest(request, env) {
   // queue diagnosis is deliberate opt-in: it can inspect retained work and must never become a
   // scheduled telemetry dependency again.
   if (request.method === "GET" && path === "/v2/stats") {
-    const limit = Math.min(Math.max(Number(url.searchParams.get("limit")) || 20, 1), 100);
     const detailed = url.searchParams.get("detail") === "1";
     const counterOnly = url.searchParams.get("rate_failures") === "1";
     const availabilityOnly = url.searchParams.get("availability_failures") === "1";
     const routesOnly = url.searchParams.get("routes") === "1";
     // Reads every queued job: for the daily no-route report only.
     const noRouteOnly = url.searchParams.get("no_route") === "1";
-    const modes = [counterOnly, availabilityOnly, detailed, routesOnly, noRouteOnly];
+    const healthOnly = url.searchParams.get("health") === "1";
+    const modes = [
+      counterOnly, availabilityOnly, detailed, routesOnly, noRouteOnly, healthOnly,
+    ];
     if (modes.filter(Boolean).length > 1) {
       return errorResponse(400, "invalid_request", "stats modes conflict");
     }
+    // Health lists every route category by default (the catalog is small); other modes keep
+    // their existing display default of 20.
+    const limit = Math.min(
+      Math.max(Number(url.searchParams.get("limit")) || (healthOnly ? 100 : 20), 1), 100
+    );
     // `failure_class=a,b` restricts route_failures to those classes (at most 10 names).
     const failureClasses = (url.searchParams.get("failure_class") || "")
       .split(",")
@@ -765,6 +772,8 @@ export async function handleRequest(request, env) {
         ? await coordinator.routeInventoryStats(Date.now(), limit)
         : noRouteOnly
         ? await coordinator.noRouteReport(Date.now())
+        : healthOnly
+        ? await coordinator.healthStats(Date.now(), limit)
         : detailed
         ? await coordinator.detailedStatsGuarded(Date.now(), limit, { failureClasses })
         : await coordinator.stats(Date.now());

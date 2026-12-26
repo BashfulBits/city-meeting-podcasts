@@ -141,6 +141,8 @@ async function exerciseAll(fixture) {
   recorder.start();
   await run("enqueueBatch", () => coordinator.enqueueBatch(jobs));
   await run("stats", () => coordinator.stats(now));
+  // Categorized health view: bounded like stats() + route inventory + today's failure cells.
+  await run("healthStats", () => coordinator.healthStats(now, 100));
   // The cheap route view that replaced polling the detailed snapshot (2026-10-13 read-quota outage).
   await run("routeInventoryStats", () => coordinator.routeInventoryStats(now, 100));
   await run("rateFailureStats", () => coordinator.rateFailureStats(now));

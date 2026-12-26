@@ -1008,9 +1008,34 @@ snapshot. `/v2/stats?detail=1` scans every retained and queued job (about 80,000
 production), so it is metered: a copy younger than `DETAILED_STATS_CACHE_SECONDS` (300) is served
 as is, at most `DETAILED_STATS_MAX_PER_UTC_DAY` (24) fresh snapshots are computed a day, and past
 that the last copy is returned marked `cached.budget_exhausted` (HTTP 429 when there is none). The
-three modes are mutually exclusive. On 2026-10-13 an evaluation polling the detailed snapshot before
+modes are mutually exclusive. On 2026-10-13 an evaluation polling the detailed snapshot before
 each request read 4.65 million rows in three hours and exhausted the free tier's 5,000,000 daily
 rows, so the Worker refused every call until 00:00 UTC.
+
+`/v2/stats?health=1` is the bounded categorized health view used by the daily
+`llm-worker-health-report.yml` workflow (`scripts/llm_worker_health.py`). It reuses the same
+snapshot, route inventory and today's failure cells: each catalog route is classified as healthy,
+backoff (route gone, rate-limit or capacity buffer, account/health/authority pause), exhausted
+(daily or provider-pool quota), paused (operator route/provider pause), stood down (`rpd: 0`),
+misconfigured (missing credential or catalog route), or half-open (health-ladder probe due);
+ledger routes no longer in the catalog are reported as retired. A global pause is reported as its
+own finding and does not hide the routes' real categories. The report adds queued jobs by lane
+with oldest age and the models each lane's queued jobs can use (from the same partial-index scan
+as `pending`, using the job's recorded `queue_models`, plus counts for legacy jobs with no
+recorded models and for jobs indexed as unroutable), says whether a healthy route serves each
+model in any catalog pool, and adds
+the last empty-claim diagnostics, decision-batch queues, active and expired bundles/leases, today's
+`route_failures` rows, row-budget and ingress state, unconfigured provider accounts, and
+prioritized findings. Every finding carries its evidence and concrete actions (Worker API requests
+with bodies and preconditions, waits until a known reset/recovery time, or config/human steps)
+plus verification; actions that mutate Worker state say whether they are safe to automate. The
+unblock action targets the authenticated `POST /v2/routes:unblock` repair endpoint, which clears a
+route's stale cooldown while keeping its health-ladder entry so one half-open probe runs.
+Identical actions shared by overlapping findings are collapsed into the first finding that lists
+them, with later findings pointing back to it. Generating the report performs no writes and no
+retained-history scan. The workflow opens/updates one rolling issue and uploads
+`report.md`/`report.json` as an artifact, but it never executes the suggested actions itself, so
+a scheduled remediation agent can dry-run and review them first.
 
 A 10,000-row account reserve caps enqueue and optional-write admission at 90,000. Before each claim, the coordinator
 reserves 28 rows per active leased job, 8 per active bundle, and worst-case headroom for the next
