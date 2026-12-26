@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Unexpected-body remedies are no longer discarded at verification.** The full test suite had
+  outgrown its 9-minute limit, so accepted label fixes were reverted and no pull request opened.
+
 - **The daily audit parses each record store once.** Feeds that share a source now reuse
   the parsed records; re-parsing them for every feed was most of the run time.
 
