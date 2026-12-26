@@ -270,6 +270,7 @@ def clear_state_dirty(state_dir: Path, *paths: str | Path) -> None:
 GLOBAL_CONTROL_PREFIXES: tuple[str, ...] = (
     "run_summary.json",
     "run_events/",
+    "membership/",
     "source_refresh.json",
     "asr_runtime_log.json",
     "transcript_quality_log.json",
@@ -1436,6 +1437,86 @@ def push_records_merged(
         return _push_one(dirty_source_keys[0])
     finally:
         gc.collect()
+
+
+def _fetch_remote_membership(storage, city_slug: str):
+    """Read one remote membership ledger; ``{}`` means absent, ``None`` means unreadable."""
+    from citypods.membership import MembershipStore
+
+    key = f"{STATE_PREFIX}/membership/{city_slug}.json"
+    try:
+        present = any(name == key for name, _ in storage.list_objects(key))
+    except Exception:  # noqa: BLE001 — let the caller skip rather than clobber
+        return None
+    if not present:
+        return MembershipStore(city=city_slug, claims=[])
+    with tempfile.TemporaryDirectory() as td:
+        dest = Path(td) / "membership.json"
+        if not storage.get_file(key, dest):
+            return None
+        try:
+            return MembershipStore.from_dict(json.loads(dest.read_text()))
+        except (OSError, ValueError, TypeError):
+            return None
+
+
+def push_membership_merged(storage, state_dir: Path, *, log=None) -> int:
+    """Union local membership claims with the remote ledger and upload under a write lock.
+
+    Concurrent scoped shards may each add claims for the same city.  Merging the remote claims
+    before uploading keeps every producer's claims; the per-city lease serializes the upload.
+    """
+    if not _supported(storage) or not hasattr(storage, "put_file"):
+        return 0
+    state_dir = Path(state_dir)
+    membership_dir = state_dir / "membership"
+    if not membership_dir.is_dir():
+        return 0
+    from citypods.membership import (
+        MembershipStore,
+        load_membership,
+        membership_path,
+        save_membership,
+    )
+
+    paths = sorted(path for path in membership_dir.glob("*.json") if path.is_file())
+    if not paths:
+        return 0
+    emit = log or (lambda msg: print(msg, flush=True))
+    pushed = 0
+    for path in paths:
+        slug = path.stem
+        try:
+            with record_write_lock(storage, f"membership/{slug}", log=emit) as assert_held:
+                remote = _fetch_remote_membership(storage, slug)
+                if remote is None:
+                    emit(
+                        f"state: WARNING remote membership ledger for {slug} unreadable; "
+                        "skipping push"
+                    )
+                    continue
+                local = load_membership(state_dir, slug)
+                merged = MembershipStore(city=slug, claims=[])
+                merged.add(remote.claims)
+                merged.add(local.claims)
+                save_membership(state_dir, merged)
+                assert_held()
+                storage.put_file(
+                    f"{STATE_PREFIX}/membership/{slug}.json",
+                    membership_path(state_dir, slug),
+                    "application/json",
+                )
+                pushed += 1
+        except TransientStateSyncError as exc:
+            emit(f"state: WARNING {exc}; skipping membership push")
+    if pushed:
+        publish_manifest_entries(
+            storage,
+            state_dir,
+            [f"membership/{path.stem}.json" for path in paths],
+            log=emit,
+        )
+    return pushed
 
 
 def _select_dirty_source_keys(state_dir: Path, source_keys, filename: str) -> list[str]:

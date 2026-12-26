@@ -10,4 +10,7 @@ aux_source:
   granicus_base: https://pflugerville.granicus.com
   view_id: 1
   backfill_since: '2010-01-01'
+membership_provider: legistar
+membership_source:
+  calendar_url: https://pflugerville.legistar.com/Calendar.aspx
 state: TX

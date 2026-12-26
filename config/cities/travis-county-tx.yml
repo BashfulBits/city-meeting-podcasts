@@ -4,3 +4,6 @@ colors:
 - '#2e4b58'
 meetings_url: https://www.traviscountytx.gov/commissioners-court
 state: TX
+membership_provider: iqm2
+membership_source:
+  boards_url: https://traviscountytx.iqm2.com/Citizens/Board

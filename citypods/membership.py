@@ -1,0 +1,823 @@
+"""Canonical city board membership: provider scraping, document evidence, and queries.
+
+Providers opt in with the ``membership`` capability.  A city entity can configure one
+legacy ``membership_provider`` / ``membership_source`` pair or an ordered
+``membership_sources`` list.  Multiple sources are merged so a portal that lacks a body
+(such as a Granicus boards portal without City Council) can be combined with a
+Legistar API that has City Council.
+
+All producers push observations through this module:
+
+* :func:`sync_city_membership` fetches configured provider sources and records terms.
+* :func:`ingest_document_roster` records names parsed from an agenda or minutes document.
+* :func:`query_members` answers "who sat on this body on this date?" from the merged
+  canonical ledger.  Consumers must use this API rather than reading the state file.
+
+The ledger is stored at ``<state_dir>/membership/<city>.json`` and is append-only for
+claims.  A claim is one source's statement about a person on a body: a provider term
+(with optional start/end dates) or a dated document observation (present/absent).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import tempfile
+import threading
+from collections.abc import Iterable, Mapping
+from contextlib import contextmanager
+from dataclasses import dataclass, field, replace
+from datetime import date
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+from citypods.bodies import body_key
+from citypods.models import City, MembershipRecord
+from citypods.providers import get_provider
+from citypods.providers.base import ProviderError
+
+MEMBERSHIP_VERSION = 1
+MEMBERSHIP_DIR = "membership"
+DOCUMENT_MEMBERSHIP_LOOKBACK_DAYS = 90
+_ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060]")
+_NAME_PUNCT_RE = re.compile(r"[^a-z0-9\s]")
+_TERM_SOURCE_KINDS = frozenset({"provider", "ballotpedia"})
+_SOURCE_PRIORITY = {"provider": 0, "ballotpedia": 1, "minutes": 2, "agenda": 3}
+_LOCKS: dict[Path, threading.RLock] = {}
+_LOCKS_GUARD = threading.Lock()
+_STATE_NAMES = {
+    "AL": "Alabama",
+    "AK": "Alaska",
+    "AZ": "Arizona",
+    "AR": "Arkansas",
+    "CA": "California",
+    "CO": "Colorado",
+    "CT": "Connecticut",
+    "DE": "Delaware",
+    "DC": "District of Columbia",
+    "FL": "Florida",
+    "GA": "Georgia",
+    "HI": "Hawaii",
+    "ID": "Idaho",
+    "IL": "Illinois",
+    "IN": "Indiana",
+    "IA": "Iowa",
+    "KS": "Kansas",
+    "KY": "Kentucky",
+    "LA": "Louisiana",
+    "ME": "Maine",
+    "MD": "Maryland",
+    "MA": "Massachusetts",
+    "MI": "Michigan",
+    "MN": "Minnesota",
+    "MS": "Mississippi",
+    "MO": "Missouri",
+    "MT": "Montana",
+    "NE": "Nebraska",
+    "NV": "Nevada",
+    "NH": "New Hampshire",
+    "NJ": "New Jersey",
+    "NM": "New Mexico",
+    "NY": "New York",
+    "NC": "North Carolina",
+    "ND": "North Dakota",
+    "OH": "Ohio",
+    "OK": "Oklahoma",
+    "OR": "Oregon",
+    "PA": "Pennsylvania",
+    "RI": "Rhode Island",
+    "SC": "South Carolina",
+    "SD": "South Dakota",
+    "TN": "Tennessee",
+    "TX": "Texas",
+    "UT": "Utah",
+    "VT": "Vermont",
+    "VA": "Virginia",
+    "WA": "Washington",
+    "WV": "West Virginia",
+    "WI": "Wisconsin",
+    "WY": "Wyoming",
+}
+
+
+def _clean_text(value: object) -> str:
+    return re.sub(r"\s+", " ", _ZERO_WIDTH_RE.sub("", str(value or ""))).strip()
+
+
+def _name_key(name: str) -> str:
+    cleaned = _NAME_PUNCT_RE.sub(" ", _clean_text(name).casefold())
+    return " ".join(cleaned.split())
+
+
+def _claim_date(value: object) -> date | None:
+    if isinstance(value, date):
+        return value
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None
+
+
+@dataclass(frozen=True)
+class MembershipClaim:
+    """One source's statement about a person's membership or attendance on a body."""
+
+    city: str
+    body: str
+    full_name: str
+    title: str = ""
+    start_date: date | None = None
+    end_date: date | None = None
+    observed_on: date | None = None
+    person_id: str | None = None
+    member_type: str = ""
+    source_kind: str = "provider"
+    source: str = ""
+    source_url: str | None = None
+    status: str = ""
+    evidence: str = ""
+
+    def key(self) -> tuple:
+        return (
+            _body_key(self.body),
+            _name_key(self.full_name),
+            self.start_date,
+            self.end_date,
+            self.observed_on,
+            self.source_kind,
+            self.source,
+            self.status,
+            self.source_url or "",
+            _clean_text(self.title).casefold(),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "city": self.city,
+            "body": self.body,
+            "full_name": self.full_name,
+            "title": self.title,
+            "start_date": self.start_date.isoformat() if self.start_date else None,
+            "end_date": self.end_date.isoformat() if self.end_date else None,
+            "observed_on": self.observed_on.isoformat() if self.observed_on else None,
+            "person_id": self.person_id,
+            "member_type": self.member_type,
+            "source_kind": self.source_kind,
+            "source": self.source,
+            "source_url": self.source_url,
+            "status": self.status,
+            "evidence": self.evidence,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> MembershipClaim:
+        return cls(
+            city=str(data.get("city") or ""),
+            body=str(data.get("body") or ""),
+            full_name=str(data.get("full_name") or ""),
+            title=str(data.get("title") or ""),
+            start_date=_claim_date(data.get("start_date")),
+            end_date=_claim_date(data.get("end_date")),
+            observed_on=_claim_date(data.get("observed_on")),
+            person_id=(str(data["person_id"]) if data.get("person_id") not in (None, "") else None),
+            member_type=str(data.get("member_type") or ""),
+            source_kind=str(data.get("source_kind") or "provider"),
+            source=str(data.get("source") or ""),
+            source_url=(str(data["source_url"]) if data.get("source_url") else None),
+            status=str(data.get("status") or ""),
+            evidence=str(data.get("evidence") or ""),
+        )
+
+
+@dataclass(frozen=True)
+class CanonicalMember:
+    """One merged person/body membership as returned by :func:`query_members`."""
+
+    city: str
+    body: str
+    full_name: str
+    title: str = ""
+    start_date: date | None = None
+    end_date: date | None = None
+    observed_on: date | None = None
+    person_id: str | None = None
+    member_type: str = ""
+    status: str = ""
+    sources: tuple[str, ...] = ()
+    source_urls: tuple[str, ...] = ()
+
+
+@dataclass
+class MembershipStore:
+    """Append-only canonical membership claims for one city."""
+
+    city: str
+    claims: list[MembershipClaim] = field(default_factory=list)
+    _keys: set[tuple] = field(default_factory=set, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        if not self._keys:
+            self._keys = {claim.key() for claim in self.claims}
+
+    def add(self, claims: Iterable[MembershipClaim]) -> int:
+        added = 0
+        for claim in claims:
+            key = claim.key()
+            if key in self._keys:
+                continue
+            self._keys.add(key)
+            self.claims.append(claim)
+            added += 1
+        return added
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "version": MEMBERSHIP_VERSION,
+            "city": self.city,
+            "claims": [claim.to_dict() for claim in self.claims],
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> MembershipStore:
+        raw_claims = data.get("claims") if isinstance(data, Mapping) else []
+        claims = [
+            MembershipClaim.from_dict(row)
+            for row in (raw_claims if isinstance(raw_claims, list) else [])
+            if isinstance(row, Mapping)
+        ]
+        return cls(city=str(data.get("city") or ""), claims=claims)
+
+
+def _body_key(body: str | None) -> str:
+    return body_key(body)
+
+
+def membership_path(state_dir: str | Path, city_slug: str) -> Path:
+    """Return the canonical ledger path for one city entity."""
+    safe = re.sub(r"[^a-z0-9-]+", "-", city_slug.strip().lower()).strip("-")
+    if not safe:
+        raise ValueError("membership city slug must be a non-empty string")
+    return Path(state_dir) / MEMBERSHIP_DIR / f"{safe}.json"
+
+
+def load_membership(state_dir: str | Path, city_slug: str) -> MembershipStore:
+    path = membership_path(state_dir, city_slug)
+    if not path.exists():
+        return MembershipStore(city=city_slug, claims=[])
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError, TypeError):
+        return MembershipStore(city=city_slug, claims=[])
+    store = MembershipStore.from_dict(data)
+    if not store.city:
+        store.city = city_slug
+    return store
+
+
+@contextmanager
+def _ledger_lock(path: Path):
+    """Serialize ledger mutations across threads and processes for one city file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with _LOCKS_GUARD:
+        local = _LOCKS.setdefault(path, threading.RLock())
+    with local:
+        lock_path = path.with_name(path.name + ".lock")
+        with lock_path.open("a+") as handle:
+            try:
+                import fcntl
+            except ImportError:  # pragma: no cover - non-POSIX fallback
+                fcntl = None
+            if fcntl is not None:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                if fcntl is not None:
+                    try:
+                        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+                    except OSError:
+                        pass
+
+
+def _write_membership_file(path: Path, store: MembershipStore) -> None:
+    """Write one ledger atomically with a unique temp file (safe for concurrent sync)."""
+    payload = json.dumps(store.to_dict(), sort_keys=True, indent=2) + "\n"
+    descriptor, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(descriptor, "w") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def _mark_membership_dirty(state_dir: str | Path, path: Path) -> None:
+    try:
+        from citypods.statesync import mark_state_dirty  # local import breaks a cycle
+
+        mark_state_dirty(Path(state_dir), path.relative_to(Path(state_dir)))
+    except (OSError, ValueError):
+        pass
+
+
+def save_membership(state_dir: str | Path, store: MembershipStore) -> Path:
+    path = membership_path(state_dir, store.city)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with _ledger_lock(path):
+        _write_membership_file(path, store)
+    _mark_membership_dirty(state_dir, path)
+    return path
+
+
+def _city_sources(city: City) -> list[tuple[str, dict]]:
+    raw = getattr(city, "membership_sources", None) or []
+    if raw:
+        return [
+            (str(item["provider"]), dict(item["source"]))
+            for item in raw
+            if isinstance(item, Mapping)
+            and item.get("provider")
+            and isinstance(item.get("source"), dict)
+        ]
+    if city.membership_provider and city.membership_source:
+        return [(city.membership_provider, dict(city.membership_source))]
+    return []
+
+
+def ballotpedia_city_page_url(city: City) -> str | None:
+    """Best-effort Ballotpedia city page from a city's author and state."""
+    author = _clean_text(city.podcast_author or "")
+    name = ""
+    state_code = ""
+    if "," in author:
+        raw_name, raw_state = author.rsplit(",", 1)
+        name = _clean_text(raw_name)
+        state_code = _clean_text(raw_state).upper()
+        for prefix in ("City of ", "Town of ", "Village of "):
+            if name.casefold().startswith(prefix.casefold()):
+                name = name[len(prefix) :].strip()
+    if not name:
+        slug = city.city_entity or city.slug
+        pieces = slug.rsplit("-", 1)
+        if len(pieces) == 2 and len(pieces[1]) == 2 and city.state:
+            name = " ".join(word.capitalize() for word in pieces[0].split("-"))
+            state_code = city.state.upper()
+    state_name = _STATE_NAMES.get(state_code) or _clean_text(city.state or "")
+    if not name or not state_name or name.casefold().endswith(" county"):
+        return None
+    page = f"{name.replace(' ', '_')},_{state_name.replace(' ', '_')}"
+    return f"https://ballotpedia.org/{quote(page, safe=',_-')}"
+
+
+def _city_membership_sources(city: City) -> list[tuple[str, dict]]:
+    """Configured sources, or Ballotpedia as a last-resort city council check."""
+    sources = _city_sources(city)
+    if sources:
+        return sources
+    url = ballotpedia_city_page_url(city)
+    if url:
+        return [("ballotpedia", {"page_url": url})]
+    return []
+
+
+def _record_sources(record: MembershipRecord) -> tuple[str, ...]:
+    names = [record.provider, *record.sources]
+    return tuple(dict.fromkeys(name for name in names if name))
+
+
+def _record_richness(record: MembershipRecord) -> tuple[int, int]:
+    return (
+        int(record.start_date is not None)
+        + int(record.end_date is not None)
+        + int(bool(record.title))
+        + int(bool(record.person_id)),
+        len(record.member_type),
+    )
+
+
+def _terms_overlap(left: MembershipRecord, right: MembershipRecord) -> bool:
+    if left.start_date and right.end_date and left.start_date > right.end_date:
+        return False
+    if right.start_date and left.end_date and right.start_date > left.end_date:
+        return False
+    left_title = _clean_text(left.title).casefold()
+    right_title = _clean_text(right.title).casefold()
+    return not left_title or not right_title or left_title == right_title
+
+
+def _merge_record_pair(left: MembershipRecord, right: MembershipRecord) -> MembershipRecord:
+    base, other = (
+        (left, right) if _record_richness(left) >= _record_richness(right) else (right, left)
+    )
+    sources = tuple(dict.fromkeys((*_record_sources(left), *_record_sources(right))))
+    return replace(
+        base,
+        title=base.title or other.title,
+        start_date=base.start_date or other.start_date,
+        end_date=base.end_date if base.end_date is not None else other.end_date,
+        person_id=base.person_id or other.person_id,
+        member_type=base.member_type or other.member_type,
+        source_url=base.source_url or other.source_url,
+        sources=sources,
+    )
+
+
+def merge_membership_records(records: Iterable[MembershipRecord]) -> list[MembershipRecord]:
+    """Merge overlapping terms for the same person/body from multiple providers.
+
+    Exact duplicates collapse.  Terms with disjoint dates stay separate so a person's
+    historical terms remain queryable.  Provider order does not decide authority: the
+    record with more complete fields supplies the display values, and every contributing
+    provider is retained in ``sources``.
+    """
+    merged: list[MembershipRecord] = []
+    seen_exact: set[tuple] = set()
+    for raw in records:
+        if not raw.body or not raw.full_name:
+            continue
+        marker = (
+            _body_key(raw.body),
+            _name_key(raw.full_name),
+            raw.title.strip().casefold(),
+            raw.start_date,
+            raw.end_date,
+            raw.person_id,
+            _record_sources(raw),
+        )
+        if marker in seen_exact:
+            continue
+        seen_exact.add(marker)
+        natural = (_body_key(raw.body), _name_key(raw.full_name))
+        target_index = None
+        for index, existing in enumerate(merged):
+            if (_body_key(existing.body), _name_key(existing.full_name)) != natural:
+                continue
+            if _terms_overlap(existing, raw):
+                target_index = index
+                break
+        if target_index is None:
+            merged.append(raw)
+        else:
+            merged[target_index] = _merge_record_pair(merged[target_index], raw)
+    return sorted(merged, key=lambda row: (_body_key(row.body), _name_key(row.full_name)))
+
+
+def fetch_city_membership(city: City) -> list[MembershipRecord]:
+    """Fetch and merge normalized board/commission members for one configured city.
+
+    Each configured source is best effort: a source that fails or has no membership
+    capability is skipped and the other sources still contribute.  Returns an empty list
+    when the city has no membership source.
+    """
+    records: list[MembershipRecord] = []
+    for provider_name, source in _city_membership_sources(city):
+        provider = get_provider(provider_name)
+        if "membership" not in getattr(provider, "capabilities", frozenset()):
+            continue
+        fetch = getattr(provider, "fetch_membership", None)
+        if not callable(fetch):
+            continue
+        try:
+            fetched = fetch(source)
+        except ProviderError:
+            continue
+        records.extend(
+            replace(
+                row,
+                provider=row.provider or provider_name,
+                sources=_record_sources(row) or (provider_name,),
+            )
+            for row in (fetched or [])
+        )
+    return merge_membership_records(records)
+
+
+def _claim_from_record(
+    city_slug: str, record: MembershipRecord, provider_name: str
+) -> MembershipClaim:
+    return MembershipClaim(
+        city=city_slug,
+        body=_clean_text(record.body),
+        full_name=_clean_text(record.full_name),
+        title=_clean_text(record.title),
+        start_date=record.start_date,
+        end_date=record.end_date,
+        observed_on=record.observed_on,
+        person_id=record.person_id,
+        member_type=_clean_text(record.member_type),
+        source_kind="provider",
+        source=provider_name,
+        source_url=record.source_url,
+    )
+
+
+def add_membership_claims(
+    state_dir: str | Path, city_slug: str, claims: Iterable[MembershipClaim]
+) -> int:
+    """Append claims through the module API and return how many were new."""
+    path = membership_path(state_dir, city_slug)
+    with _ledger_lock(path):
+        store = load_membership(state_dir, city_slug)
+        added = store.add(claims)
+        if added:
+            _write_membership_file(path, store)
+            _mark_membership_dirty(state_dir, path)
+    return added
+
+
+def ingest_provider_membership(
+    state_dir: str | Path,
+    city_slug: str,
+    records: Iterable[MembershipRecord],
+    *,
+    provider: str,
+) -> int:
+    """Record provider roster records as canonical membership claims."""
+    claims = [
+        _claim_from_record(city_slug, row, row.provider or provider)
+        for row in records
+        if row.body and row.full_name
+    ]
+    return add_membership_claims(state_dir, city_slug, claims)
+
+
+def ingest_document_roster(
+    state_dir: str | Path,
+    city_slug: str,
+    body: str | None,
+    observed_on: date,
+    rows: Iterable[Mapping[str, Any] | str],
+    *,
+    source_kind: str,
+    source_url: str | None = None,
+) -> int:
+    """Record names parsed from one agenda or minutes document."""
+    body_name = _clean_text(body)
+    if not body_name:
+        return 0
+    claims: list[MembershipClaim] = []
+    for raw in rows:
+        if isinstance(raw, str):
+            name = _clean_text(raw)
+            row: Mapping[str, Any] = {}
+        elif isinstance(raw, Mapping):
+            row = raw
+            name = _clean_text(row.get("name") or row.get("full_name") or "")
+        else:
+            continue
+        if not name:
+            continue
+        section = _clean_text(row.get("section")).casefold()
+        if section == "staff":
+            continue
+        claims.append(
+            MembershipClaim(
+                city=city_slug,
+                body=body_name,
+                full_name=name,
+                observed_on=observed_on,
+                source_kind=source_kind,
+                source=source_kind,
+                source_url=source_url,
+                status=_clean_text(row.get("status")),
+                evidence=_clean_text(row.get("evidence"))[:500],
+            )
+        )
+    return add_membership_claims(state_dir, city_slug, claims)
+
+
+def ingest_document_text(
+    state_dir: str | Path,
+    city_slug: str,
+    body: str | None,
+    observed_on: date,
+    text: str,
+    *,
+    source_kind: str,
+    source_url: str | None = None,
+) -> int:
+    """Parse conservative member/attendance rows from a document and record them."""
+    if not text or not body:
+        return 0
+    from citypods.agenda_text import parse_roster  # local import avoids a module cycle
+
+    return ingest_document_roster(
+        state_dir,
+        city_slug,
+        body,
+        observed_on,
+        parse_roster(text),
+        source_kind=source_kind,
+        source_url=source_url,
+    )
+
+
+def sync_city_membership(city: City, state_dir: str | Path) -> int:
+    """Fetch every configured source for ``city`` and extend its canonical ledger."""
+    sources = _city_membership_sources(city)
+    if not sources:
+        return 0
+    city_slug = city.city_entity or city.slug
+    records = fetch_city_membership(city)
+    if not records:
+        return 0
+    claims: list[MembershipClaim] = []
+    for row in records:
+        providers = row.sources
+        if not providers and row.provider:
+            providers = (row.provider,)
+        if not providers:
+            providers = tuple(provider for provider, _ in sources)
+        for provider_name in providers:
+            claims.append(_claim_from_record(city_slug, row, provider_name))
+    return add_membership_claims(state_dir, city_slug, claims)
+
+
+def _term_covers(claim: MembershipClaim, on: date) -> bool:
+    if claim.start_date is not None and on < claim.start_date:
+        return False
+    if claim.end_date is not None and on > claim.end_date:
+        return False
+    return True
+
+
+def _claim_priority(claim: MembershipClaim) -> int:
+    return _SOURCE_PRIORITY.get(claim.source_kind, 5)
+
+
+def _merge_canonical(
+    city_slug: str,
+    body_name: str,
+    claims: list[MembershipClaim],
+) -> list[CanonicalMember]:
+    grouped: dict[str, list[MembershipClaim]] = {}
+    display_names: dict[str, str] = {}
+    for claim in claims:
+        key = _name_key(claim.full_name)
+        if not key:
+            continue
+        grouped.setdefault(key, []).append(claim)
+        current = display_names.get(key)
+        if current is None:
+            display_names[key] = claim.full_name
+        else:
+            current_best = min(
+                (c for c in grouped[key] if _name_key(c.full_name) == key),
+                key=lambda c: (_claim_priority(c), -len(c.full_name)),
+            )
+            if (_claim_priority(claim), -len(claim.full_name)) < (
+                _claim_priority(current_best),
+                -len(current_best.full_name),
+            ):
+                display_names[key] = claim.full_name
+            elif current:
+                display_names[key] = current
+    members: list[CanonicalMember] = []
+    for key, rows in grouped.items():
+        ordered = sorted(
+            rows,
+            key=lambda c: (
+                _claim_priority(c),
+                -(int(bool(c.start_date)) + int(bool(c.end_date))),
+                -len(c.title),
+                c.full_name.casefold(),
+            ),
+        )
+        primary = ordered[0]
+        names = list(dict.fromkeys(row.full_name for row in ordered if row.full_name))
+        name = display_names.get(key) or names[0]
+        titles = [row.title for row in ordered if row.title]
+        term_rows = [row for row in ordered if row.source_kind in _TERM_SOURCE_KINDS]
+        start = next((row.start_date for row in term_rows if row.start_date), None)
+        end = next((row.end_date for row in term_rows if row.end_date is not None), None)
+        if start is None:
+            start = next((row.start_date for row in ordered if row.start_date), None)
+        observed = max(
+            (row.observed_on for row in ordered if row.observed_on is not None),
+            default=None,
+        )
+        sources = tuple(
+            dict.fromkeys(
+                row.source or row.source_kind for row in ordered if (row.source or row.source_kind)
+            )
+        )
+        urls = tuple(dict.fromkeys(row.source_url for row in ordered if row.source_url))
+        statuses = [row.status for row in ordered if row.status]
+        member_type = next((row.member_type for row in ordered if row.member_type), "")
+        person_id = next(
+            (
+                row.person_id
+                for row in ordered
+                if row.source_kind in _TERM_SOURCE_KINDS and row.person_id
+            ),
+            primary.person_id,
+        )
+        members.append(
+            CanonicalMember(
+                city=city_slug,
+                body=body_name,
+                full_name=name,
+                title=titles[0] if titles else "",
+                start_date=start,
+                end_date=end,
+                observed_on=observed,
+                person_id=person_id,
+                member_type=member_type,
+                status=statuses[0] if statuses else "",
+                sources=sources,
+                source_urls=urls,
+            )
+        )
+    return sorted(members, key=lambda member: _name_key(member.full_name))
+
+
+def query_members(
+    state_dir: str | Path,
+    city_slug: str,
+    *,
+    body: str | None = None,
+    on: date | None = None,
+) -> list[CanonicalMember]:
+    """Return the canonical member list for one city/body as of ``on`` (today by default).
+
+    Term claims (provider or Ballotpedia) cover the date range they declare; a missing
+    date means the source does not constrain that side.  A document observation covers
+    exactly its meeting date.  For a body with no active term claims, the latest parsed
+    document roster within :data:`DOCUMENT_MEMBERSHIP_LOOKBACK_DAYS` stands in as the
+    body roster.  Names are deduplicated by normalized spelling across all sources.
+    """
+    day = on or date.today()
+    store = load_membership(state_dir, city_slug)
+    wanted_body = _body_key(body) if body else None
+    by_body: dict[str, list[MembershipClaim]] = {}
+    body_names: dict[str, str] = {}
+    for claim in store.claims:
+        if wanted_body is not None and _body_key(claim.body) != wanted_body:
+            continue
+        key = _body_key(claim.body)
+        if not key:
+            continue
+        by_body.setdefault(key, []).append(claim)
+        body_names.setdefault(key, claim.body)
+
+    results: list[CanonicalMember] = []
+    for key, claims in by_body.items():
+        term_claims = [
+            claim
+            for claim in claims
+            if claim.source_kind in _TERM_SOURCE_KINDS and _term_covers(claim, day)
+        ]
+        document_claims = [
+            claim
+            for claim in claims
+            if claim.source_kind not in _TERM_SOURCE_KINDS and claim.observed_on == day
+        ]
+        selected = list(term_claims) + list(document_claims)
+        if not term_claims and not document_claims:
+            dated = [
+                claim
+                for claim in claims
+                if claim.source_kind not in _TERM_SOURCE_KINDS
+                and claim.observed_on is not None
+                and claim.observed_on <= day
+            ]
+            if dated:
+                latest = max(claim.observed_on for claim in dated if claim.observed_on is not None)
+                if (day - latest).days <= DOCUMENT_MEMBERSHIP_LOOKBACK_DAYS:
+                    selected = [claim for claim in dated if claim.observed_on == latest]
+        if not selected:
+            continue
+        results.extend(_merge_canonical(city_slug, body_names[key], selected))
+    return sorted(results, key=lambda member: (_body_key(member.body), _name_key(member.full_name)))
+
+
+def membership_rows(
+    state_dir: str | Path,
+    city_slug: str,
+    *,
+    body: str | None = None,
+    on: date | None = None,
+) -> list[dict[str, str]]:
+    """Roster-shaped rows (``{"name": ...}``) for callers that need names only."""
+    return [
+        {"name": member.full_name, "source": member.sources[0] if member.sources else ""}
+        for member in query_members(state_dir, city_slug, body=body, on=on)
+    ]
+
+
+def claim_fingerprint(claim: MembershipClaim) -> str:
+    """Stable short identity for audit/logging."""
+    return hashlib.sha256(
+        json.dumps(claim.to_dict(), sort_keys=True, default=str).encode()
+    ).hexdigest()[:16]

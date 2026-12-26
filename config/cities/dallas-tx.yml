@@ -8,4 +8,11 @@ aux_provider: legistar
 aux_source:
   calendar_url: https://cityofdallas.legistar.com/Calendar.aspx
   backfill_since: '2020-01-01'
+membership_sources:
+- provider: legistar
+  source:
+    calendar_url: https://cityofdallas.legistar.com/Calendar.aspx
+- provider: ballotpedia
+  source:
+    page_url: https://ballotpedia.org/Dallas,_Texas
 state: TX

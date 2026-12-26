@@ -4,3 +4,11 @@ colors:
 - '#322357'
 meetings_url: https://www.cityofdenton.com/242/Public-Meetings
 state: TX
+membership_sources:
+- provider: legistar
+  source:
+    client: denton-tx
+- provider: granicus
+  source:
+    membership_url: https://denton-tx.granicus.com/boards/w/4620cd4aa299ee5f/members
+    include_history: false

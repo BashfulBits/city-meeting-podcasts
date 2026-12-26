@@ -9,3 +9,7 @@ aux_provider: onemeeting
 aux_source:
   portal_url: https://sanantonio.primegov.com
   backfill_since: 2014
+membership_sources:
+- provider: ballotpedia
+  source:
+    page_url: https://ballotpedia.org/San_Antonio,_Texas

@@ -50,6 +50,9 @@ PROVIDER_HOST_ALLOWLIST: dict[str, tuple[str, ...]] = {
     "swagit": ("*.swagit.com", "*.granicus.com"),  # Swagit is Granicus-owned
     "civicclerk": ("*.api.civicclerk.com", "*.civicclerk.com"),
     "civicplus": (),  # filled per-city from city_website
+    "clerkbase": ("*.clerkbase.com",),  # custom tenant domains added from city_website
+    "iqm2": ("*.iqm2.com",),
+    "ballotpedia": ("ballotpedia.org", "*.ballotpedia.org"),
 }
 
 _SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.\-]*://")
@@ -258,8 +261,8 @@ def allowed_hosts_for_city(provider: str, city_website: str | None) -> tuple[str
     """Host-allowlist globs for a provider, or ``None`` when no allowlist is configured for
     it (an unknown/future provider — its URLs still get the scheme + fetch-time IP checks,
     just no host constraint). CivicPlus is derived from the city's own domain."""
-    if provider == "civicplus":
-        return PROVIDER_HOST_ALLOWLIST["civicplus"] + _city_domain_patterns(city_website)
+    if provider in {"civicplus", "clerkbase"}:
+        return PROVIDER_HOST_ALLOWLIST[provider] + _city_domain_patterns(city_website)
     return PROVIDER_HOST_ALLOWLIST.get(provider)
 
 
