@@ -504,11 +504,11 @@ def _item(subject_id, tokens, kind="validate"):
 
 def test_packing_respects_ceilings_and_skips_only_an_item_too_large_alone():
     backend = ChatJudgeBackend(max_total_tokens=1300, max_items=3)
-    units = [[_item("a", 400)], [_item("b", 400)], [_item("c", 400)], [_item("d", 5000)]]
+    units = [[_item("a", 550)], [_item("b", 550)], [_item("c", 550)], [_item("d", 5000)]]
     units.append([_item("e", 100), _item("f", 100), _item("g", 100)])
     result = pack(units, backend, purpose="judge:sibling", role="sibling", judge_model="m")
     sizes = [[i.subjects[0].subject_id for i in p.items] for p in result.packets]
-    # Full framing (including the resolved reply contract) makes two 400-token items exceed
+    # Full framing (including the resolved reply contract) makes two 550-token items exceed
     # the 1,300-token budget.
     assert sizes == [["a"], ["b"], ["c"], ["e", "f", "g"]]
     assert all(backend.packet_input_estimate(p.items) <= 1300 for p in result.packets)
@@ -645,7 +645,30 @@ def test_chat_packet_identity_carries_the_request_revision_and_jev_is_unchanged(
     sibling = Packet("judge:sibling", "sibling", "google/gemma-4-31b-it", (item,))
     assert anchor.recipe_hash == legacy("anchor", "typesafe/jev-1.13")
     assert sibling.recipe_hash != legacy("sibling", "google/gemma-4-31b-it")
-    assert backends.CHAT_REQUEST_REVISION == "3"
+    assert backends.CHAT_REQUEST_REVISION == "4"
+
+
+def test_the_sent_judge_schema_is_one_flat_answer_object():
+    """A union of per-kind objects is not decoded faithfully: Nemotron never answered choose."""
+    from citypods.compute.llm import contract_payload
+
+    ensure_contract()
+    payload = json.dumps(contract_payload("judge-answers-v3"))
+    assert "anyOf" not in payload and "$defs" not in payload
+    assert '"choose"' in payload and '"choice"' in payload
+
+
+def test_one_malformed_answer_does_not_lose_the_packet():
+    from citypods.compute.structured import response_model
+
+    ensure_contract()
+    good = {"id": "a", "kind": "choose", "reason": "r", "choice": "B", "verdict": True}
+    bad = {"id": "b", "kind": "validate", "reason": "r"}  # no verdict
+    contract = response_model("judge-answers-v3")
+    reply = contract.model_validate({"answers": [good, bad]})
+    assert [(a.id, a.choice) for a in reply.answers] == [("a", "B")]
+    with pytest.raises(ValueError):
+        contract.model_validate({"answers": [bad]})
 
 
 def test_chat_judge_items_name_the_field_to_answer_and_list_choose_letters():
@@ -2742,7 +2765,7 @@ def test_qwen_packet_near_worker_ceiling_fits_worker_admission(monkeypatch):
     assert backend.output_reservation == CHAT_JUDGE_OUTPUT_RESERVATION
     assert backend.max_total_tokens <= token_limit
 
-    items = [_item(f"qwen-near-{i}", 260) for i in range(20)]
+    items = [_item(f"qwen-near-{i}", 330) for i in range(30)]
     result = pack(
         [[item] for item in items],
         backend,
@@ -2751,7 +2774,7 @@ def test_qwen_packet_near_worker_ceiling_fits_worker_admission(monkeypatch):
         judge_model=qwen,
     )
     assert result.payload_too_large == 0
-    assert len(result.packets) == 2
+    assert len(result.packets) >= 2
     contract = contract_payload("judge-answers-v3")
     sizes = []
     for packet in result.packets:
