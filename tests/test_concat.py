@@ -664,3 +664,14 @@ def test_hosted_audio_never_loses_a_part_on_a_recheck():
         assert _plan(ep, {THREE_PARTS[1][0]: None}) is None
     assert [src.id for src in ep.sources] == ["s0", "s1", "s2"]
     assert ep.media_availability is None  # nothing is concluded from the bad fetch
+
+
+def test_a_recheck_keeps_the_confirmation_for_the_same_bad_part_only():
+    ep = _episode()
+    bad = {THREE_PARTS[1][0]: None}
+    _plan(ep, bad)
+    _plan(ep, bad)
+    assert _plan(ep, bad) is not None
+    assert ep.media_availability.is_confirmed_partial()
+    assert _plan(ep, {THREE_PARTS[0][0]: None}) is None
+    assert ep.media_availability.is_suspected_partial()

@@ -336,11 +336,7 @@ class SwagitConcatPlanner:
             for i, (header, dur, _) in parts.items()
             if dur < _SOURCE_TRUNCATION_MIN_RATIO * header
         ]
-        # A recheck of a meeting already published without these parts is not a new finding.
-        prior = ep.media_availability
-        if previous == kept and len(kept) < total and prior and prior.is_confirmed_partial():
-            _stamp_availability(ep, "partial", _availability_profile(ctx), reason=prior.reason)
-        elif not _judge_parts(ep, unreadable, short, ctx):
+        if not _judge_parts(ep, unreadable, short, ctx):
             return None
 
         sources = [
