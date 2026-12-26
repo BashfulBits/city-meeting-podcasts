@@ -9989,7 +9989,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
             `UPDATE jobs SET state=?, attempts = MAX(0, attempts - ?), busy_ms = busy_ms + ?,
                              updated_at=?,
                              terminal_reason = COALESCE(?, terminal_reason), terminal_diagnostic=?,
-                             quota_excluded_routes=?,
+                             size_excluded_routes=?, quota_excluded_routes=?,
                              response_timeout_routes=?
              WHERE id=?`,
             newState,
@@ -10018,6 +10018,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
               model: leasedModel || null,
               attempts: job.attempts,
             }) : null,
+            nextSizeExcludedRoutes,
             nextQuotaExcludedRoutes,
             nextResponseTimeoutRoutes,
             result.job_id

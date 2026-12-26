@@ -3139,6 +3139,10 @@ class LiteLLMBackend(Backend):
                 # result since our status read. Prefer the canonical completed record.
                 local = look_up_deferred(storage, h.recipe_hash)
                 if isinstance(local, JobResult):
+                    if isinstance(local.output, Mapping) and isinstance(
+                        local.output.get("usage"), Mapping
+                    ):
+                        usage_by_ref[h.ref] = local.output["usage"]
                     return "done", local
                 raw = storage.get_bytes(result_key) if storage is not None else None
                 body = raw[0] if raw else None
