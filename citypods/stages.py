@@ -2643,7 +2643,7 @@ class JudgeStage(LLMProducerStage):
         episodes = [ep for _city, city_episodes in sources for ep in city_episodes]
         if not self._enabled(ctx) or ctx.storage is None:
             return stats
-        from citypods.compute.llm_deferred import look_up_deferred, needs_split
+        from citypods.compute.llm_deferred import content_refused, look_up_deferred, needs_split
         from citypods.compute.llm_lanes import lane_for, load_families
         from citypods.judging import runner
         from citypods.judging.probes import load_probes
@@ -2796,6 +2796,7 @@ class JudgeStage(LLMProducerStage):
             ),
             submit=submit,
             needs_split=lambda recipe: needs_split(storage, recipe),
+            content_refused=lambda recipe: content_refused(storage, recipe),
             all_tiers_sample_rate=float(config.get("all_tiers_sample_rate", 0.05)),
             stop=ctx.stop,
             run_caps=ctx.judge_run_caps,

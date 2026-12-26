@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from citypods.compute.base import JobHandle, JobResult
+from citypods.compute.llm import LLMRetryBlockedError
 from citypods.compute.llm_lanes import load_families, load_lanes
 from citypods.judging import ledger, runner
 from citypods.judging.backends import (
@@ -3799,3 +3800,60 @@ def test_an_unreadable_failure_record_keeps_the_markers_for_a_later_pass():
     runner.run(episodes, _ctx(dispatch, needs_split=unreadable))
 
     assert any(_any_pending(ep) for ep in episodes)
+
+
+@pytest.mark.parametrize("left_a_marker", [True, False])
+def test_a_refused_single_question_moves_to_the_next_anchor(left_a_marker):
+    dispatch = FakeDispatch()
+    episodes = [_episode(uid="ep-1")]
+    anchors = dataclasses.replace(LANES["judge:anchor"], models=(DECISION, DECIDER))
+    refused: set[str] = set()
+
+    def run_pass(submit=None):
+        ctx = _ctx(dispatch, content_refused=refused.__contains__)
+        ctx.anchor = anchors
+        if submit:
+            ctx.submit = submit
+        return runner.run(episodes, ctx)
+
+    def anchor_packets():
+        return [p for p, _job in dispatch.submitted.values() if p.role == "anchor"]
+
+    def forget():
+        dispatch.submitted.clear()
+        dispatch.records.clear()
+
+    run_pass()
+    assert DECISION in {packet.judge_model for packet in anchor_packets()}
+    # Cap every question at one item, where splitting a refused packet ends.
+    for subject in _subjects(episodes[0]):
+        for marker in ledger.pending(subject):
+            ledger.set_pack_cap(subject, marker["question_id"], DECISION, 1)
+            ledger.drop_pending(subject, marker)
+    forget()
+    run_pass()
+    packets = anchor_packets()
+    assert packets and {len(packet.items) for packet in packets} == {1}
+    refused.update(p.recipe_hash for p in packets if p.judge_model == DECISION)
+    assert refused
+
+    if left_a_marker:
+        forget()
+        again = run_pass()
+    else:
+        # Retries ran out on an earlier pass: the submission itself is blocked.
+        for subject in _subjects(episodes[0]):
+            for marker in ledger.pending(subject):
+                ledger.drop_pending(subject, marker)
+        forget()
+
+        def blocked(packet, job):
+            if packet.recipe_hash in refused:
+                raise LLMRetryBlockedError("retry budget exhausted")
+            return dispatch.submit(packet, job)
+
+        assert run_pass(blocked).counts["anchor_refused"] > 0
+        again = run_pass()
+
+    assert {packet.judge_model for packet in anchor_packets()} == {DECIDER}
+    assert again.counts["items_submitted"] > 0

@@ -503,6 +503,12 @@ def structurally_unadmissible(storage, recipe_hash: str) -> bool:
     )
 
 
+def content_refused(storage, recipe_hash: str) -> bool:
+    """Whether a provider's content filter refused this recipe's job."""
+    data = _read_json(storage, deferred_failure_key(recipe_hash))
+    return bool(isinstance(data, Mapping) and data.get("content_refused"))
+
+
 def needs_split(storage, recipe_hash: str) -> bool:
     """Whether this recipe's packet must be re-planned smaller: the Worker ran out of routes for it
     (``split_required``), or it is too large for every live route (``unadmissible``)."""
@@ -803,6 +809,10 @@ def _discard_terminal_failure_locked(
         "content_policy_violation",
     } or (isinstance(prior, Mapping) and prior.get("split_required")):
         marker["split_required"] = True
+    if getattr(error, "terminal_reason", None) == "content_policy_violation" or (
+        isinstance(prior, Mapping) and prior.get("content_refused")
+    ):
+        marker["content_refused"] = True
     if quota_blocked:
         marker["status"] = "quota_blocked"
         marker["terminal_reason"] = "quota_recovery_exhausted"
@@ -1891,6 +1901,7 @@ __all__ = [
     "repair_deferred_index",
     "record_schema_correction",
     "schema_correction_attempted",
+    "content_refused",
     "needs_split",
     "structurally_unadmissible",
     "structural_recovery_context",
