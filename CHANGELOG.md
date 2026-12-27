@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Keep recordings queued through outages.** An audio server error (5xx), timeout or dropped
+  connection no longer marks a recording permanently failed. Hosted audio downloads now retry 5xx.
+- **Stop one unchanged record file failing a whole transcription run.** The batch flush treated a
+  file the push skipped as unchanged as a failed write, and every later recording was marked failed.
+
 fix: let wide, short logos fill the cover width
 
 Let wide, short city logos use most of the cover width instead of the
