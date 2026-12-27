@@ -2968,7 +2968,7 @@ def test_scripts_run_by_path_can_import_the_scripts_package(tmp_path):
     unreachable = []
     for name in sorted(invoked):
         source = (REPO_ROOT / name).read_text(encoding="utf-8")
-        top_level = re.search(r"^(from scripts[. ]|import scripts\.)", source, re.M)
+        top_level = re.search(r"^(from|import) scripts\b", source, re.M)
         if top_level and "sys.path.insert" not in source[: top_level.start()]:
             unreachable.append(name)
     assert not unreachable
