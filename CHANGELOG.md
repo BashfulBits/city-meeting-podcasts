@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Primary and secondary routes share token limits.** Routes that call one upstream model on one
+  endpoint (two Gemini accounts, BeatAPI's two provider blocks) now carry the same
+  `input_context_limit`, `hard_input_ceiling` and `output_context_limit`: the largest of either.
+  Provider-catalog `/apply` applies this to every PR it opens, and a test rejects a config that
+  drifts.
+
 - **City logo approvals collect in one PR**: closing several `city-logo` review issues no
   longer opens separate PRs that conflict on `citypods/assets/logos/manifest.json`. The apply
   workflow adds each approval to the shared `feat/city-logo-approvals` branch, creates or
