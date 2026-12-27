@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Count aliased Gemini Flash names against one quota.** Google serves `gemini-3.5-flash` from
+  3.6 and `gemini-3.7-flash` from 3.8, so each pair shares 20 requests a day per key. The Worker
+  kept separate counters and allowed 40. The 3.6 and 3.8 routes now serve both names of their pair,
+  and the separate 3.5 and 3.7 route entries are gone.
+
 - **Stop failing large jobs that still have a route to try.** A route too small for a packet counted
   as untried when the oversize check ran, which hid the second try of a route that had timed out
   once, and the job failed `unadmissible`. Three chapter-locator jobs of 206,000 to 324,000 tokens
