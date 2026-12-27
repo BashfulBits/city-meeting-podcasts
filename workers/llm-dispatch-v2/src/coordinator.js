@@ -7157,9 +7157,19 @@ export class LLMSchedulerDO extends DurableObjectBase {
         if (backupModelsActive(job, policy) && !missing) continue;
         const primaries = modelsForJob(job, { ...policy, backup_models: [] }, catalog);
         if (primaries.length === 0 || !primaries.every(downModel)) continue;
+        // Keep a backup the job already names while the lane still permits it.
+        const permitted = new Set(
+          [...(reservations[job.purpose].models || []), ...laneBackups]
+            .map((model) => canonicalModelName(model, catalog))
+        );
+        const laneNames = new Set(laneBackups.map((model) => canonicalModelName(model, catalog)));
+        const kept = (policy.backup_models || []).filter((model) => {
+          const name = canonicalModelName(model, catalog);
+          return permitted.has(name) && !laneNames.has(name);
+        });
         const policyJson = JSON.stringify({
           ...policy,
-          backup_models: laneBackups,
+          backup_models: [...laneBackups, ...kept],
           backup_after_attempts: policy.backup_after_attempts ??
             reservations[job.purpose].backup_after_attempts,
           primaries_down: true,

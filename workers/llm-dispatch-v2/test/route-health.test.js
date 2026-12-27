@@ -634,8 +634,8 @@ test("backups activate on the compact queue too", async (t) => {
 
 test("a job whose backups are on still gains the lane model it never named", async (t) => {
   const lane = JSON.stringify({ tags: {
-    reserved_write_units: 0, daily_write_units: 10000, models: ["acme/pair"],
-    backup_models: ["spare/one", "solo/one"], backup_after_attempts: 2,
+    reserved_write_units: 0, daily_write_units: 10000, models: ["acme/pair", "spare/one"],
+    backup_models: ["solo/one"], backup_after_attempts: 2,
   } });
   const catalog = {
     ...CATALOG,
@@ -660,7 +660,8 @@ test("a job whose backups are on still gains the lane model it never named", asy
   f.coordinator = f.remake();
   const plan = await f.coordinator.claimDispatchWindow(f.clock.value, 25);
   assert.deepEqual(plan.jobs.map((claimed) => claimed.route_id), ["solo-a"]);
-  assert.deepEqual(policyOf(f.sql, "j1").backup_models, ["spare/one", "solo/one"]);
+  // The backup the lane still permits is kept beside the added one.
+  assert.deepEqual(policyOf(f.sql, "j1").backup_models, ["solo/one", "spare/one"]);
 });
 
 test("a producer cannot set primaries_down itself", async (t) => {
