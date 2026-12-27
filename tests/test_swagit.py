@@ -400,6 +400,44 @@ def test_parse_segment_objects_returns_urls_and_titles():
     ]
 
 
+MIGRATED = "sanantonio_88c6c146-0fde-4f6e-b0ee-b22eed019f46.mp4"
+BUCKET = "https://granicus-aasmp-swagit-video.s3.amazonaws.com"
+
+
+@pytest.mark.parametrize(
+    ("key", "gone", "expected"),
+    [
+        # Migrated Granicus recording whose Swagit object does not exist: use Granicus's copy.
+        (f"sanantoniotx/sanantonio/{MIGRATED}", True, "archive"),
+        (f"sanantoniotx/sanantonio/{MIGRATED}", False, "bucket"),
+        # Any other key stays as-is and is never probed.
+        ("sanantoniotx/20171102.mp4", True, "bucket"),
+        (f"dallastx/dallas/{MIGRATED}", True, "bucket"),
+    ],
+)
+def test_resolve_missing_migrated_object_uses_granicus_archive(monkeypatch, key, gone, expected):
+    presigned = f"{BUCKET}/{key}?X-Amz=1"
+    probed = []
+
+    class _Keyed(_RouteSession):
+        def get(self, url, timeout=None, allow_redirects=True):
+            return _Resp(302, presigned)
+
+    monkeypatch.setattr("citypods.providers.swagit.make_session", lambda: _Keyed(b""))
+    monkeypatch.setattr("citypods.providers.swagit.validate_source_url", lambda *a, **kw: None)
+    monkeypatch.setattr(
+        "citypods.providers.swagit.source_media_is_gone",
+        lambda url, session=None: probed.append(url) or gone,
+    )
+    ep = parse_list(SAMPLE, ORIGIN)[0]
+    url = SwagitProvider().resolve_media_url(ep, {"list_url": f"{ORIGIN}/x"})
+
+    archive = f"https://archive-video.granicus.com/sanantonio/{MIGRATED}"
+    assert url == (archive if expected == "archive" else presigned)
+    if "dallas" in key or "2017" in key:
+        assert probed == []
+
+
 def test_resolve_keyless_falls_back_to_single_segment(monkeypatch):
     page = b"<body>" + _segment(2, "616").encode() + b"</body>"
     monkeypatch.setattr("citypods.providers.swagit.make_session", lambda: _RouteSession(page))

@@ -24,6 +24,10 @@ Older meetings 302 to a *keyless* presigned URL (signs only the bucket prefix, n
 ``/videos/{id}`` page (issue #120). Single-segment meetings resolve directly; multi-segment ones
 are concatenated into a single M4A by :class:`~citypods.concat.SwagitConcatPlanner` (issue #122).
 
+Some recordings migrated from Granicus (San Antonio 2013–2017) get a keyed redirect to an object
+that does not exist, while the file is still on Granicus's archive host under the same name. Those
+resolve to ``archive-video.granicus.com``.
+
 List pages come in two table layouts that both parse into the same :class:`Episode` shape: the
 current archive puts the date in a ``nowrap`` cell, while the legacy ``v3.swagit.com`` tables put
 it after a ``<br/>`` inside the title cell. Legacy archives expose one ``?year=YYYY`` URL per
@@ -40,7 +44,7 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 import requests
 
-from citypods.http import DEFAULT_TIMEOUT, make_session
+from citypods.http import DEFAULT_TIMEOUT, make_session, source_media_is_gone
 from citypods.models import ChangeToken, Episode
 from citypods.providers.base import MEDIA_DEAD, MEDIA_DEFERRED, MediaUnavailable, ProviderError
 from citypods.security import validate_source_url
@@ -153,6 +157,21 @@ def _s3_object_key(url: str) -> str:
     string when the URL signs only the bucket *prefix* (``.../dallastx/?X-Amz-...``), which is the
     keyless-redirect signature for older Swagit meetings whose ``/download`` is broken (#120)."""
     return urlsplit(url).path.rsplit("/", 1)[-1]
+
+
+# A Granicus recording migrated into Swagit's bucket: ``/<site>/<tenant>/<tenant>_<uuid>.mp4``.
+_MIGRATED_KEY_RE = re.compile(
+    r"/[a-z0-9-]+/(?P<tenant>[a-z0-9-]+)/(?P<file>(?P=tenant)_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}"
+    r"-[0-9a-f]{12}\.mp4)"
+)
+
+
+def _granicus_archive_copy(location: str) -> str | None:
+    """Where Granicus itself keeps a migrated recording, or ``None`` for any other key."""
+    match = _MIGRATED_KEY_RE.fullmatch(urlsplit(location).path)
+    if match is None:
+        return None
+    return f"https://archive-video.granicus.com/{match['tenant']}/{match['file']}"
 
 
 _REDIRECT_STATUSES = (301, 302, 303, 307, 308)
@@ -446,6 +465,10 @@ class SwagitProvider:
                 # (CR-CP-35) — a redirect target is not implicitly trusted just because the
                 # request that produced it went through the SSRF-gated session.
                 validate_source_url(loc, resolve=True)
+                archive = _granicus_archive_copy(loc)
+                if archive and source_media_is_gone(loc, session=session):
+                    validate_source_url(archive, resolve=True)
+                    return archive
                 return loc
             if not is_redirect and resp.status_code < 400:
                 return episode.video_url  # already the file
