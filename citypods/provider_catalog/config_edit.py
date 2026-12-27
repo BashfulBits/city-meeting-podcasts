@@ -285,7 +285,9 @@ def _insert_route_scalar(text, route_id, field, value):
     end = text.find("\n", anchor.start_mark.index)
     if end < 0:
         raise ValueError("route insertion needs a block line")
-    return text[: end + 1] + " " * anchor.start_mark.column + f"{field}: {value}\n" + text[end + 1 :]
+    return (
+        text[: end + 1] + " " * anchor.start_mark.column + f"{field}: {value}\n" + text[end + 1 :]
+    )
 
 
 def _remove_routes(text, route_ids):
