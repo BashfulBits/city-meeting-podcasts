@@ -60,6 +60,10 @@ source:
     - "Building-Related and Fire Codes Appeals and Advisory Board on 2019-08-27 9:00 AM"
     - "Building-Related and Fire Codes Appeals and Advisory Board on 2019-08-22 9:00 AM"
     - "Building-Related and Fire Codes Appeals and Advisory Board on 2019-08-02 9:00 AM"
+lifecycle:
+  status: paused
+  recheck_after: 2027-03-31
+  reason: "No meetings since February 2026; likely between code-update cycles"
 podcast_title: "San Antonio: Building-Related and Fire Codes Appeals and Advisory Board"
 podcast_author: City of San Antonio, TX
 podcast_email: ""
