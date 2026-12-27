@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Kimi K3.2 Flash is now a second judge.** It joins the `judge:sibling` secondary pool beside the
+  Perplexity Decider and Qwen3.8, to add capacity where Qwen's daily token cap backed up the queue.
+  Judging stays in shadow.
+
 - **Record how many items each judge reply answered.** The packet outcome record gains
   `answered_items`, so a fall in answered share shows without reading AI Gateway logs.
 
