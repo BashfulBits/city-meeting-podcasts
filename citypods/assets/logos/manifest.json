@@ -1,4 +1,172 @@
 {
   "version": 1,
-  "logos": {}
+  "logos": {
+    "city-of-san-antonio-tx": {
+      "key": "city-of-san-antonio-tx",
+      "entity": "san-antonio-tx",
+      "image": "citypods/assets/logos/city-of-san-antonio-tx.png",
+      "method": "logo_cdn",
+      "source_url": "https://www.sa.gov/files/sharedassets/main/v/7/design-system/brand/logo-card.png?w=1200",
+      "source_page_url": "https://www.sa.gov/Design/Getting-Started/Toolkits/Brand-Toolkit/Logos",
+      "source_sha256": "2d63e3c7f09b7f558dfed619c10bf16e2119780953b3f2506696f1932c4f4594",
+      "sha256": "ef5ffe22092ddbc328637007f417f1c4a47b8aeee81137aa2eb6c909a11f2a0a",
+      "dhash": "0d4d961717964d0d",
+      "color_signature": "ffffff,d8a8a5,d7a6a3,ffffff,f7ebea,aa4942,ab4b44,f6eae9,f7ebeb,a94740,a94841,f7eaea,ffffff,d7a5a2,d6a3a0,ffffff",
+      "width": 1200,
+      "height": 789,
+      "kind": "raster",
+      "approved_at": "2026-12-27T04:02:52+00:00",
+      "approved_by": "BashfulBits",
+      "approval_ref": "https://github.com/BashfulBits/city-meeting-podcasts/issues/3655",
+      "duotone": false,
+      "similar_search": {
+        "attempted": true,
+        "reason": "small",
+        "threshold_px": 400,
+        "seed": {
+          "source_url": "https://cdn.brandfetch.io/idENl7xVJq/w/512/h/512/fallback/lettermark/icon.webp?c=1ax1798427065193bfumLaCV7mtYqDCQCA",
+          "width": 400,
+          "height": 400,
+          "dhash": "498c173333178c4d"
+        },
+        "matched": {
+          "source_url": "https://www.sa.gov/files/sharedassets/main/v/7/design-system/brand/logo-card.png?w=1200",
+          "width": 1200,
+          "height": 789,
+          "dhash": "0d4d961717964d0d",
+          "kind": "raster"
+        },
+        "origin": "web_image_search",
+        "match_count": 4,
+        "web_results": 30,
+        "web_checked": [
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/6/design-system/brand/logocard.png?w=1200",
+            "status": "matched"
+          },
+          {
+            "url": "https://www.sa.gov/files/ocwebsite/Main/HeroImage/sa.gov-default.jpg?w=1200",
+            "status": "matched"
+          },
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/1/logos/press-releases/cosalogo.png?w=480&h=150",
+            "status": "matched"
+          },
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/4/design-system/brand/covercard.png?w=1200",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/1/design-system/brand/cosa_quatrefoil_texas_white.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/2/design-system/brand/background.png",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/1/design-system/brand/cosalogobw-200x200.png",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/1/design-system/brand/logocolor.png",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://www.sa.gov/files/assets/main/ce/images/featured/brandrefreshcover.jpg?dimension=featuredimage&w=1140",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/1/design-system/brand/smalllogo_1.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/2/design-system/brand/communications-engagement_color_v.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/2/design-system/brand/whitetext.jpg?w=116&h=116",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/1/design-system/brand/logorotate.png",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/1/design-system/brand/logohat.png",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://www.sanantonio.gov/Portals/0/EasyDNNnews/21235/img-Screen-Shot-2021-08-15-at-8.03.16-PM.png",
+            "status": "matched"
+          },
+          {
+            "url": "https://static.wikia.nocookie.net/logopedia/images/e/ef/Seal_of_San_Antonio%2C_Texas.png/revision/latest?cb=20161012005434",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://npr.brightspotcdn.com/dims4/default/d1b84aa/2147483647/strip/true/crop/300x267+0+0/resize/880x783!/quality/90/?url=http:%2F%2Fnpr-brightspot.s3.amazonaws.com%2Flegacy%2Fsites%2Fkstx%2Ffiles%2F",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://lookaside.fbsbx.com/lookaside/crawler/media/?media_id=100064524681022",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://publicinput.com/img/m47fq6k69pes9ewghak9_-1_-1.PNG",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://txn20.org/wp-content/uploads/2024/10/city-of-san-antonio.jpg",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://planforaction.com/wp-content/uploads/2017/08/SanAntonioLogo.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.sanantonio.gov/Portals/0/EasyDNNnews/24769/img-Screen-Shot-2022-10-06-at-10.29.02-AM.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://s.clipartkey.com/mpngs/s/120-1200113_city-of-san-antonio-itsd.png",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://docsonline.sanantonio.gov/DSDDocsOnline/images/the-city-of-san-antonio-logo.png",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://thumbs.dreamstime.com/b/city-san-antonio-texas-vector-stamp-postal-rubber-object-over-white-background-169994007.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://aca-prod.accela.com/cosa/customization/COSA/images/san-antonio-logo.png",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://cdn11.bigcommerce.com/s-7prhr/images/stencil/original/products/4397/16449/CTY-124-San-Antonio-Magnet__11598.1668194495.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://sat.ahasalerts.com/Images/logo.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://thumbs.dreamstime.com/b/schablone-sans-antonio-city-modern-skyline-vector-150512164.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.clipartmax.com/png/middle/19-191879_office-clip-arts.png",
+            "status": "download_failed"
+          }
+        ],
+        "distance": 0,
+        "upgraded": true
+      },
+      "small": false,
+      "option": 3,
+      "aspect_ratio": 1.521
+    }
+  }
 }
