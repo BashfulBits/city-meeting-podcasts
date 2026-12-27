@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Direct calls to BeatAPI routes.** `compile_llm_limits.py` now gives both BeatAPI account blocks
+  LiteLLM's `openai/` selector. The old `beatapi/...` selector had no LiteLLM adapter, so a direct
+  call failed before reaching the provider.
+
 - **Keep moments and locator replies that differ only in form.** A pull-quote score on the model's
   own scale, a blank chapter on a decision or summary point, and a transcript unit ID written as
   `[u12]` no longer discard the whole reply. A failed reply's marker now records the masked shape of
