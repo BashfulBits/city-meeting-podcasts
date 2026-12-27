@@ -24,9 +24,9 @@ Older meetings 302 to a *keyless* presigned URL (signs only the bucket prefix, n
 ``/videos/{id}`` page (issue #120). Single-segment meetings resolve directly; multi-segment ones
 are concatenated into a single M4A by :class:`~citypods.concat.SwagitConcatPlanner` (issue #122).
 
-Some recordings migrated from Granicus (San Antonio 2013–2017) get a keyed redirect to an object
-that does not exist, while the file is still on Granicus's archive host under the same name. Those
-resolve to ``archive-video.granicus.com``.
+Some recordings migrated from Granicus (San Antonio and Denton) get a keyed redirect to an object
+that is missing or is an error page, while the file is still on Granicus's archive host under the
+same name. Those resolve to ``archive-video.granicus.com``.
 
 List pages come in two table layouts that both parse into the same :class:`Episode` shape: the
 current archive puts the date in a ``nowrap`` cell, while the legacy ``v3.swagit.com`` tables put
@@ -159,10 +159,11 @@ def _s3_object_key(url: str) -> str:
     return urlsplit(url).path.rsplit("/", 1)[-1]
 
 
-# A Granicus recording migrated into Swagit's bucket: ``/<site>/<tenant>/<tenant>_<uuid>.mp4``.
+# A Granicus recording migrated into Swagit's bucket: ``[/<site>]/<tenant>/<tenant>_<id>.mp4``,
+# where the id is a UUID or, on the oldest San Antonio files, 32 hex digits.
 _MIGRATED_KEY_RE = re.compile(
-    r"/[a-z0-9-]+/(?P<tenant>[a-z0-9-]+)/(?P<file>(?P=tenant)_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}"
-    r"-[0-9a-f]{12}\.mp4)"
+    r"(?:/[a-z0-9-]+)?/(?P<tenant>[a-z0-9-]+)/(?P<file>(?P=tenant)_"
+    r"(?:[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.mp4)"
 )
 
 

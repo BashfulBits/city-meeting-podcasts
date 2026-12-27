@@ -5,7 +5,7 @@
   "compatibility_date": "2026-06-20",
   "workers_dev": true,
   "vars": {
-    "ALLOWED_TENANTS": "arlingtontx,pflugerville,fortworthgov,dentoncounty,sanantonio"
+    "ALLOWED_TENANTS": "arlingtontx,pflugerville,fortworthgov,dentoncounty,sanantonio,denton-tx"
   },
   "observability": {
     "enabled": true,

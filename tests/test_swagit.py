@@ -403,6 +403,8 @@ def test_parse_segment_objects_returns_urls_and_titles():
 
 
 MIGRATED = "sanantonio_88c6c146-0fde-4f6e-b0ee-b22eed019f46.mp4"
+DENTON = "denton-tx_3caa1df0-4554-41ca-9cf4-875717953eca.mp4"
+HEX32 = "sanantonio_1757f658da02133f0f5e6ac78b31b44e.mp4"
 BUCKET = "https://granicus-aasmp-swagit-video.s3.amazonaws.com"
 
 
@@ -414,6 +416,9 @@ BUCKET = "https://granicus-aasmp-swagit-video.s3.amazonaws.com"
         (f"sanantoniotx/sanantonio/{MIGRATED}", 206, "bucket"),
         # A refusal says nothing about whether the object exists.
         (f"sanantoniotx/sanantonio/{MIGRATED}", 403, "bucket"),
+        # The other two shapes: no site folder (Denton), and a 32-digit id.
+        (f"denton-tx/{DENTON}", 404, "archive"),
+        (f"sanantoniotx/sanantonio/{HEX32}", 404, "archive"),
         # Any other key stays as-is and is never probed.
         ("sanantoniotx/20171102.mp4", 404, "bucket"),
         (f"dallastx/dallas/{MIGRATED}", 404, "bucket"),
@@ -443,9 +448,10 @@ def test_resolve_missing_migrated_object_uses_granicus_archive(monkeypatch, key,
     ep = parse_list(SAMPLE, ORIGIN)[0]
     url = SwagitProvider().resolve_media_url(ep, {"list_url": f"{ORIGIN}/x"})
 
-    archive = f"https://archive-video.granicus.com/sanantonio/{MIGRATED}"
+    tenant, name = key.split("/")[-2:] if "/" in key else ("", key)
+    archive = f"https://archive-video.granicus.com/{tenant}/{name}"
     assert url == (archive if expected == "archive" else presigned)
-    migrated = key.startswith("sanantoniotx/sanantonio/")
+    migrated = name.startswith(f"{tenant}_")
     assert probes == ([presigned] if migrated else [])
 
 
@@ -456,7 +462,7 @@ def test_migrated_archive_copy_can_be_relayed_by_the_worker():
     assert proxied == f"https://proxy.example.com/v1/archive/sanantonio/{MIGRATED}"
     config = Path("workers/granicus-media-proxy/wrangler.jsonc").read_text()
     tenants = re.search(r'"ALLOWED_TENANTS":\s*"([^"]*)"', config).group(1).split(",")
-    assert "sanantonio" in tenants
+    assert {"sanantonio", "denton-tx"} <= set(tenants)
 
 
 def test_resolve_keyless_falls_back_to_single_segment(monkeypatch):
