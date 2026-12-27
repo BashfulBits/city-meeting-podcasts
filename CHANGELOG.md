@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Record how many items each judge reply answered.** The packet outcome record gains
+  `answered_items`, so a fall in answered share shows without reading AI Gateway logs.
+
 - **Count aliased Gemini Flash names against one quota.** Google serves `gemini-3.5-flash` from
   3.6 and `gemini-3.7-flash` from 3.8, so each pair shares 20 requests a day per key. The Worker
   kept separate counters and allowed 40. The 3.6 and 3.8 routes now serve both names of their pair,
