@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 from citypods.artwork import (
     DUOTONE_MIN_CONTRAST,
@@ -96,7 +96,7 @@ def test_light_logo_renders_on_a_brand_color_tile(tmp_path):
     )
     img = Image.open(dest)
     assert img.size == (1400, 1400)
-    tile_px = img.getpixel((700, 200))
+    tile_px = img.getpixel((300, 250))
     assert tile_px != (255, 255, 255)
     assert tile_px[2] > tile_px[0]  # navy brand tile, not a blank white card
 
@@ -116,7 +116,7 @@ def test_semi_transparent_white_logo_is_light_and_uses_a_tile(tmp_path):
         colors=["#082a55", "#990c22"],
     )
     img = Image.open(dest)
-    tile_px = img.getpixel((300, 100))
+    tile_px = img.getpixel((300, 250))
     assert tile_px[2] > tile_px[0]
     assert tile_px != (255, 255, 255)
 
@@ -200,6 +200,49 @@ def test_feathered_white_card_edge_still_counts_as_background(tmp_path):
     duotone = two_tone_logo(logo, (0x8B, 0x0E, 0x04), (0x03, 0x83, 0x91))
     assert duotone.getpixel((100, 100))[3] == 0
     assert duotone.getpixel((200, 150))[:3] == (0x8B, 0x0E, 0x04)
+
+
+def test_wide_short_logo_fills_the_cover_width(tmp_path):
+    logo = Image.new("RGBA", (1200, 630), (255, 255, 255, 255))
+    ImageDraw.Draw(logo).rectangle([200, 260, 999, 369], fill=(0, 62, 135, 255))
+    src = tmp_path / "wide-padded.png"
+    logo.save(src)
+    dest = tmp_path / "cover.jpg"
+    render_logo_cover(
+        src,
+        dest,
+        author="City of Dallas, TX",
+        feed_title="Dallas \u2014 City Council",
+        colors=["#003e87", "#acc0d7"],
+    )
+    top = Image.open(dest).convert("RGB").crop((0, 0, 1400, 970))
+    diff = ImageChops.difference(top, Image.new("RGB", top.size, (255, 255, 255)))
+    bbox = diff.convert("L").point(lambda value: 255 if value > 60 else 0).getbbox()
+    assert bbox is not None and bbox[0] >= 100 and bbox[2] <= 1300
+    assert bbox[2] - bbox[0] >= 1100
+
+
+def test_wide_short_light_logo_fills_the_tile_width(tmp_path):
+    logo = Image.new("RGBA", (800, 100), (0, 0, 0, 0))
+    ImageDraw.Draw(logo).rectangle([0, 20, 799, 79], fill=(255, 255, 255, 255))
+    src = tmp_path / "wide-white.png"
+    logo.save(src)
+    dest = tmp_path / "cover.jpg"
+    render_logo_cover(
+        src,
+        dest,
+        author="City of Arlington, TX",
+        feed_title="Arlington \u2014 City Council",
+        colors=["#082a55", "#990c22"],
+    )
+    top = Image.open(dest).convert("RGB").crop((0, 0, 1400, 970))
+    xs = [
+        x
+        for x in range(110, 1290, 2)
+        for y in range(100, 860, 10)
+        if all(channel >= 245 for channel in top.getpixel((x, y)))
+    ]
+    assert xs and max(xs) - min(xs) >= 1000
 
 
 def test_solid_white_logo_has_no_background_color():

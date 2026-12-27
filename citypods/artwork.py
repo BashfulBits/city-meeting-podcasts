@@ -37,6 +37,8 @@ WHITE_BORDER_MIN_FRACTION = 0.4
 BACKGROUND_BORDER_MIN_VISIBLE = 0.5
 BACKGROUND_BORDER_MIN_SHARE = 0.6
 BACKGROUND_TOLERANCE = 48
+WIDE_LOGO_ASPECT = 2.0
+WIDE_LOGO_PADDING = 70
 
 
 def author_key(city: City) -> str:
@@ -306,10 +308,27 @@ def logo_background_color(logo: Image.Image) -> tuple[int, int, int] | None:
     return color
 
 
-def _fit_logo(logo: Image.Image, box: int) -> Image.Image:
-    scale = min(box / logo.width, box / logo.height)
+def _fit_logo(logo: Image.Image, max_width: int, max_height: int | None = None) -> Image.Image:
+    if max_height is None:
+        max_height = max_width
+    scale = min(max_width / logo.width, max_height / logo.height)
     size = (max(1, round(logo.width * scale)), max(1, round(logo.height * scale)))
     return logo.resize(size, Image.Resampling.LANCZOS)
+
+
+def _logo_content_bbox(
+    logo: Image.Image, background: tuple[int, int, int] | None
+) -> tuple[int, int, int, int] | None:
+    """Return the bounding box of the visible mark, excluding padding and card background."""
+    rgba = logo.convert("RGBA")
+    alpha = rgba.getchannel("A")
+    alpha_bbox = alpha.point(lambda value: 255 if value >= 16 else 0).getbbox()
+    if background is None:
+        return alpha_bbox
+    rgb = rgba.convert("RGB")
+    diff = ImageChops.difference(rgb, Image.new("RGB", rgb.size, background)).convert("L")
+    bbox = diff.point(lambda value: 255 if value > BACKGROUND_TOLERANCE else 0).getbbox()
+    return bbox or alpha_bbox
 
 
 def logo_tile_color(palette: Palette) -> tuple[int, int, int]:
@@ -434,17 +453,30 @@ def render_logo_cover(
     band_h = 430
     region = SIZE - band_h
     box = int(region * 0.74)
+    content_bbox = _logo_content_bbox(logo, background)
+    content = logo.crop(content_bbox) if content_bbox else logo
+    wide = content.width >= content.height * WIDE_LOGO_ASPECT
     draw = ImageDraw.Draw(img)
     if light:
-        tile = min(box + 140, region - 60)
         if duotone:
             tile_color = palette["duotone_dark"]
         else:
             tile_color = logo_tile_color(palette)
-        x0 = (SIZE - tile) // 2
-        y0 = (region - tile) // 2
-        draw.rounded_rectangle([x0, y0, x0 + tile, y0 + tile], radius=48, fill=tile_color)
-        logo = _fit_logo(logo, int(tile * 0.72))
+        if wide:
+            tile_w = SIZE - 2 * MARGIN
+            logo = _fit_logo(content, tile_w - 2 * WIDE_LOGO_PADDING, box)
+            tile_h = logo.height + 2 * WIDE_LOGO_PADDING
+            x0 = (SIZE - tile_w) // 2
+            y0 = (region - tile_h) // 2
+            draw.rounded_rectangle([x0, y0, x0 + tile_w, y0 + tile_h], radius=48, fill=tile_color)
+        else:
+            tile = min(box + 140, region - 60)
+            x0 = (SIZE - tile) // 2
+            y0 = (region - tile) // 2
+            draw.rounded_rectangle([x0, y0, x0 + tile, y0 + tile], radius=48, fill=tile_color)
+            logo = _fit_logo(logo, int(tile * 0.72))
+    elif wide:
+        logo = _fit_logo(content, SIZE - 2 * MARGIN, box)
     else:
         logo = _fit_logo(logo, box)
     img.paste(logo, ((SIZE - logo.width) // 2, (region - logo.height) // 2), logo)
