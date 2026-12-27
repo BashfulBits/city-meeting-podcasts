@@ -1690,6 +1690,10 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
         if result.units_split:
             stats.counts["units_split"] += result.units_split
         for packet in result.packets:
+            if packet.items and all(item.sample == "probe" for item in packet.items):
+                # Probes ride with live work and must never spend a slot on their own.
+                stats.counts["probes_deferred_solo"] += len(packet.items)
+                continue
             if ctx.stop is not None and ctx.stop():
                 stats.counts["stopped"] += 1
                 return finish()
