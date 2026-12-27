@@ -329,3 +329,35 @@ def test_configured_sibling_routes_have_equal_token_limits():
             assert len({r.get(field) for r in group}) == 1, (
                 f"{[r['route_id'] for r in group]} disagree on {field}; use the largest value"
             )
+
+
+def test_a_cap_copied_to_a_sibling_must_still_fit_its_window():
+    values = source()
+    values[SOURCE_PATHS[0]] = """providers:
+  one: {api_base: https://same.example/v1}
+routes:
+  - route_id: primary
+    provider: one
+    upstream_model: m
+    free: true
+    input_context_limit: 1000
+    hard_input_ceiling: 900
+    output_context_limit: 20
+  - route_id: secondary
+    provider: one
+    upstream_model: m
+    free: true
+    input_context_limit: 1000
+    hard_input_ceiling: 900
+    output_context_limit: 20
+"""
+    changes = (
+        ("primary", "hard_input_ceiling", 900, 950, "a" * 64),
+        ("secondary", "output_context_limit", 20, 100, "a" * 64),
+    )
+    selected = replace(edit_plan(values), routes=(), backups=(), ignored=())
+
+    with pytest.raises(ValueError, match="exceed retained window"):
+        apply_config_edits(
+            values, replace(selected, proposal_kind="context", context_changes=changes)
+        )

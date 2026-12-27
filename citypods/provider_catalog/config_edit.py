@@ -491,14 +491,6 @@ def apply_config_edits(texts, plan: EditPlan):
                     matching[0]["burst_tokens"] = max(
                         int(matching[0].get("burst_tokens") or 0), new
                     )
-        for rid in {c[0] for c in plan.context_changes}:
-            fields = {c[1] for c in plan.context_changes if c[0] == rid}
-            route = next(r for r in limits["routes"] if r["route_id"] == rid)
-            if fields == {"hard_input_ceiling", "output_context_limit"} and (
-                route["hard_input_ceiling"] + route["output_context_limit"]
-                > route["input_context_limit"]
-            ):
-                raise ValueError("selected context caps exceed retained window")
     targets = set()
     for change in plan.rate_changes:
         from citypods.provider_catalog.evidence import provider_rate_digest
@@ -718,6 +710,17 @@ def apply_config_edits(texts, plan: EditPlan):
         limits,
         edited={(change[0], change[1]) for change in plan.context_changes},
     )
+    # After alignment, which can give a route a cap selected for its sibling.
+    changed = {(change[0], change[1]) for change in plan.context_changes}
+    siblings = {r["route_id"]: group for group in sibling_route_groups(limits) for r in group}
+    for route in limits.get("routes") or []:
+        group = siblings.get(route.get("route_id"), [route])
+        fields = {field for rid, field in changed if rid in {r["route_id"] for r in group}}
+        if {"hard_input_ceiling", "output_context_limit"} <= fields and (
+            route["hard_input_ceiling"] + route["output_context_limit"]
+            > route["input_context_limit"]
+        ):
+            raise ValueError("selected context caps exceed retained window")
     for path in SOURCE_PATHS:
         if load_config(output[path]) != expected[path]:
             raise ValueError(f"unexpected semantic change in {path}")
