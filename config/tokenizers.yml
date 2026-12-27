@@ -89,11 +89,13 @@ tokenizers:
   kimi:
     # Ships a tiktoken rank file, not a Hugging Face tokenizer.json. Loaded as data; none of the
     # repository's code is run.
+    # No public K3.2 tokenizer (2026-12-27), so K3.2 Flash counts with K3.1 Pro's: over 42 locator
+    # requests the provider counted a median 0.6% fewer tokens, and at most 98 more.
     repo: moonshotai/Kimi-K3.1-Pro
     revision: 80aff651e9b2d2f5b9f70f92a0a7a77054418e16
     file: tiktoken.model
     overhead: 96
-    models: [moonshotai/kimi-k3.1-pro]
+    models: [kimi-k3.2-flash]
   gpt-oss:
     tiktoken_encoding: o200k_harmony
     overhead: 256
