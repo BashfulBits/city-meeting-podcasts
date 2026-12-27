@@ -7,6 +7,6 @@
   Includes the `Agenda item:` header in T1 evidence so judges can verify which item is voted on.
   Backfill story: previously stored `prompt_version="1"` judgments remain untouched in the
   append-only ledger; bumping `prompt_version` to `"2"` starts a fresh calibration cell and
-  gradually re-scores items and gold probes under the new rubric. Also flipped 4 contradicting
+  gradually re-scores items and gold probes under the new rubric. Also flipped 7 contradicting
   `final` verdicts in `evals/judge/decision/gold.json` and `decision-labeling-sheet.csv` and
   prefixed `Agenda item:` on the committed T1 probe/sidecar evidence.
