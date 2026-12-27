@@ -826,6 +826,50 @@
       "small": true,
       "option": 1,
       "aspect_ratio": 1.0
+    },
+    "city-of-pflugerville-tx": {
+      "key": "city-of-pflugerville-tx",
+      "entity": "pflugerville-tx",
+      "image": "citypods/assets/logos/city-of-pflugerville-tx.png",
+      "method": "site_metadata",
+      "source_url": "https://content.civicplus.com/api/assets/a7f9f563-aba1-4732-9167-ee346ca703e9",
+      "source_page_url": "",
+      "source_sha256": "bf4ddb164f4424cbc5e7bec8517fd9135aa9e0bfc096b99247cf027a5d5d11d3",
+      "sha256": "fc049812b63b0865b7c6c5bb9370c1a7fd6039a396c783adb89f42fd079f9ab7",
+      "dhash": "3166a22625715119",
+      "color_signature": "4581b2,b2ccdd,9eccbb,91c4b3,9abad8,81b0c0,268d66,8cc1b0,3576ab,6e9fc0,65af8f,198461,417faf,6c9ac6,92c3b8,359473",
+      "width": 258,
+      "height": 260,
+      "kind": "raster",
+      "approved_at": "2026-12-27T05:38:41+00:00",
+      "approved_by": "BashfulBits",
+      "approval_ref": "https://github.com/BashfulBits/city-meeting-podcasts/issues/3654",
+      "duotone": false,
+      "similar_search": {
+        "attempted": true,
+        "reason": "small",
+        "threshold_px": 400,
+        "seed": {
+          "source_url": "https://content.civicplus.com/api/assets/a7f9f563-aba1-4732-9167-ee346ca703e9?width=180&height=180&mode=crop",
+          "width": 180,
+          "height": 180,
+          "dhash": "3166a22625715119"
+        },
+        "matched": {
+          "source_url": "https://content.civicplus.com/api/assets/a7f9f563-aba1-4732-9167-ee346ca703e9",
+          "width": 258,
+          "height": 260,
+          "dhash": "3166a22625715119",
+          "kind": "raster"
+        },
+        "origin": "url_variant",
+        "match_count": 1,
+        "distance": 0,
+        "upgraded": true
+      },
+      "small": true,
+      "option": 2,
+      "aspect_ratio": 0.992
     }
   }
 }
