@@ -87,9 +87,10 @@ measurements.
 | 18 | 2026-12-27: eight Gemini Flash routes are four quotas | The Worker allows 40 requests a day per pair where Google allows 20. Needs a shared quota group. Waiting on a maintainer choice **2026-12-27:** maintainer chose a shared quota group, per key and per underlying model. Built (`fix/llm-gemini-alias-quota`), not merged. |
 | 19 | 2026-12-27: single-request ceilings above the per-minute limit | Gemini Flash routes declare 317,000 to 338,000 tokens (from the 12-22 catalog calibration). One 300,000-token request to Flash Lite was refused. One sample, so not changed |
 | 20 | 2026-12-27: a locator job (206,972 tokens) failed `unadmissible` with MiniMax and Kimi timed out once each | A timeout is a route's turn only after two, so this looks like a breach of the every-route rule. Job `53b0e0eb`. Cause not found **2026-12-27:** cause found. The oversize check counted a route whose configured ceiling is below the packet as untried, which hid the routes that fit. #3696. Two more jobs failed the same way (301,674 and 323,825 tokens). Check whether the three are resubmitted after the merge. |
-| 21 | 2026-12-27: `judge:anchor` Decision routes refused 81 of 534 calls `own_tpm` | 45,000 tokens a minute, not touched by #3684. Not investigated **2026-12-27:** Google's limit is 50,000 a minute, matching the catalog (direct probe). 207 refusals by 16:00 UTC. They are retried and 75 jobs were queued, so they cost pacing time, not answers. Possible cause, not proven: content-blocked requests are released from the Worker's window but still counted by Google. The Worker's `own_tpm_observed` log event would show it. |
+| 21 | 2026-12-27: `judge:anchor` Decision routes refused 81 of 534 calls `own_tpm` | 45,000 tokens a minute, not touched by #3684. Not investigated **2026-12-27:** Google's limit is 50,000 a minute, matching the catalog (direct probe). 207 refusals by 16:00 UTC. They are retried and 75 jobs were queued, so they cost pacing time, not answers. Possible cause, not proven: content-blocked requests are released from the Worker's window but still counted by Google. The Worker's `own_tpm_observed` log event would show it. **Cause found 2026-12-27 (22:25 to 22:55 UTC):** Google admits a Decision request on characters / 4, not on its real tokens; the Worker sizes it at about 0.9 of that. Fix not built. |
 | 22 | 2026-12-27: `remedy:p3` queue at its 200 limit, 294% of daily quota | Still completing (279 on 12-27). Watch |
 | 24 | 2026-12-27: one moments job attempted 740 times | 236,184 counted tokens against Flash Lite's 250,000 a minute, refused every time. `own_tpm` uses no retry, the size rule fires only above the full quota, and the per-job quota exclusion covered only Gemma and the tagger. Flash Lite itself recovered after #3684 (22 `own_tpm` in 362 calls by 18:30 UTC); this job is a smaller steady drain (759 attempts by then). #3704, not merged. After the merge check `gemini_3_5_flash_lite` `own_tpm` and the job `5ebaf5b7`. |
+| 25 | 2026-12-27: the Durable Object ran out of free-tier row reads | 5,000,000 a day. Reached about 22:00 UTC; from 22:11 claims, polls and stats failed until the 00:00 reset. Daily reads 2.0M (12-25), 3.8M (12-26), 5.1M (12-27). About 215,000 an hour all day, before any merge that day. Cause by query not traced. The Worker has a write budget but no read budget. |
 
 ## 5. Log
 
@@ -160,3 +161,17 @@ measurements.
   works). Queue 1,800 to 1,649 in 2.2 hours; 189 jobs completed, none newly failed; no new
   `unadmissible`; 2 failure markers since the deploy. Decision `own_tpm` 28 in 54 calls (row 21,
   still open). Opened #3704 (row 24) and #3705 (row 18).
+- **2026-12-27 (22:00 to 23:00 UTC)** — #3704, #3696, #3705 and #3710 merged; Worker deployed
+  22:05. Effects not yet measured, because of row 25.
+  - `wrangler tail` showed the read-limit errors and one `own_tpm_observed`: reservation 44,056,
+    estimate 51,406, nothing else in the window.
+  - Direct probes of `gemini-decision-1` while the Worker was stopped, one fresh minute each:
+    35,719 real tokens accepted and 35,950 refused (just under and over 200,000 characters);
+    220,000 characters of long words (about 23,000 tokens) refused; 110,000 characters of
+    punctuation (73,559 tokens) accepted. So admission is characters / 4 against 50,000, and two
+    18,000-token requests in one minute pass while one 36,000-token request does not.
+  - Row 21 fix, proposed: size `decisions` routes at no less than characters / 4; let one request
+    use up to 49,000; have the judge packer size Gemini Decision in characters / 4. 13 of 38 pending
+    Decision jobs were over 45,000 and 1 over 50,000, which Google can never accept.
+  - Stored Worker logs could not be read: both the environment token and wrangler's sign-in are
+    refused by the observability API. Only live tail works.
