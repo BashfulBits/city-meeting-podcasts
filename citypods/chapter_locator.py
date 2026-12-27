@@ -277,6 +277,19 @@ def build_locator_units(
     return (vtt, "vtt") if vtt else ([], None)
 
 
+def _canonical_unit_id(value: Any) -> Any:
+    """``u00012`` for the same number written ``[u12]``, ``U000012`` and the like.
+
+    Only the spelling changes: the number is kept, and an ID that names no unit is still refused.
+    """
+    if isinstance(value, str) and (match := _LOOSE_UNIT_ID.fullmatch(value)):
+        return f"u{int(match.group(1)):05d}"
+    return value
+
+
+_LOOSE_UNIT_ID = re.compile(r"\s*\[?\s*[uU]0*([0-9]{1,5})\s*\]?\s*")
+
+
 def ensure_locator_contract():
     """Register the structured locator response lazily and idempotently.
 
@@ -297,7 +310,7 @@ def ensure_locator_contract():
     except ValueError:
         pass
 
-    from pydantic import BaseModel, ConfigDict, Field
+    from pydantic import BaseModel, ConfigDict, Field, field_validator
 
     class Anchor(BaseModel):
         model_config = ConfigDict(extra="forbid")
@@ -314,6 +327,11 @@ def ensure_locator_contract():
         alternative_agenda_item_index: int | None = Field(default=None, ge=0)
         alternative_unit_id: str | None = Field(default=None, pattern=r"^u\d{5}$")
         uncertainty_reason: str | None = Field(default=None, max_length=300)
+
+        @field_validator("unit_id", "alternative_unit_id", mode="before")
+        @classmethod
+        def canonical_unit(cls, value: Any) -> Any:
+            return _canonical_unit_id(value)
 
     class Response(BaseModel):
         model_config = ConfigDict(extra="forbid")

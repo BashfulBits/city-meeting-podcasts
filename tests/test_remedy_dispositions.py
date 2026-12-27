@@ -238,3 +238,18 @@ def test_rules_are_ordered_by_date_and_match_doubled_labels(tmp_path):
     path.write_text(path.read_text() + yaml.safe_dump({"rules": [newer, older]}))
     index = load_dispositions(tmp_path)
     assert blocking_disposition(index, "k", "Council Council").disposition == "excluded"
+
+
+def test_san_antonio_excluded_programs_are_recorded():
+    index = load_dispositions(REPO_ROOT)
+    for label in (
+        "Ceremonial - 12/07/11 (Audio)",
+        "2009-2011 Council Swearing-In Ceremony",
+        "City Council Inauguration on 2019-06-19 9:00 AM",
+        "San Antonio 311 February 2015",
+        "Special Live Q&A",
+        "Test",
+    ):
+        assert blocking_disposition(index, "9a896aa4d045", label), label
+    for label in ("City Council A Session", "Building Standards Board", "Testing Committee"):
+        assert blocking_disposition(index, "9a896aa4d045", label) is None, label

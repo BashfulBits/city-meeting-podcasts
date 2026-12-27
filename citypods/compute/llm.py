@@ -535,6 +535,11 @@ class _NativeStructuredRetryExhausted(RuntimeError):
         self.n_attempts = len(self.failed_attempts)
 
 
+def _value_shape(value: Any) -> str:
+    """A rejected value with every letter and digit masked: ``[u12]`` becomes ``[a99]``."""
+    return "".join("9" if ch.isdigit() else "a" if ch.isalpha() else ch for ch in str(value)[:24])
+
+
 def _dispatched_failure_diagnostic(
     output: Mapping[str, Any], content: str, model: ResponseModel, stage: str, exc: BaseException
 ) -> dict[str, Any]:
@@ -579,10 +584,13 @@ def _dispatched_failure_diagnostic(
                     for part in error["loc"]
                 ],
                 "type": error["type"],
+                **(
+                    {"shape": _value_shape(error.get("input"))}
+                    if error["type"] == "string_pattern_mismatch"
+                    else {}
+                ),
             }
-            for error in exc.errors(include_input=False, include_context=False, include_url=False)[
-                :5
-            ]
+            for error in exc.errors(include_context=False, include_url=False)[:5]
         ]
     return diagnostic
 

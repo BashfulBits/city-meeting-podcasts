@@ -2071,3 +2071,22 @@ def test_warm_pull_downloads_again_when_the_bucket_cannot_be_listed(tmp_path):
     pull_state(bucket, cache)
 
     assert pull_state(bucket, cache) == 1
+
+
+@pytest.mark.parametrize(
+    "scope",
+    [{}, {"only_prefixes": ["sources/new/"]}, {"only_paths": ["sources/new/episodes.json"]}],
+)
+def test_pull_state_restores_a_record_file_the_manifest_does_not_list(tmp_path, scope):
+    """A new city's records are written only by merge pushes, which never touch the manifest."""
+    bucket = LocalStorage(root=tmp_path / "bucket", url_prefix="https://x")
+    writer = tmp_path / "writer"
+    save_records(writer, "old", {"u1": {"uid": "u1"}})
+    push_state(bucket, writer)  # publishes a manifest that lists only "old"
+    _seed_remote(bucket, "new", {"u2": {"uid": "u2"}})
+
+    restored = tmp_path / "restored"
+    pull_state(bucket, restored, **scope)
+
+    assert set(load_records(restored, "new")) == {"u2"}
+    assert bool(load_records(restored, "old")) is (not scope)

@@ -7100,7 +7100,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
   }
 
   /**
-   * Turn on the backups of queued jobs whose primary routes are all down. Backups otherwise wait for
+   * Turn on (or complete) the backups of queued jobs whose primary routes are all down. Backups otherwise wait for
    * `backup_after_attempts` failed calls (routes.js backupModelsActive), and a job nothing can claim
    * never makes one, so it sat beside healthy backups until the dead provider returned (2026-12-26:
    * about 400 chapter-locator jobs). The job also takes its lane's current backup list, which may
@@ -7147,12 +7147,29 @@ export class LLMSchedulerDO extends DurableObjectBase {
         const policy = jobPolicy(job);
         const laneBackups = reservations?.[job.purpose]?.backup_models;
         if (!Array.isArray(laneBackups) || laneBackups.length === 0) continue;
-        if (backupModelsActive(job, policy)) continue;
+        // Backups already on still miss a lane model the job's producer left out: large locator
+        // packets named Kimi and Beam but not DeepSeek (2026-12-27).
+        const named = new Set(
+          [...(policy.allowed_models || []), ...(policy.backup_models || [])]
+            .map((model) => canonicalModelName(model, catalog))
+        );
+        const missing = laneBackups.some((model) => !named.has(canonicalModelName(model, catalog)));
+        if (backupModelsActive(job, policy) && !missing) continue;
         const primaries = modelsForJob(job, { ...policy, backup_models: [] }, catalog);
         if (primaries.length === 0 || !primaries.every(downModel)) continue;
+        // Keep a backup the job already names while the lane still permits it.
+        const permitted = new Set(
+          [...(reservations[job.purpose].models || []), ...laneBackups]
+            .map((model) => canonicalModelName(model, catalog))
+        );
+        const laneNames = new Set(laneBackups.map((model) => canonicalModelName(model, catalog)));
+        const kept = (policy.backup_models || []).filter((model) => {
+          const name = canonicalModelName(model, catalog);
+          return permitted.has(name) && !laneNames.has(name);
+        });
         const policyJson = JSON.stringify({
           ...policy,
-          backup_models: laneBackups,
+          backup_models: [...laneBackups, ...kept],
           backup_after_attempts: policy.backup_after_attempts ??
             reservations[job.purpose].backup_after_attempts,
           primaries_down: true,

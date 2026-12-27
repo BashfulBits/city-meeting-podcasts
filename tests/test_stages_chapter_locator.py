@@ -952,7 +952,9 @@ def test_locator_stage_sends_overflow_band_to_minimax(tmp_path, monkeypatch):
         NEMOTRON_LOCATOR_MODEL,
     )
     assert job.inputs["max_tokens"] == 6_144
+    # DeepSeek is not a primary above its band, but the Worker may still use a route that fits.
     assert job.inputs["llm_policy"].backup_models == (
+        "deepseek/deepseek-v4-flash",
         "moonshotai/kimi-k3.1-pro",
         "reflection/beam-contributor",
     )
