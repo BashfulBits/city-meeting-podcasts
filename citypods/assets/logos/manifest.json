@@ -23,6 +23,809 @@
       "small": false,
       "option": 1,
       "aspect_ratio": 1.0
+    },
+    "city-of-arlington-tx": {
+      "key": "city-of-arlington-tx",
+      "entity": "arlington-tx",
+      "image": "citypods/assets/logos/city-of-arlington-tx.png",
+      "method": "site_metadata",
+      "source_url": "https://www.arlingtontx.gov/files/ocfavicon/City/web-app-manifest-512x512.png",
+      "source_page_url": "",
+      "source_sha256": "776dca395c950747090f613dcedd62b5cf31b24428c9f6fa6454e6f03af3915c",
+      "sha256": "48358cb4ab64f8ee3cc20a42eac500d7b5af95c38b74bc55e8913d0f7e2feceb",
+      "dhash": "aa088f691f17332a",
+      "color_signature": "ffffff,f9eaeb,f7e9eb,ffffff,debcc3,c69aa5,d3adb5,f4d9dc,d3c6ce,767089,857188,ddb9c0,f5edef,dcdae0,c9ccd6,c7bdc7",
+      "width": 512,
+      "height": 512,
+      "kind": "raster",
+      "approved_at": "2026-12-27T04:01:24+00:00",
+      "approved_by": "BashfulBits",
+      "approval_ref": "https://github.com/BashfulBits/city-meeting-podcasts/issues/3647",
+      "duotone": false,
+      "similar_search": {
+        "attempted": true,
+        "reason": "resized",
+        "threshold_px": 400,
+        "seed": {
+          "source_url": "https://www.arlingtontx.gov/files/ocfavicon/City/web-app-manifest-512x512.png",
+          "width": 512,
+          "height": 512,
+          "dhash": "aa088f691f17332a"
+        },
+        "matched": null,
+        "origin": null,
+        "match_count": 0
+      },
+      "small": false,
+      "option": 2,
+      "aspect_ratio": 1.0
+    },
+    "city-of-austin-tx": {
+      "key": "city-of-austin-tx",
+      "entity": "austin-tx",
+      "image": "citypods/assets/logos/city-of-austin-tx.png",
+      "method": "site_crawl",
+      "source_url": "https://www.austintexas.gov/themes/custom/coa_sitestudio_theme/logo.svg",
+      "source_page_url": "https://www.austintexas.gov/",
+      "source_sha256": "6e7554fff07092a9d30488a5541745b962c2b04fe786ff59889d429c9a7900c4",
+      "sha256": "e1138a18e0ab17719284a10a31e90cd98fb0d59ccb21e34443ce9abc90cda54a",
+      "dhash": "0d9696173243451b",
+      "color_signature": "ffffff,b0d2cc,bec3dc,ffffff,f8fdfa,a3c6c5,a0c9c2,f9fafc,ebecf4,f0eef8,deedea,f0f5f6,a7a9d1,acaed3,aaa9d3,b0b2d6",
+      "width": 1024,
+      "height": 768,
+      "kind": "svg",
+      "approved_at": "2026-12-27T04:01:38+00:00",
+      "approved_by": "BashfulBits",
+      "approval_ref": "https://github.com/BashfulBits/city-meeting-podcasts/issues/3648",
+      "duotone": false,
+      "similar_search": {},
+      "small": false,
+      "option": 1,
+      "aspect_ratio": 1.333
+    },
+    "city-of-dallas-tx": {
+      "key": "city-of-dallas-tx",
+      "entity": "dallas-tx",
+      "image": "citypods/assets/logos/city-of-dallas-tx.png",
+      "method": "site_metadata",
+      "source_url": "https://dallascityhall.com/PublishingImages/style-library/COD-Facebook.jpg",
+      "source_page_url": "",
+      "source_sha256": "5e19b007afd8ded5c14920d8acc95c0e7cc22cc7a9ec7bc54e960f53e08b065e",
+      "sha256": "b9b58652487d47ee59acfe4618a92430a30c627175671c70044276c5b41b64d4",
+      "dhash": "806299ac96916480",
+      "color_signature": "003c88,003984,003883,003984,35689a,285c98,245898,1e5595,3b6c9d,245a97,1f5595,1c5394,003c87,003984,003884,003984",
+      "width": 1200,
+      "height": 630,
+      "kind": "raster",
+      "approved_at": "2026-12-27T04:01:43+00:00",
+      "approved_by": "BashfulBits",
+      "approval_ref": "https://github.com/BashfulBits/city-meeting-podcasts/issues/3649",
+      "duotone": false,
+      "similar_search": {},
+      "small": false,
+      "option": 1,
+      "aspect_ratio": 1.905
+    },
+    "city-of-denton-tx": {
+      "key": "city-of-denton-tx",
+      "entity": "denton-tx",
+      "image": "citypods/assets/logos/city-of-denton-tx.png",
+      "method": "logo_cdn",
+      "source_url": "https://res.cloudinary.com/micronetonline/image/upload/c_crop,h_1203,w_2458,x_0,y_0/v1647965003/tenants/36e01631-88ff-499f-96a0-2b26d0d14323/af6d54f3458943d78ba88f26f102d800/DentonTX.png",
+      "source_page_url": "https://members.3cma.org/directory/Details/city-of-denton-885818",
+      "source_sha256": "6a348b333532154a1a2c8d55ded0cf2d31ea7ce7a8de85466d2faadbc9d0a4ac",
+      "sha256": "54439323aaa7551d8e711d605afed1d5b3f21afa153ac00dbabcd87583ecba4e",
+      "dhash": "1136565949572c2a",
+      "color_signature": "b2c4e0,87a5d1,fcffff,f5fdff,91add5,90a2cb,f9edf0,fee8ea,c9e0f3,c4a2ba,e46272,e66171,c2d0e6,a6bcdd,b6c7e2,acc2e0",
+      "width": 2458,
+      "height": 1201,
+      "kind": "raster",
+      "approved_at": "2026-12-27T04:01:58+00:00",
+      "approved_by": "BashfulBits",
+      "approval_ref": "https://github.com/BashfulBits/city-meeting-podcasts/issues/3651",
+      "duotone": false,
+      "similar_search": {
+        "attempted": true,
+        "reason": "small",
+        "threshold_px": 400,
+        "seed": {
+          "source_url": "https://cdn.brandfetch.io/idGosSn4YH/w/512/h/512/fallback/lettermark/icon.webp?c=1ax1798426504528bfumLaCV7mzz6P22kC",
+          "width": 200,
+          "height": 200,
+          "dhash": "3089365949351008"
+        },
+        "matched": {
+          "source_url": "https://res.cloudinary.com/micronetonline/image/upload/c_crop,h_1203,w_2458,x_0,y_0/v1647965003/tenants/36e01631-88ff-499f-96a0-2b26d0d14323/af6d54f3458943d78ba88f26f102d800/DentonTX.png",
+          "width": 2458,
+          "height": 1201,
+          "dhash": "1136565949572c2a",
+          "kind": "raster"
+        },
+        "origin": "web_image_search",
+        "match_count": 2,
+        "web_results": 30,
+        "web_checked": [
+          {
+            "url": "https://www.cityofdenton.com/ImageRepository/Document?documentId=7598",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://www.cityofdenton.com/ImageRepository/Document?documentID=5904",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://assets.simpleviewinc.com/simpleview/image/upload/c_pad,f_png,h_587,q_60,w_877/v1/clients/denton/City_of_Denton_Logo_40b3443d-2507-4420-975f-0184f5460e3b.png",
+            "status": "matched"
+          },
+          {
+            "url": "https://res.cloudinary.com/micronetonline/image/upload/c_crop,h_1203,w_2458,x_0,y_0/v1647965003/tenants/36e01631-88ff-499f-96a0-2b26d0d14323/af6d54f3458943d78ba88f26f102d800/DentonTX.png",
+            "status": "matched"
+          },
+          {
+            "url": "https://dfwbgh.org/wp-content/uploads/2018/06/city-of-denton-logo.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://pbs.twimg.com/profile_images/1158389584524447745/6H1cHQGn_400x400.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://images.seeklogo.com/logo-png/34/1/denton-tx-logo-png_seeklogo-348903.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://ilsr.org/wp-content/uploads/2013/06/cityofdentonlogo-1.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.laserfiche.com/wp-content/uploads/2014/09/CS-Government-CityofDenton.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://assets.isu.pub/document-structure/230110175233-78fdadc5d5aa5f4090f5fc52fbce7306/v1/1b95fa074c433893abd39ed9e19284c3.jpeg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://explore-denton-texas.com/wp-content/uploads/2025/01/Denton.png",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://voiceofdenton.com/images/2020/03/file-12.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://static.wixstatic.com/media/939f62_c10381e648214afaa897ea4839fd30bf~mv2.png/v1/fill/w_980,h_980,al_c,q_90,usm_0.66_1.00_0.01,enc_avif,quality_auto/City of Denton.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://linktr.ee/og/image/cityofdenton.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://mlsvc01-prod.s3.amazonaws.com/e4514739301/16f7dc61-96c1-46a7-b0f8-ec1be1c09de9.png?ver=1669837293000",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://iconape.com/wp-content/files/kb/249139/png/denton-tx-logo.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://upload.wikimedia.org/wikipedia/en/thumb/5/56/Dentontexasseal.png/252px-Dentontexasseal.png",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://dentonfire.galls.com/photos/partners/DENTONFIRE/HOME1.PNG",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.votedenton.gov/wp-content/uploads/2023/02/footer-seal.png",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://media.licdn.com/dms/image/v2/D5622AQGuhMV60dpb4g/feedshare-shrink_2048_1536/feedshare-shrink_2048_1536/0/1719856187007?e=2147483647&v=beta&t=A0gOa8qfGEeaRSxgIYvPfek-9w7nyOFhF5oda9azrao",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://media.nbcdfw.com/2021/08/city-of-denton-generic.jpg?quality=85&strip=all&resize=1200%2C675",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.crwflags.com/fotw/images/u/us-txden.gif",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://ih1.redbubble.net/image.4462027344.2447/bg,f8f8f8-flat,750x,075,f-pad,750x1000,f8f8f8.u9.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.shutterstock.com/image-vector/flag-denton-texas-usa-realistic-600nw-2147949941.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://media.licdn.com/dms/image/C510BAQFqvy0Z6BubQA/company-logo_200_200/0/1519856997223?e=2147483647&v=beta&t=M-HuRjMqYItzHh8lB0VuXxvOn48Gju5V69C76NHGdKI",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://bloximages.newyork1.vip.townnews.com/dentonrc.com/content/tncms/assets/v3/editorial/b/b2/bb2a8552-8f9f-5cf0-b496-82a8d3a5b603/658e0d317dafe.image.jpg?crop=1662%2C873%2C0%2C187&resize=1200%2C63",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://reciteme.com/us/wp-content/uploads/sites/2/2024/07/City-of-Denton-Launch-Blog-Thumbnail.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://bloximages.newyork1.vip.townnews.com/dentonrc.com/content/tncms/assets/v3/editorial/b/2b/b2b9f278-0691-50ea-81da-01048a9aa774/61e8adc20c30a.image.jpg?resize=751%2C500",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://merjedesign.com/wp-content/uploads/2022/11/NEW-denton2.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://lookaside.fbsbx.com/lookaside/crawler/media/?media_id=326380786190522",
+            "status": "download_failed"
+          }
+        ],
+        "distance": 3,
+        "upgraded": true
+      },
+      "small": false,
+      "option": 1,
+      "aspect_ratio": 2.047
+    },
+    "denton-county-tx": {
+      "key": "denton-county-tx",
+      "entity": "denton-county-tx",
+      "image": "citypods/assets/logos/denton-county-tx.png",
+      "method": "seal_search",
+      "source_url": "https://thumb.wikimedia.org/wikipedia/en/thumb/c/c5/Denton_County%2C_Texas_seal.svg/1280px-Denton_County%2C_Texas_seal.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "source_page_url": "https://en.wikipedia.org/wiki/File:Denton_County,_Texas_seal.svg",
+      "source_sha256": "008f27163fa92900ee85b1aa53d2f09d42d8a450626590411760aa452a20ca2d",
+      "sha256": "76a7b5f4bb1cbda4a52a5dcde14a339675c543bbf7fb0c260f9849de4c9627d2",
+      "dhash": "0f53322a2b164d0f",
+      "color_signature": "f4f2e7,dbdbcf,d4d5c9,f4f2e7,bac2af,bac7ab,c1cbaf,c3c9b8,bbc6b2,b2ba9e,c3c3ab,c8cebd,fbf8eb,ded8cc,ddd6cb,fbf8ec",
+      "width": 1280,
+      "height": 1280,
+      "kind": "raster",
+      "approved_at": "2026-12-27T04:02:07+00:00",
+      "approved_by": "BashfulBits",
+      "approval_ref": "https://github.com/BashfulBits/city-meeting-podcasts/issues/3650",
+      "duotone": false,
+      "similar_search": {},
+      "small": false,
+      "option": 4,
+      "aspect_ratio": 1.0
+    },
+    "city-of-fort-worth-tx": {
+      "key": "city-of-fort-worth-tx",
+      "entity": "fort-worth-tx",
+      "image": "citypods/assets/logos/city-of-fort-worth-tx.png",
+      "method": "site_crawl",
+      "source_url": "https://www.fortworthtexas.gov/files/oc-templates/00000000-0000-0000-0000-000000000000/525d1c38-bc79-4b7d-b917-cd56bf30808e/v/4412/fwlogo-c-registered-1.svg?t=639335452767523281",
+      "source_page_url": "https://www.fortworthtexas.gov/Home",
+      "source_sha256": "3d6fbaf9e3f263520645947120277dcd7d36c3d860df62799ab707ddd8dce6fc",
+      "sha256": "8f8de71ad746cd0a1b4160628cf55f1276e2d312a45c4a6adbf60316bfb46988",
+      "dhash": "8dab2e6b0f0c4b0a",
+      "color_signature": "a8c3db,a6c1d9,9ebcd6,c0d4e5,a9b6be,bfc9cf,acbac2,b3c0c7,fcf5ec,ba9665,cbae85,fdf8f1,ffffff,e2d6c5,ece5db,ffffff",
+      "width": 1024,
+      "height": 426,
+      "kind": "svg",
+      "approved_at": "2026-12-27T04:02:06+00:00",
+      "approved_by": "BashfulBits",
+      "approval_ref": "https://github.com/BashfulBits/city-meeting-podcasts/issues/3652",
+      "duotone": false,
+      "similar_search": {},
+      "small": false,
+      "option": 1,
+      "aspect_ratio": 2.404
+    },
+    "city-of-gainesville-tx": {
+      "key": "city-of-gainesville-tx",
+      "entity": "gainesville-tx",
+      "image": "citypods/assets/logos/city-of-gainesville-tx.png",
+      "method": "site_crawl",
+      "source_url": "https://www.gainesville.tx.us/ImageRepository/Document?documentID=12406",
+      "source_page_url": "https://www.gainesville.tx.us/",
+      "source_sha256": "850ac0e962fd3e71ac3e1d55173dd7663570d2fbdf3c8a36613192fa336db72f",
+      "sha256": "f9b22646b4e9c258efb7d5b4fc475e54df59c2b4534872ee68e58351c07b9994",
+      "dhash": "3169467c39347069",
+      "color_signature": "d6e1ef,d6dfec,e4e8f1,d5ddea,87a2cd,b0b9d0,bcc7d8,bfc9da,907ba6,eea5a4,f2f4e4,f1ebde,6f7baf,f3d0d6,ffffff,fffeff",
+      "width": 902,
+      "height": 232,
+      "kind": "raster",
+      "approved_at": "2026-12-27T04:02:16+00:00",
+      "approved_by": "BashfulBits",
+      "approval_ref": "https://github.com/BashfulBits/city-meeting-podcasts/issues/3653",
+      "duotone": false,
+      "similar_search": {},
+      "small": false,
+      "option": 1,
+      "aspect_ratio": 3.888
+    },
+    "city-of-san-antonio-tx": {
+      "key": "city-of-san-antonio-tx",
+      "entity": "san-antonio-tx",
+      "image": "citypods/assets/logos/city-of-san-antonio-tx.png",
+      "method": "logo_cdn",
+      "source_url": "https://www.sa.gov/files/sharedassets/main/v/7/design-system/brand/logo-card.png?w=1200",
+      "source_page_url": "https://www.sa.gov/Design/Getting-Started/Toolkits/Brand-Toolkit/Logos",
+      "source_sha256": "2d63e3c7f09b7f558dfed619c10bf16e2119780953b3f2506696f1932c4f4594",
+      "sha256": "ef5ffe22092ddbc328637007f417f1c4a47b8aeee81137aa2eb6c909a11f2a0a",
+      "dhash": "0d4d961717964d0d",
+      "color_signature": "ffffff,d8a8a5,d7a6a3,ffffff,f7ebea,aa4942,ab4b44,f6eae9,f7ebeb,a94740,a94841,f7eaea,ffffff,d7a5a2,d6a3a0,ffffff",
+      "width": 1200,
+      "height": 789,
+      "kind": "raster",
+      "approved_at": "2026-12-27T04:02:52+00:00",
+      "approved_by": "BashfulBits",
+      "approval_ref": "https://github.com/BashfulBits/city-meeting-podcasts/issues/3655",
+      "duotone": false,
+      "similar_search": {
+        "attempted": true,
+        "reason": "small",
+        "threshold_px": 400,
+        "seed": {
+          "source_url": "https://cdn.brandfetch.io/idENl7xVJq/w/512/h/512/fallback/lettermark/icon.webp?c=1ax1798427065193bfumLaCV7mtYqDCQCA",
+          "width": 400,
+          "height": 400,
+          "dhash": "498c173333178c4d"
+        },
+        "matched": {
+          "source_url": "https://www.sa.gov/files/sharedassets/main/v/7/design-system/brand/logo-card.png?w=1200",
+          "width": 1200,
+          "height": 789,
+          "dhash": "0d4d961717964d0d",
+          "kind": "raster"
+        },
+        "origin": "web_image_search",
+        "match_count": 4,
+        "web_results": 30,
+        "web_checked": [
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/6/design-system/brand/logocard.png?w=1200",
+            "status": "matched"
+          },
+          {
+            "url": "https://www.sa.gov/files/ocwebsite/Main/HeroImage/sa.gov-default.jpg?w=1200",
+            "status": "matched"
+          },
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/1/logos/press-releases/cosalogo.png?w=480&h=150",
+            "status": "matched"
+          },
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/4/design-system/brand/covercard.png?w=1200",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/1/design-system/brand/cosa_quatrefoil_texas_white.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/2/design-system/brand/background.png",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/1/design-system/brand/cosalogobw-200x200.png",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/1/design-system/brand/logocolor.png",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://www.sa.gov/files/assets/main/ce/images/featured/brandrefreshcover.jpg?dimension=featuredimage&w=1140",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/1/design-system/brand/smalllogo_1.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/2/design-system/brand/communications-engagement_color_v.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/2/design-system/brand/whitetext.jpg?w=116&h=116",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/1/design-system/brand/logorotate.png",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://www.sa.gov/files/sharedassets/main/v/1/design-system/brand/logohat.png",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://www.sanantonio.gov/Portals/0/EasyDNNnews/21235/img-Screen-Shot-2021-08-15-at-8.03.16-PM.png",
+            "status": "matched"
+          },
+          {
+            "url": "https://static.wikia.nocookie.net/logopedia/images/e/ef/Seal_of_San_Antonio%2C_Texas.png/revision/latest?cb=20161012005434",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://npr.brightspotcdn.com/dims4/default/d1b84aa/2147483647/strip/true/crop/300x267+0+0/resize/880x783!/quality/90/?url=http:%2F%2Fnpr-brightspot.s3.amazonaws.com%2Flegacy%2Fsites%2Fkstx%2Ffiles%2F",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://lookaside.fbsbx.com/lookaside/crawler/media/?media_id=100064524681022",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://publicinput.com/img/m47fq6k69pes9ewghak9_-1_-1.PNG",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://txn20.org/wp-content/uploads/2024/10/city-of-san-antonio.jpg",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://planforaction.com/wp-content/uploads/2017/08/SanAntonioLogo.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.sanantonio.gov/Portals/0/EasyDNNnews/24769/img-Screen-Shot-2022-10-06-at-10.29.02-AM.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://s.clipartkey.com/mpngs/s/120-1200113_city-of-san-antonio-itsd.png",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://docsonline.sanantonio.gov/DSDDocsOnline/images/the-city-of-san-antonio-logo.png",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://thumbs.dreamstime.com/b/city-san-antonio-texas-vector-stamp-postal-rubber-object-over-white-background-169994007.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://aca-prod.accela.com/cosa/customization/COSA/images/san-antonio-logo.png",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://cdn11.bigcommerce.com/s-7prhr/images/stencil/original/products/4397/16449/CTY-124-San-Antonio-Magnet__11598.1668194495.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://sat.ahasalerts.com/Images/logo.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://thumbs.dreamstime.com/b/schablone-sans-antonio-city-modern-skyline-vector-150512164.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.clipartmax.com/png/middle/19-191879_office-clip-arts.png",
+            "status": "download_failed"
+          }
+        ],
+        "distance": 0,
+        "upgraded": true
+      },
+      "small": false,
+      "option": 3,
+      "aspect_ratio": 1.521
+    },
+    "city-of-waco-tx": {
+      "key": "city-of-waco-tx",
+      "entity": "waco-tx",
+      "image": "citypods/assets/logos/city-of-waco-tx.png",
+      "method": "site_crawl",
+      "source_url": "https://www.waco-texas.com/files/templates/00000000-0000-0000-0000-000000000000/b4195be7-bf9e-4ee9-a24f-89c5652fb44d/v/533/print-header-new.png",
+      "source_page_url": "https://www.waco-texas.com/Home",
+      "source_sha256": "1ec0b8c4c6964a725097421396801e69d27f57693115a55df852f895e5d9a367",
+      "sha256": "0025366312951d5ed5720bf10a8cc6ceef6ff2aaa7df6bcf476c2efc7084cded",
+      "dhash": "2dadfc6a4d56464a",
+      "color_signature": "838181,b1b0b0,f3f3f3,ffffff,615e5f,a2a0a1,c0bfc0,b9b7b8,8e8c8c,716e6f,636061,868485,bfbebf,999798,6c6a6a,7f7c7d",
+      "width": 265,
+      "height": 57,
+      "kind": "raster",
+      "approved_at": "2026-12-27T04:03:00+00:00",
+      "approved_by": "BashfulBits",
+      "approval_ref": "https://github.com/BashfulBits/city-meeting-podcasts/issues/3657",
+      "duotone": true,
+      "similar_search": {
+        "attempted": true,
+        "reason": "small",
+        "threshold_px": 400,
+        "seed": {
+          "source_url": "https://www.waco-texas.com/files/templates/00000000-0000-0000-0000-000000000000/b4195be7-bf9e-4ee9-a24f-89c5652fb44d/v/533/print-header-new.png",
+          "width": 265,
+          "height": 57,
+          "dhash": "2dadfc6a4d56464a"
+        },
+        "matched": null,
+        "origin": null,
+        "match_count": 0,
+        "web_results": 30,
+        "web_checked": [
+          {
+            "url": "https://www.waco-texas.com/files/sharedassets/intranet/v/1/brand-files/city-logos/logotrio.png?w=645&h=524",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.waco-texas.com/files/sharedassets/intranet/v/1/brand-files/city-logos/cityofwaco-flying-w_color.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.waco-texas.com/files/sharedassets/public/v/1/departments/1logos-seals/cmoblue.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.waco-texas.com/files/sharedassets/intranet/v/1/brand-files/city-logos/logodonts.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.waco-texas.com/files/sharedassets/public/v/1/departments/communications-amp-marketing/images/a-city-to-believe-in-web.png?w=1080",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.waco-texas.com/files/sharedassets/intranet/v/2/brand-files/city-logos/brandpagehead.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.waco-texas.com/files/templates/00000000-0000-0000-0000-000000000000/b4195be7-bf9e-4ee9-a24f-89c5652fb44d/v/502/print-header-new.png",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://bloximages.chicago2.vip.townnews.com/wacotrib.com/content/tncms/assets/v3/editorial/6/1a/61a3f080-236b-11ef-85c8-6f206206ccaa/6660b1dd220da.image.png?crop=1689%2C887%2C0%2C31&resize=1200%2C630",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.texasranger.org/files/sharedassets/texasranger/v/3/sponsors/logos/cow-logo.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://media.licdn.com/dms/image/D560BAQECfIqznMfgQA/company-logo_200_200/0/1697567117685/city_of_waco_logo?e=2147483647&v=beta&t=f-eVy7KgphOh8QJjT7aExEODiaP3M7c-MtILfJwyfKw",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://lookaside.fbsbx.com/lookaside/crawler/media/?media_id=100069151151301",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://ewscripps.brightspotcdn.com/dims4/default/3094000/2147483647/strip/true/crop/1240x698+0+71/resize/1280x720!/quality/90/?url=https:%2F%2Fmediaassets.kxxv.com%2Fimages%2F14809725_G.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://media.licdn.com/dms/image/C4E0BAQH7nYLgtdITvg/company-logo_200_200/0/1612383033895?e=2147483647&v=beta&t=bUaPeOoOOFUcq_CQuQrJeqmGdOrqwPm3Ql5ws22roLc",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://www.badges-etc.com/mm5/graphics/00000001/Blackinton/All_Products/A10828.001.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.crwflags.com/fotw/images/u/us-txwac).gif",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://ewscripps.brightspotcdn.com/dims4/default/cd29421/2147483647/strip/true/crop/1280x720+0+0/resize/1280x720!/quality/90/?url=http:%2F%2Fewscripps-brightspot.s3.amazonaws.com%2F97%2F8e%2F1e08927d",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://content.govdelivery.com/attachments/fancy_images/TXWACO/2023/10/8351819/city-of-waco-seal_original.png",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://d2p5liwq1c5kwh.cloudfront.net/Customers/WacoTx/Icon-180.png?v=2",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://i.etsystatic.com/25084408/r/il/60aaa1/4969891122/il_1588xN.4969891122_cxe2.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5f/Seal_of_Waco%2C_Texas.png/200px-Seal_of_Waco%2C_Texas.png",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://cdn11.bigcommerce.com/s-7dfz0/images/stencil/1280x1280/products/3081/4072/cityofwacomanhole__57040.1577468925.jpg?c=2",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://img.freepik.com/premium-vector/vintage-retro-waco-texas-city-name-vector-design_284881-507.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://texreporter.com/wp-content/uploads/2023/03/city-of-waco.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://content.govdelivery.com/attachments/fancy_images/TXWACO/2023/10/8434503/city-limits-banner-a-city-to-believe-in_original.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://ih1.redbubble.net/image.4423667001.6945/bg,f8f8f8-flat,750x,075,f-pad,750x1000,f8f8f8.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://gray-kwtx-prod.gtv-cdn.com/resizer/v2/DS3BYXTUH5FM5CKHW3RIG2LC64.jpg?auth=b0ca9c277d2a02478707038eef40b4e2df99958c30bcf55236674a7c94670796&width=1200&height=600&smart=true",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://lookaside.fbsbx.com/lookaside/crawler/media/?media_id=1094006229581072",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://static.vecteezy.com/system/resources/previews/024/032/937/non_2x/map-of-waco-texas-city-united-states-creative-logo-free-vector.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://img.freepik.com/premium-vector/waco-texas-flag-skyline-cityscape-silhouette-travel-souvenir-sticker-isolated-vector_669574-8196.jpg?w=2000",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://dfht7c9lgb1wh.cloudfront.net/clients/logos/000/000/040/original/waco-logo3-1-1699377152.png?1699377152",
+            "status": "not_similar"
+          }
+        ]
+      },
+      "small": true,
+      "option": 1,
+      "aspect_ratio": 4.649
+    },
+    "travis-county-tx": {
+      "key": "travis-county-tx",
+      "entity": "travis-county-tx",
+      "image": "citypods/assets/logos/travis-county-tx.png",
+      "method": "logo_cdn",
+      "source_url": "https://cdn.brandfetch.io/idoYsm0Y5m/w/512/h/512/fallback/lettermark/icon.webp?c=1ax1798427287393bfumLaCV7mkofEY4Sc",
+      "source_page_url": "",
+      "source_sha256": "a045e749967fc0d5a49ec399e3fb0d80622a08f29d65da6315c83bf8f452137e",
+      "sha256": "f60b90b7643bdf3b4504ccbb3a92ea6b9b802cdfbf0c6f9e3807c74792fa15ee",
+      "dhash": "0f3323696b33170f",
+      "color_signature": "d4d4d4,bbbbbb,bababa,d6d6d6,a4a4a4,bfbfbf,bababa,a6a6a6,a8a8a8,919091,868686,a1a1a1,dcdcdc,a5a5a5,a6a6a6,dadada",
+      "width": 400,
+      "height": 400,
+      "kind": "raster",
+      "approved_at": "2026-12-27T04:03:24+00:00",
+      "approved_by": "BashfulBits",
+      "approval_ref": "https://github.com/BashfulBits/city-meeting-podcasts/issues/3658",
+      "duotone": false,
+      "similar_search": {
+        "attempted": true,
+        "reason": "small",
+        "threshold_px": 400,
+        "seed": {
+          "source_url": "https://cdn.brandfetch.io/idoYsm0Y5m/w/512/h/512/fallback/lettermark/icon.webp?c=1ax1798427287393bfumLaCV7mkofEY4Sc",
+          "width": 400,
+          "height": 400,
+          "dhash": "0f3323696b33170f"
+        },
+        "matched": null,
+        "origin": null,
+        "match_count": 0,
+        "web_results": 30,
+        "web_checked": [
+          {
+            "url": "https://static-media.fox.com/fmcv3/prod/fts/9pxut3l1t8b4o93q/bu1wxavrbo456p55.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.pennlive.com/resizer/v2/ISBPDB6R6ZF2ZLEZ43IZROUYQE.jpg?auth=e888c790eadd84b6b3b2788597e7303074b347a9c383ff2eb4d76499f51032fc&width=1280&smart=true",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://images.news18.com/ibnlive/uploads/2026/12/938149150_17920440105493277_5971406995165862415_n-2026-12-c78f4ed0298c92ec8e0f5ec44b58c5ce-scaled.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.nydailynews.com/wp-content/uploads/2026/11/GettyImages-2307514017.jpg?w=1079",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://d1qde01piqaqmd.cloudfront.net/image/647/6715/33999/9262350/9262350_2026-12-23-191950-8538083.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://wjla.com/resources/media/cfb6fe35-7daa-489e-90bf-67352fddc572-large16x9_AP20359789620373.jpg?1608927990223",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://media.istockphoto.com/id/2176186549/photo/the-white-house-decorated-for-christmas-night.jpg?s=612x612&w=0&k=20&c=RGbbUbDM6zRzPlIALWPaKIdGiipwKf0osG-LO7eGD98=",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.datocms-assets.com/39109/1611063762-1607468861320864-white-house-christmas-decorations.jpg?auto=format&fit=max&w=1200",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.usatoday.com/gcdn/authoring/authoring-images/2025/12/01/USAT/87548674007-white-house-christmas-decorations-2025-05.jpg?width=1320&height=882&fit=crop&format=pjpg&auto=webp",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://hgtvhome.sndimg.com/content/dam/images/hgtv/fullset/2020/12/3/0/HG_HWHC2020_GettyImages-1229918645 (1).jpg.rend.hgtvcom.1280.720.suffix/1607092696899.jpeg",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://media.kvue.com/assets/CCT/images/27150ce1-7339-4ad5-8a8e-7e816cad9bf5/27150ce1-7339-4ad5-8a8e-7e816cad9bf5_1920x1080.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://s.abcnews.com/images/Politics/whitehouse-decorations1-gty-ml-201130_1606756061406_hpEmbed.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://hgtvhome.sndimg.com/content/dam/images/hgtv/fullset/2020/12/3/0/HG_HWHC2020_GettyImages-1229882834.jpg.rend.hgtvcom.1280.853.suffix/1607092692052.jpeg",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://s.abcnews.com/images/Politics/whitehouse-decorations8-rt-ml-201130_1606756061423_hpEmbed_3x2_992.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://trumpwhitehouse.archives.gov/wp-content/uploads/2020/11/876a60bb-a5fb-42ee-8e77-364b8851ade4-1024x576.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://bloximages.chicago2.vip.townnews.com/fox13memphis.com/content/tncms/assets/v3/editorial/0/a9/0a9dcb4d-777f-5e2f-987e-76c2789c77f7/63e3e22c25f8b.image.jpg?resize=889%2C500",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://media.9news.com/assets/CCT/images/10b652dd-e711-44af-8de6-efdaa399f914/10b652dd-e711-44af-8de6-efdaa399f914_1920x1080.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://cdn.abcotvs.com/dip/images/8385777_113020-wtvd-white-house-decorations-long-vid.jpg?w=608",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.nydailynews.com/wp-content/uploads/migration/2020/11/30/4525LSMFFVCM7IGUXHJDD4JCWA.jpg?w=620",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://images.foxtv.com/static.fox5dc.com/www.fox5dc.com/content/uploads/2020/11/932/524/wh-christmas-6.jpg?ve=1&tl=1",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.nydailynews.com/wp-content/uploads/migration/2020/11/30/EMEHQR7B2ZDHJALLOR76SOMUUE.jpg?w=620",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.nydailynews.com/wp-content/uploads/migration/2020/11/30/J5VVJNRNZVFJZAYOELE3OKMSTM.jpg?w=620",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.nydailynews.com/wp-content/uploads/migration/2020/11/30/2G5C3547V5BDRAKFCOKCFX7JHA.jpg?w=1200",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://s.abcnews.com/images/Politics/whitehouse-decorations2b-rt-ml-201130_1606756061410_hpEmbed_19x12_992.jpg?w=992",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://myfox8.com/wp-content/uploads/sites/17/2020/11/b1f75296-1f1c-403e-90ea-6e6e55c09256.jpg?w=2560&h=1440&crop=1",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://live.staticflickr.com/65535/50666634137_5795b188cd_h.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.nydailynews.com/wp-content/uploads/migration/2020/11/30/HWB4LY2FW5BNJPLBZICRXXMC4Q.jpg?w=620",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.staradvertiser.com/wp-content/uploads/2020/12/AP20335504579170.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://s.abcnews.com/images/Politics/whitehouse-decorations6-rt-ml-201130_1606756988381_hpEmbed_2_3x2_992.jpg?w=992",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9a/2020_White_House_Christmas_(50678986118).jpg/180px-2020_White_House_Christmas_(50678986118).jpg",
+            "status": "download_failed"
+          }
+        ]
+      },
+      "small": true,
+      "option": 1,
+      "aspect_ratio": 1.0
     }
   }
 }
