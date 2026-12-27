@@ -476,11 +476,19 @@ The PRs in this section were open when written.
 
 | Ticket | Root cause | Outcome |
 |---|---|---|
-| Four stale San Antonio feeds (#3581), filed the day after the city merged | Two dead bodies and two event feeds shipped with no `lifecycle`; nothing audited the city before merge | Maintainer's `/stale` PRs (#3659, #3660) resolve it. #3681 audits new feeds on the pull request |
+| Four stale San Antonio feeds (#3581), filed the day after the city merged | Two dead bodies and two event feeds shipped with no `lifecycle`; nothing audited the city before merge | Maintainer's `/stale` PRs (#3659, #3660) resolve it once #3689 lets the audit close it. #3681 audits new feeds on the pull request |
 | `unexpected-body` on San Antonio (#3582) | The coverage review excluded 62 ceremonial, test and program rows in prose only. #3639 recorded the Spanish exclusion, not this one | #3680 records a standing rule |
 | `deferred-audio` (#2781) | No new defect found. 37 Austin `source-http-500` and 10 Fort Worth `rate_limited` (403) recordings are publisher failures under decided rules; of the other 3 counted, 2 are single publisher files that do not read (Travis County: 2.9s of audio; a Fort Worth one-minute clip) and 1 is a multi-part meeting awaiting its confirming run | No change. The Austin ones settle around late February 2027 |
 
 Replaying the onboarding state through the new check reproduced exactly the four stale feeds.
+
+**Why #3581 did not close (same day).** Audit run 52106294358 ran after the `/stale` PRs merged and
+logged `SKIP-CLOSE ... no record store`. `pull_state` restored only what the state manifest lists,
+and only whole-file pushes update it. San Antonio's records had only been written by merge pushes,
+so the audit ran it with none, and one missing store stops every issue in the catalog from closing.
+Audio cleanup reads the same restore, so that city's audio would have read as orphaned once old
+enough. #3689 restores unlisted record files. **Check the audit log for `SKIP-CLOSE` before
+assuming a fixed ticket will close by itself.**
 
 **Lesson for onboarding:** an exclusion only counts when it is in `config/remedy_dispositions.yml`.
 A coverage doc that lists exclusions should add the matching entries in the same pull request.
@@ -726,3 +734,4 @@ Rules for entries:
 | 2026-12-26 | The confirm-before-open gate keeps first-bad times in the bucket instead of the Actions cache | Audit workflow, `audit_confirm` | this PR | The cache is at its 10 GB cap (four 1.7 GB `build-state` entries), so the tiny pending file was missing in 2 of the last 6 runs and held findings restarted their 12 hours |
 | 2026-12-27 | Pull requests that add feeds run `stale`, `drift` and new-source `unexpected-body` on them | New workflow and script | #3681 (open) | Onboarding faults fail the PR instead of filing issues. No stored data change |
 | 2026-12-27 | San Antonio's ceremonies, test rows and non-meeting programs are excluded by a standing rule | `remedy_dispositions`, `unexpected-body` | #3680 (open) | #3582 closes on the next audit after merge. No stored data change |
+| 2026-12-27 | State restores include record files the manifest does not list; the audit names any source it could not restore | State restore, audit run | #3689 (open) | A new city is audited with its records and no longer blocks closing. No stored data change |
