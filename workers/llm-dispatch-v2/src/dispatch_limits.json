@@ -1,7 +1,7 @@
 {
   "_metadata": {
     "source": "config/provider_limits.yml",
-    "routes_count": 64,
+    "routes_count": 60,
     "providers_count": 14,
     "token_estimate_buffer": 0.9,
     "split_cap_multiplier": 1.0
@@ -1024,146 +1024,6 @@
       },
       "reasoning_input_ceilings": null
     },
-    "gemini_3_7_flash_primary": {
-      "route_id": "gemini_3_7_flash_primary",
-      "stream_response": null,
-      "ai_gateway_max_attempts": null,
-      "model": "gemini/gemini-3.7-flash",
-      "provider": "gemini",
-      "upstream_model": "gemini-3.7-flash",
-      "input_context_limit": 1048576,
-      "output_context_limit": 65536,
-      "hard_input_ceiling": 317565,
-      "hard_input_ceiling_tolerance": null,
-      "response_timeout_seconds": 720,
-      "max_jobs_per_bundle": null,
-      "input_token_ratio": null,
-      "account_id": "project_primary",
-      "rpm": 5,
-      "rpd": 20,
-      "tpd": null,
-      "tpm": 225000,
-      "burst_tokens": 317565,
-      "quota_accounting": "rolling",
-      "concurrency": null,
-      "request_start_margin_seconds": null,
-      "tpm_window_margin_seconds": null,
-      "free": true,
-      "input_per_token": null,
-      "output_per_token": null,
-      "pricing": null,
-      "reset_timezone": null,
-      "observed_on": "2026-09-12",
-      "observed_rpm": null,
-      "observed_burst": 7,
-      "observed_input_ceiling": 234437,
-      "observed_recovery_seconds": null,
-      "retry_after_trustworthy": null,
-      "upstream_429_default": null,
-      "tier": null,
-      "api_shape": null,
-      "dispatch_mode": null,
-      "request_path": null,
-      "api_base": null,
-      "ai_gateway_slug": null,
-      "ai_gateway_chat_path": null,
-      "chat_path": null,
-      "yields_to": null,
-      "structured_output_method": "json_schema_relaxed",
-      "structured_output_response_format": "json_schema",
-      "structured_output_include_schema_in_prompt": false,
-      "structured_output_schema_strip_keys": [
-        "minLength",
-        "maxLength",
-        "minimum",
-        "maximum",
-        "minItems",
-        "maxItems"
-      ],
-      "request_params": null,
-      "reasoning_controls": {
-        "off": {
-          "reasoning_effort": "none"
-        },
-        "low": {
-          "reasoning_effort": "low"
-        },
-        "high": {
-          "reasoning_effort": "high"
-        }
-      },
-      "reasoning_input_ceilings": null
-    },
-    "gemini_3_7_flash_secondary": {
-      "route_id": "gemini_3_7_flash_secondary",
-      "stream_response": null,
-      "ai_gateway_max_attempts": null,
-      "model": "gemini/gemini-3.7-flash",
-      "provider": "gemini",
-      "upstream_model": "gemini-3.7-flash",
-      "input_context_limit": 1048576,
-      "output_context_limit": 65536,
-      "hard_input_ceiling": 317565,
-      "hard_input_ceiling_tolerance": null,
-      "response_timeout_seconds": 720,
-      "max_jobs_per_bundle": null,
-      "input_token_ratio": null,
-      "account_id": "project_secondary",
-      "rpm": 5,
-      "rpd": 20,
-      "tpd": null,
-      "tpm": 225000,
-      "burst_tokens": 317565,
-      "quota_accounting": "rolling",
-      "concurrency": null,
-      "request_start_margin_seconds": null,
-      "tpm_window_margin_seconds": null,
-      "free": true,
-      "input_per_token": null,
-      "output_per_token": null,
-      "pricing": null,
-      "reset_timezone": null,
-      "observed_on": "2026-09-12",
-      "observed_rpm": null,
-      "observed_burst": 7,
-      "observed_input_ceiling": 234437,
-      "observed_recovery_seconds": null,
-      "retry_after_trustworthy": null,
-      "upstream_429_default": null,
-      "tier": null,
-      "api_shape": null,
-      "dispatch_mode": null,
-      "request_path": null,
-      "api_base": null,
-      "ai_gateway_slug": null,
-      "ai_gateway_chat_path": null,
-      "chat_path": null,
-      "yields_to": null,
-      "structured_output_method": "json_schema_relaxed",
-      "structured_output_response_format": "json_schema",
-      "structured_output_include_schema_in_prompt": false,
-      "structured_output_schema_strip_keys": [
-        "minLength",
-        "maxLength",
-        "minimum",
-        "maximum",
-        "minItems",
-        "maxItems"
-      ],
-      "request_params": null,
-      "reasoning_controls": {
-        "off": {
-          "reasoning_effort": "none"
-        },
-        "low": {
-          "reasoning_effort": "low"
-        },
-        "high": {
-          "reasoning_effort": "high"
-        }
-      },
-      "reasoning_input_ceilings": null
-    },
     "gemini_3_6_flash_primary": {
       "route_id": "gemini_3_6_flash_primary",
       "stream_response": null,
@@ -1270,146 +1130,6 @@
       "observed_recovery_seconds": null,
       "retry_after_trustworthy": null,
       "upstream_429_default": "upstream_capacity",
-      "tier": null,
-      "api_shape": null,
-      "dispatch_mode": null,
-      "request_path": null,
-      "api_base": null,
-      "ai_gateway_slug": null,
-      "ai_gateway_chat_path": null,
-      "chat_path": null,
-      "yields_to": null,
-      "structured_output_method": "json_schema_relaxed",
-      "structured_output_response_format": "json_schema",
-      "structured_output_include_schema_in_prompt": false,
-      "structured_output_schema_strip_keys": [
-        "minLength",
-        "maxLength",
-        "minimum",
-        "maximum",
-        "minItems",
-        "maxItems"
-      ],
-      "request_params": null,
-      "reasoning_controls": {
-        "off": {
-          "reasoning_effort": "none"
-        },
-        "low": {
-          "reasoning_effort": "low"
-        },
-        "high": {
-          "reasoning_effort": "high"
-        }
-      },
-      "reasoning_input_ceilings": null
-    },
-    "gemini_3_5_flash_primary": {
-      "route_id": "gemini_3_5_flash_primary",
-      "stream_response": null,
-      "ai_gateway_max_attempts": null,
-      "model": "gemini/gemini-3.5-flash",
-      "provider": "gemini",
-      "upstream_model": "gemini-3.5-flash",
-      "input_context_limit": 1048576,
-      "output_context_limit": 65536,
-      "hard_input_ceiling": 317565,
-      "hard_input_ceiling_tolerance": null,
-      "response_timeout_seconds": 720,
-      "max_jobs_per_bundle": null,
-      "input_token_ratio": null,
-      "account_id": "project_primary",
-      "rpm": 5,
-      "rpd": 20,
-      "tpd": null,
-      "tpm": 225000,
-      "burst_tokens": 317565,
-      "quota_accounting": "rolling",
-      "concurrency": null,
-      "request_start_margin_seconds": null,
-      "tpm_window_margin_seconds": null,
-      "free": true,
-      "input_per_token": null,
-      "output_per_token": null,
-      "pricing": null,
-      "reset_timezone": null,
-      "observed_on": "2026-09-12",
-      "observed_rpm": null,
-      "observed_burst": 1,
-      "observed_input_ceiling": 234437,
-      "observed_recovery_seconds": null,
-      "retry_after_trustworthy": null,
-      "upstream_429_default": null,
-      "tier": null,
-      "api_shape": null,
-      "dispatch_mode": null,
-      "request_path": null,
-      "api_base": null,
-      "ai_gateway_slug": null,
-      "ai_gateway_chat_path": null,
-      "chat_path": null,
-      "yields_to": null,
-      "structured_output_method": "json_schema_relaxed",
-      "structured_output_response_format": "json_schema",
-      "structured_output_include_schema_in_prompt": false,
-      "structured_output_schema_strip_keys": [
-        "minLength",
-        "maxLength",
-        "minimum",
-        "maximum",
-        "minItems",
-        "maxItems"
-      ],
-      "request_params": null,
-      "reasoning_controls": {
-        "off": {
-          "reasoning_effort": "none"
-        },
-        "low": {
-          "reasoning_effort": "low"
-        },
-        "high": {
-          "reasoning_effort": "high"
-        }
-      },
-      "reasoning_input_ceilings": null
-    },
-    "gemini_3_5_flash_secondary": {
-      "route_id": "gemini_3_5_flash_secondary",
-      "stream_response": null,
-      "ai_gateway_max_attempts": null,
-      "model": "gemini/gemini-3.5-flash",
-      "provider": "gemini",
-      "upstream_model": "gemini-3.5-flash",
-      "input_context_limit": 1048576,
-      "output_context_limit": 65536,
-      "hard_input_ceiling": 317565,
-      "hard_input_ceiling_tolerance": null,
-      "response_timeout_seconds": 720,
-      "max_jobs_per_bundle": null,
-      "input_token_ratio": null,
-      "account_id": "project_secondary",
-      "rpm": 5,
-      "rpd": 20,
-      "tpd": null,
-      "tpm": 225000,
-      "burst_tokens": 317565,
-      "quota_accounting": "rolling",
-      "concurrency": null,
-      "request_start_margin_seconds": null,
-      "tpm_window_margin_seconds": null,
-      "free": true,
-      "input_per_token": null,
-      "output_per_token": null,
-      "pricing": null,
-      "reset_timezone": null,
-      "observed_on": "2026-09-12",
-      "observed_rpm": null,
-      "observed_burst": 1,
-      "observed_input_ceiling": 234437,
-      "observed_recovery_seconds": null,
-      "retry_after_trustworthy": null,
-      "upstream_429_default": null,
       "tier": null,
       "api_shape": null,
       "dispatch_mode": null,
@@ -4139,17 +3859,9 @@
       "gemini_3_8_flash_primary",
       "gemini_3_8_flash_secondary"
     ],
-    "gemini/gemini-3.7-flash": [
-      "gemini_3_7_flash_primary",
-      "gemini_3_7_flash_secondary"
-    ],
     "gemini/gemini-3.6-flash": [
       "gemini_3_6_flash_primary",
       "gemini_3_6_flash_secondary"
-    ],
-    "gemini/gemini-3.5-flash": [
-      "gemini_3_5_flash_primary",
-      "gemini_3_5_flash_secondary"
     ],
     "gemini/gemini-decision-1": [
       "gemini_decision_1_primary",
@@ -4251,6 +3963,14 @@
     "kimi-k3.2-flash": [
       "beatapi_kimi_k3_2_flash_free",
       "beatapi_secondary_kimi_k3_2_flash_free"
+    ],
+    "gemini/gemini-3.7-flash": [
+      "gemini_3_8_flash_primary",
+      "gemini_3_8_flash_secondary"
+    ],
+    "gemini/gemini-3.5-flash": [
+      "gemini_3_6_flash_primary",
+      "gemini_3_6_flash_secondary"
     ]
   },
   "model_aliases": {
@@ -4266,6 +3986,8 @@
     "beatapi/glm-5.3-flash": "zai/glm-5.3-flash",
     "beatapi/jev-1.13": "typesafe/jev-1.13",
     "z-ai/glm-5.3-flash": "zai/glm-5.3-flash",
+    "gemini-3.5-flash": "gemini/gemini-3.5-flash",
+    "gemini-3.7-flash": "gemini/gemini-3.7-flash",
     "moonshotai/kimi-k3.1-pro": "kimi-k3.2-flash",
     "openrouter/nvidia/nemotron-3-super-120b-a12b:free": "openrouter/nvidia/nemotron-3.5-super-vl:free",
     "nvidia/nemotron-3-super-120b-a12b": "openrouter/nvidia/nemotron-3.5-super-vl:free",
@@ -4288,12 +4010,8 @@
     "gemini/gemini-3-flash-preview": "gemini/gemini-3-flash-preview",
     "gemini-3.8-flash": "gemini/gemini-3.8-flash",
     "gemini/gemini-3.8-flash": "gemini/gemini-3.8-flash",
-    "gemini-3.7-flash": "gemini/gemini-3.7-flash",
-    "gemini/gemini-3.7-flash": "gemini/gemini-3.7-flash",
     "gemini-3.6-flash": "gemini/gemini-3.6-flash",
     "gemini/gemini-3.6-flash": "gemini/gemini-3.6-flash",
-    "gemini-3.5-flash": "gemini/gemini-3.5-flash",
-    "gemini/gemini-3.5-flash": "gemini/gemini-3.5-flash",
     "gemini-decision-1": "gemini/gemini-decision-1",
     "gemini/gemini-decision-1": "gemini/gemini-decision-1",
     "gemma-4-31B-it": "google/gemma-4-31b-it",

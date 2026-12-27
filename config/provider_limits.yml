@@ -72,6 +72,14 @@ structured_output_methods:
 #       reason: "AA index 31.0 vs 29.4; same context window; verified JSON on all lanes"
 #       decided_on: "2026-10-31"
 model_aliases:
+  gemini-3.5-flash:
+    to: gemini/gemini-3.5-flash
+    reason: "Bare name kept callable after its own routes merged into the 3.6 Flash routes"
+    decided_on: "2026-12-27"
+  gemini-3.7-flash:
+    to: gemini/gemini-3.7-flash
+    reason: "Bare name kept callable after its own routes merged into the 3.8 Flash routes"
+    decided_on: "2026-12-27"
   moonshotai/kimi-k3.1-pro:
     to: kimi-k3.2-flash
     reason: "K3.1 Pro stopped answering on NVIDIA once K3.2 was released (locator attempt timed
@@ -757,6 +765,9 @@ routes:
   - route_id: gemini_3_8_flash_primary
     quota_accounting: rolling
     model: gemini/gemini-3.8-flash
+    # Google serves gemini-3.7-flash from this model, so both names share one quota per
+    # key (checked 2026-12-27: a 3.7 call answered as, or was refused under, this one).
+    also_serves: [gemini/gemini-3.7-flash]
     provider: gemini
     upstream_model: gemini-3.8-flash
     response_timeout_seconds: 720
@@ -784,6 +795,9 @@ routes:
   - route_id: gemini_3_8_flash_secondary
     quota_accounting: rolling
     model: gemini/gemini-3.8-flash
+    # Google serves gemini-3.7-flash from this model, so both names share one quota per
+    # key (checked 2026-12-27: a 3.7 call answered as, or was refused under, this one).
+    also_serves: [gemini/gemini-3.7-flash]
     provider: gemini
     upstream_model: gemini-3.8-flash
     response_timeout_seconds: 720
@@ -808,64 +822,13 @@ routes:
     observed_input_ceiling: 218875
     upstream_429_default: upstream_capacity
 
-  - route_id: gemini_3_7_flash_primary
-    quota_accounting: rolling
-    burst_tokens: 317565
-    model: gemini/gemini-3.7-flash
-    provider: gemini
-    upstream_model: gemini-3.7-flash
-    response_timeout_seconds: 720
-    input_context_limit: 1048576
-    output_context_limit: 65536
-    account_id: project_primary
-    rpm: 5
-    rpd: 20
-    tpm: 250000
-    hard_input_ceiling: 317565
-    free: true
-    # Explicit evaluation requests only; production lane defaults are unchanged.
-    reasoning_controls:
-      "off":
-        reasoning_effort: "none"
-      low:
-        reasoning_effort: "low"
-      high:
-        reasoning_effort: "high"
-    observed_on: "2026-09-12"
-    observed_burst: 7
-    observed_input_ceiling: 234437
-
-  - route_id: gemini_3_7_flash_secondary
-    quota_accounting: rolling
-    burst_tokens: 317565
-    model: gemini/gemini-3.7-flash
-    provider: gemini
-    upstream_model: gemini-3.7-flash
-    response_timeout_seconds: 720
-    input_context_limit: 1048576
-    output_context_limit: 65536
-    account_id: project_secondary
-    rpm: 5
-    rpd: 20
-    tpm: 250000
-    hard_input_ceiling: 317565
-    free: true
-    # Explicit evaluation requests only; production lane defaults are unchanged.
-    reasoning_controls:
-      "off":
-        reasoning_effort: "none"
-      low:
-        reasoning_effort: "low"
-      high:
-        reasoning_effort: "high"
-    observed_on: "2026-09-12"
-    observed_burst: 7
-    observed_input_ceiling: 234437
-
   - route_id: gemini_3_6_flash_primary
     burst_tokens: 338415
     quota_accounting: rolling
     model: gemini/gemini-3.6-flash
+    # Google serves gemini-3.5-flash from this model, so both names share one quota per
+    # key (checked 2026-12-27: a 3.5 call answered as, or was refused under, this one).
+    also_serves: [gemini/gemini-3.5-flash]
     provider: gemini
     upstream_model: gemini-3.6-flash
     response_timeout_seconds: 720
@@ -893,6 +856,9 @@ routes:
     burst_tokens: 338415
     quota_accounting: rolling
     model: gemini/gemini-3.6-flash
+    # Google serves gemini-3.5-flash from this model, so both names share one quota per
+    # key (checked 2026-12-27: a 3.5 call answered as, or was refused under, this one).
+    also_serves: [gemini/gemini-3.5-flash]
     provider: gemini
     upstream_model: gemini-3.6-flash
     response_timeout_seconds: 720
@@ -916,51 +882,6 @@ routes:
       high:
         reasoning_effort: "high"
 
-  - route_id: gemini_3_5_flash_primary
-    quota_accounting: rolling
-    burst_tokens: 317565
-    model: gemini/gemini-3.5-flash
-    provider: gemini
-    upstream_model: gemini-3.5-flash
-    response_timeout_seconds: 720
-    input_context_limit: 1048576
-    output_context_limit: 65536
-    account_id: project_primary
-    rpm: 5
-    rpd: 20
-    tpm: 250000
-    hard_input_ceiling: 317565
-    free: true
-    observed_on: "2026-09-12"
-    observed_burst: 1
-    observed_input_ceiling: 234437
-    reasoning_controls:
-      "off":
-        reasoning_effort: "none"
-      low:
-        reasoning_effort: "low"
-      high:
-        reasoning_effort: "high"
-
-  - route_id: gemini_3_5_flash_secondary
-    quota_accounting: rolling
-    burst_tokens: 317565
-    model: gemini/gemini-3.5-flash
-    provider: gemini
-    upstream_model: gemini-3.5-flash
-    response_timeout_seconds: 720
-    input_context_limit: 1048576
-    output_context_limit: 65536
-    account_id: project_secondary
-    rpm: 5
-    rpd: 20
-    tpm: 250000
-    hard_input_ceiling: 317565
-    free: true
-    observed_on: "2026-09-12"
-    observed_burst: 1
-    observed_input_ceiling: 234437
-
   # Gemini Decision 1: Google's typed-judgment endpoint, the judge:anchor model since BeatAPI retired
   # free JEV on 2026-11-05 (review/58 WP9; canonical design review/49 "Gemini Decision 1 as the
   # anchor"). Not a chat model: `api_shape: decisions` posts to /v1beta/decisions (under the
@@ -972,13 +893,6 @@ routes:
   # binds (about one request a minute per key). hard_input_ceiling is the TPM budget the compiler
   # admits (tpm x token_estimate_buffer 0.9), not the 262,144 context: a larger packet could never
   # fit one minute's budget.
-    reasoning_controls:
-      "off":
-        reasoning_effort: "none"
-      low:
-        reasoning_effort: "low"
-      high:
-        reasoning_effort: "high"
   - route_id: gemini_decision_1_primary
     quota_accounting: rolling
     model: gemini/gemini-decision-1

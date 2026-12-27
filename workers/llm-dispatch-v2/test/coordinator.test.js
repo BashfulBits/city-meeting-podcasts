@@ -1979,7 +1979,7 @@ test("authorizeRetry with own_rpd refuses in-window retry and sets midnight bloc
       lease_token, prompt_family, input_token_estimate, max_output_token_estimate,
       payload_key, created_at, updated_at
     ) VALUES (
-      'j-rpd', 'idem-1', 'digest-1', '{}', 'leased', 'b1', 'gemini_3_5_flash_primary',
+      'j-rpd', 'idem-1', 'digest-1', '{}', 'leased', 'b1', 'gemini_3_6_flash_primary',
       'ltok', 'tags', 100, 50, 'payloads/j-rpd/request.json', ?, ?
     )`,
     now, now
@@ -1989,7 +1989,7 @@ test("authorizeRetry with own_rpd refuses in-window retry and sets midnight bloc
   assert.equal(auth.authorized, false);
   assert.equal(auth.retry_not_before, null);
 
-  const row = [...sql.exec("SELECT throttle_streak, buffer_seconds, rpd_count, blocked_until, last_failure_class FROM routes WHERE route_id = 'gemini_3_5_flash_primary'")][0];
+  const row = [...sql.exec("SELECT throttle_streak, buffer_seconds, rpd_count, blocked_until, last_failure_class FROM routes WHERE route_id = 'gemini_3_6_flash_primary'")][0];
   assert.equal(row.throttle_streak, 0, "own_rpd must not increment throttle_streak");
   assert.equal(row.buffer_seconds, 0, "own_rpd must not set buffer_seconds");
   assert.ok(row.rpd_count > 0, "rpd_count must be set to route rpd limit");
@@ -2011,7 +2011,7 @@ test("own_rpd just after a reset is the previous window's 429, not this day's po
       payload_key, created_at, updated_at
     ) VALUES (
       'j-rpd-grace', 'idem-grace', 'digest-grace', '{}', 'leased', 'b1',
-      'gemini_3_5_flash_primary', 'ltok2', 'tags', 100, 50,
+      'gemini_3_6_flash_primary', 'ltok2', 'tags', 100, 50,
       'payloads/j-rpd-grace/request.json', ?, ?
     )`,
     now, now
@@ -2023,7 +2023,7 @@ test("own_rpd just after a reset is the previous window's 429, not this day's po
   assert.equal(auth.authorized, false);
 
   const row = [...sql.exec(
-    "SELECT rpd_count, blocked_until, last_failure_class FROM routes WHERE route_id = 'gemini_3_5_flash_primary'"
+    "SELECT rpd_count, blocked_until, last_failure_class FROM routes WHERE route_id = 'gemini_3_6_flash_primary'"
   )][0];
   assert.equal(row.rpd_count, 0, "the new day's pool ledger must not be spent by a straggler");
   assert.ok(
@@ -2235,7 +2235,7 @@ test("authorizeRetry with own_tpm zeroes token budget and refuses in-window retr
       lease_token, prompt_family, input_token_estimate, max_output_token_estimate,
       payload_key, created_at, updated_at
     ) VALUES (
-      'j-tpm', 'idem-1', 'digest-1', '{}', 'leased', 'b1', 'gemini_3_5_flash_primary',
+      'j-tpm', 'idem-1', 'digest-1', '{}', 'leased', 'b1', 'gemini_3_6_flash_primary',
       'ltok', 'tags', 100, 50, 'payloads/j-tpm/request.json', ?, ?
     )`,
     now, now
@@ -2245,7 +2245,7 @@ test("authorizeRetry with own_tpm zeroes token budget and refuses in-window retr
   assert.equal(auth.authorized, false);
   assert.equal(auth.retry_not_before, null);
 
-  const row = [...sql.exec("SELECT throttle_streak, buffer_seconds, full_token_budget, last_failure_class FROM routes WHERE route_id = 'gemini_3_5_flash_primary'")][0];
+  const row = [...sql.exec("SELECT throttle_streak, buffer_seconds, full_token_budget, last_failure_class FROM routes WHERE route_id = 'gemini_3_6_flash_primary'")][0];
   assert.equal(row.throttle_streak, 0);
   assert.equal(row.buffer_seconds, 0);
   assert.equal(row.full_token_budget, 0);
@@ -2313,7 +2313,7 @@ test("authorizeRetry with payment_required sets the billing day cooldown, not a 
       lease_token, prompt_family, input_token_estimate, max_output_token_estimate,
       payload_key, created_at, updated_at
     ) VALUES (
-      'j-pr', 'idem-1', 'digest-1', '{}', 'leased', 'b1', 'gemini_3_5_flash_primary',
+      'j-pr', 'idem-1', 'digest-1', '{}', 'leased', 'b1', 'gemini_3_6_flash_primary',
       'ltok', 'tags', 100, 50, 'payloads/j-pr/request.json', ?, ?
     )`,
     now, now
@@ -2323,7 +2323,7 @@ test("authorizeRetry with payment_required sets the billing day cooldown, not a 
   assert.equal(auth.authorized, false);
   assert.equal(auth.retry_not_before, null);
 
-  const row = [...sql.exec("SELECT throttle_streak, buffer_seconds, payment_required_streak, blocked_until, last_failure_class FROM routes WHERE route_id = 'gemini_3_5_flash_primary'")][0];
+  const row = [...sql.exec("SELECT throttle_streak, buffer_seconds, payment_required_streak, blocked_until, last_failure_class FROM routes WHERE route_id = 'gemini_3_6_flash_primary'")][0];
   assert.equal(row.throttle_streak, 0, "payment_required must not go through the own_rpm buffer path");
   assert.equal(row.buffer_seconds, 0);
   assert.equal(row.payment_required_streak, 1);
@@ -2375,7 +2375,7 @@ test("authorizeRetry with route_input_limit refuses in-window retry immediately"
       lease_token, prompt_family, input_token_estimate, max_output_token_estimate,
       payload_key, created_at, updated_at
     ) VALUES (
-      'j-size', 'idem-1', 'digest-1', '{}', 'leased', 'b1', 'gemini_3_5_flash_primary',
+      'j-size', 'idem-1', 'digest-1', '{}', 'leased', 'b1', 'gemini_3_6_flash_primary',
       'ltok', 'tags', 100000, 50, 'payloads/j-size/request.json', ?, ?
     )`,
     now, now
@@ -2389,7 +2389,7 @@ test("authorizeRetry with route_input_limit refuses in-window retry immediately"
 
   const row = [...sql.exec(
     "SELECT throttle_streak, buffer_seconds, blocked_until, last_failure_class " +
-    "FROM routes WHERE route_id = 'gemini_3_5_flash_primary'"
+    "FROM routes WHERE route_id = 'gemini_3_6_flash_primary'"
   )][0];
   assert.equal(row.throttle_streak, 0, "route_input_limit must not increase throttle_streak");
   assert.equal(row.buffer_seconds, 0, "route_input_limit must not add buffer_seconds");
@@ -2408,7 +2408,7 @@ test("authorizeRetry with content_policy_violation refuses in-window retry", asy
       lease_token, prompt_family, input_token_estimate, max_output_token_estimate,
       payload_key, created_at, updated_at
     ) VALUES (
-      'j-policy', 'idem-1', 'digest-1', '{}', 'leased', 'b1', 'gemini_3_5_flash_primary',
+      'j-policy', 'idem-1', 'digest-1', '{}', 'leased', 'b1', 'gemini_3_6_flash_primary',
       'ltok', 'tags', 500, 50, 'payloads/j-policy/request.json', ?, ?
     )`,
     now, now
@@ -2422,7 +2422,7 @@ test("authorizeRetry with content_policy_violation refuses in-window retry", asy
 
   const row = [...sql.exec(
     "SELECT throttle_streak, buffer_seconds, blocked_until, last_failure_class " +
-    "FROM routes WHERE route_id = 'gemini_3_5_flash_primary'"
+    "FROM routes WHERE route_id = 'gemini_3_6_flash_primary'"
   )][0];
   assert.equal(row.throttle_streak, 0, "policy violation must not increase throttle_streak");
   assert.equal(row.buffer_seconds, 0, "policy violation must not add buffer_seconds");
@@ -2440,7 +2440,7 @@ test("a non-consuming refund does not decrement a route window newer than the on
   // still refunds unconditionally.
   const { coordinator, sql } = makeCoordinator();
   const now = Date.now();
-  const routeId = "gemini_3_5_flash_primary"; // a real route with tpm configured
+  const routeId = "gemini_3_6_flash_primary"; // a real route with tpm configured
   coordinator._getOrCreateRouteLedger(routeId, now, {});
   // Simulate the route having rolled into a brand-new window since this job's claim, already
   // carrying its own usage that a blind decrement would corrupt.
@@ -3800,7 +3800,7 @@ test("a length-truncated reply settles the token bucket to its measured usage", 
   // reservation would admit the next claim against capacity already spent.
   const { coordinator, sql } = makeCoordinator();
   const now = Date.now();
-  const routeId = "gemini_3_5_flash_primary"; // a real route with tpm configured
+  const routeId = "gemini_3_6_flash_primary"; // a real route with tpm configured
   coordinator._getOrCreateRouteLedger(routeId, now, {});
   sql.exec("UPDATE routes SET full_token_budget = 100000 WHERE route_id = ?", routeId);
   insertActiveBundle(sql, "b1", "tok", now + 60_000, now + 60_000, now);
@@ -4860,7 +4860,7 @@ test("manual session token ceilings, finish idempotency and expiry preserve week
 test("route inventory stats lists the same routes as the detailed snapshot, and nothing else", async () => {
   const { coordinator } = makeCoordinator();
   const now = Date.now();
-  coordinator._getOrCreateRouteLedger("gemini_3_5_flash_primary", now, {});
+  coordinator._getOrCreateRouteLedger("gemini_3_6_flash_primary", now, {});
   coordinator._getOrCreateRouteLedger("route-b", now, {});
   const inventory = await coordinator.routeInventoryStats(now, 10);
   const detailed = await coordinator.detailedStats(now, 10);
