@@ -3,4 +3,8 @@ city_website: https://www.addisontx.gov
 colors:
 - '#24AAE1'
 meetings_url: https://www.addisontx.gov/Government/Meetings-Agendas/Watch-City-Council-Meetings
+membership_sources:
+- provider: citycouncil
+  source:
+    page_url: https://www.addisontx.gov/Government/City-Council
 state: TX

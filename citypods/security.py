@@ -50,6 +50,7 @@ PROVIDER_HOST_ALLOWLIST: dict[str, tuple[str, ...]] = {
     "swagit": ("*.swagit.com", "*.granicus.com"),  # Swagit is Granicus-owned
     "civicclerk": ("*.api.civicclerk.com", "*.civicclerk.com"),
     "civicplus": (),  # filled per-city from city_website
+    "citycouncil": (),  # filled per-city from city_website
     "clerkbase": ("*.clerkbase.com",),  # custom tenant domains added from city_website
     "iqm2": ("*.iqm2.com",),
     "ballotpedia": ("ballotpedia.org", "*.ballotpedia.org"),
@@ -99,8 +100,8 @@ def redact_subprocess_text(value: bytes | str | None) -> bytes | str | None:
 
     Provider media URLs often carry short-lived signed query strings. ffmpeg/ffprobe echo inputs
     in stderr, while ``CalledProcessError`` also renders command arguments. Preserve the useful
-    scheme/host/path/status context but never retain a URL query, bearer value, or standalone
-    credential-shaped assignment.
+    scheme/host/path/status context but never retain URL credentials, a URL query, bearer value,
+    or standalone credential-shaped assignment.
     """
     if value is None:
         return None
@@ -116,7 +117,8 @@ def redact_subprocess_text(value: bytes | str | None) -> bytes | str | None:
         parts = urlsplit(raw)
         if not parts.scheme or not parts.netloc:
             return match.group(0)
-        return urlunsplit((parts.scheme, parts.netloc, parts.path, "", "")) + trailing
+        netloc = parts.netloc.rsplit("@", 1)[-1]
+        return urlunsplit((parts.scheme, netloc, parts.path, "", "")) + trailing
 
     text = _URL_IN_TEXT_RE.sub(_strip_query, text)
     text = _BEARER_RE.sub(r"\1<redacted>", text)
@@ -261,7 +263,7 @@ def allowed_hosts_for_city(provider: str, city_website: str | None) -> tuple[str
     """Host-allowlist globs for a provider, or ``None`` when no allowlist is configured for
     it (an unknown/future provider — its URLs still get the scheme + fetch-time IP checks,
     just no host constraint). CivicPlus is derived from the city's own domain."""
-    if provider in {"civicplus", "clerkbase"}:
+    if provider in {"civicplus", "citycouncil", "clerkbase"}:
         return PROVIDER_HOST_ALLOWLIST[provider] + _city_domain_patterns(city_website)
     return PROVIDER_HOST_ALLOWLIST.get(provider)
 

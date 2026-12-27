@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from citypods.providers.ballotpedia import BallotpediaProvider
 from citypods.providers.base import AgendaSource, MeetingProvider, ProviderError
+from citypods.providers.citycouncil import CityCouncilProvider
 from citypods.providers.civicclerk import CivicClerkProvider
 from citypods.providers.civicengage import CivicEngageProvider
 from citypods.providers.civicplus import CivicPlusProvider
@@ -45,6 +46,7 @@ def provider_names() -> list[str]:
 register(GranicusProvider())
 register(LegistarProvider())
 register(CivicPlusProvider())
+register(CityCouncilProvider())
 register(CivicClerkProvider())
 register(CivicEngageProvider())
 register(SwagitProvider())

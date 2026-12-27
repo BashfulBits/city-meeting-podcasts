@@ -87,6 +87,11 @@ from citypods.integrity import (
     timeline_audio_integrity,
 )
 from citypods.media import AudioDurationProbe
+from citypods.membership import (
+    MembershipSourceResult,
+    configured_membership_sources,
+    fetch_membership_source_outcomes,
+)
 from citypods.models import City, Episode
 from citypods.providers.base import MEDIA_DEAD, ProviderError
 from citypods.records import (
@@ -119,6 +124,10 @@ WARN = "warn"
 # (#2779). `scripts/audit_feeds.py` lists it in ``_NON_ISSUE_CHECKS``, so it appears with the run's
 # findings and files nothing.
 AGENDA_SETTLED_CHECK = "agenda-quality-settled"
+
+# A configured membership source that returns no rows is a silent roster failure: the sync is
+# best-effort, so without this check the ledger simply stops updating.
+MEMBERSHIP_SOURCE_EMPTY_CHECK = "membership-source-empty"
 
 # Project-wide audio-failure alert (issue #120): file a single aggregate finding when the number
 # of episodes that can't be materialized crosses this many across all feeds, so a creeping rise in
@@ -1236,6 +1245,30 @@ def _roster_surname_key(name: str) -> str:
         if len(word) > 1 and not word.isdigit() and word.casefold() not in _ROSTER_NAME_SUFFIXES
     ]
     return words[-1].casefold() if words else ""
+
+
+def check_membership_sources(
+    slug: str,
+    outcomes: Iterable[MembershipSourceResult],
+) -> Finding | None:
+    """Warn when any explicitly configured membership source returns zero rows."""
+    empty = [outcome for outcome in outcomes if outcome.count == 0]
+    if not empty:
+        return None
+    details: list[str] = []
+    for outcome in empty:
+        reference = redact_subprocess_text(outcome.reference)
+        detail = f"provider={outcome.provider} source={reference}"
+        if outcome.error:
+            detail += f" error={redact_subprocess_text(outcome.error)}"
+        details.append(detail)
+    label = "source" if len(empty) == 1 else "sources"
+    return Finding(
+        slug,
+        MEMBERSHIP_SOURCE_EMPTY_CHECK,
+        WARN,
+        f"Configured membership {label} returned 0 rows: " + "; ".join(details),
+    )
 
 
 def check_roster_quality(
@@ -3074,6 +3107,38 @@ def audit_all(
         ]
     if unexpected_evidence_only or body_coverage_only:
         return findings
+
+    # Membership sources are configured per city entity, and a sibling feed may override them:
+    # fetch every distinct source once and attribute the finding to one feed slug per entity.
+    membership_slugs: dict[str, str] = {}
+    membership_sources: dict[str, list[tuple[str, dict]]] = {}
+    for city in cities:
+        if not city.lifecycle.polls_provider():
+            continue
+        sources = configured_membership_sources(city)
+        if not sources:
+            continue
+        entity = city.city_entity or city.slug
+        existing_slug = membership_slugs.get(entity)
+        if existing_slug is None or (len(city.slug), city.slug) < (
+            len(existing_slug),
+            existing_slug,
+        ):
+            membership_slugs[entity] = city.slug
+        entity_sources = membership_sources.setdefault(entity, [])
+        for provider_name, source in sources:
+            if any(
+                previous_provider == provider_name and previous_source == source
+                for previous_provider, previous_source in entity_sources
+            ):
+                continue
+            entity_sources.append((provider_name, source))
+    for entity, slug in sorted(membership_slugs.items()):
+        finding = check_membership_sources(
+            slug, fetch_membership_source_outcomes(membership_sources[entity])
+        )
+        if finding:
+            findings.append(finding)
 
     cross_findings, cross_touched = reconcile_cross_source_audio(
         records_by_source,

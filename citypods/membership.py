@@ -46,7 +46,14 @@ DOCUMENT_MEMBERSHIP_LOOKBACK_DAYS = 90
 _ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060]")
 _NAME_PUNCT_RE = re.compile(r"(?:[^\w\s]|_)")
 _TERM_SOURCE_KINDS = frozenset({"provider", "ballotpedia"})
-_SOURCE_PRIORITY = {"provider": 0, "ballotpedia": 1, "minutes": 2, "agenda": 3}
+_SNAPSHOT_SOURCE_KINDS = frozenset({"provider_snapshot"})
+_SOURCE_PRIORITY = {
+    "provider": 0,
+    "provider_snapshot": 0,
+    "ballotpedia": 1,
+    "minutes": 2,
+    "agenda": 3,
+}
 _LOCKS: dict[Path, threading.RLock] = {}
 _LOCKS_GUARD = threading.Lock()
 _STATE_NAMES = {
@@ -216,6 +223,45 @@ class CanonicalMember:
     source_urls: tuple[str, ...] = ()
 
 
+def membership_source_reference(source: Mapping[str, Any]) -> str:
+    """Short human-readable reference to a configured membership source target."""
+    for key in (
+        "page_url",
+        "calendar_url",
+        "membership_url",
+        "board_members_url",
+        "boards_url",
+        "portal_url",
+        "api_base",
+    ):
+        value = source.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    urls = source.get("membership_urls")
+    if isinstance(urls, (list, tuple)):
+        for value in urls:
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+    client = source.get("client")
+    if isinstance(client, str) and client.strip():
+        return f"client={client.strip()}"
+    return "configured source"
+
+
+@dataclass(frozen=True)
+class MembershipSourceResult:
+    """One configured membership source fetch outcome, including empty results."""
+
+    provider: str
+    reference: str
+    rows: tuple[MembershipRecord, ...] = ()
+    error: str = ""
+
+    @property
+    def count(self) -> int:
+        return len(self.rows)
+
+
 @dataclass
 class MembershipStore:
     """Append-only canonical membership claims for one city."""
@@ -351,7 +397,8 @@ def save_membership(state_dir: str | Path, store: MembershipStore) -> Path:
     return path
 
 
-def _city_sources(city: City) -> list[tuple[str, dict]]:
+def configured_membership_sources(city: City) -> list[tuple[str, dict]]:
+    """Return only the membership sources explicitly configured on ``city``."""
     raw = getattr(city, "membership_sources", None) or []
     if raw:
         return [
@@ -393,7 +440,7 @@ def ballotpedia_city_page_url(city: City) -> str | None:
 
 def _city_membership_sources(city: City) -> list[tuple[str, dict]]:
     """Configured sources, or Ballotpedia as a last-resort city council check."""
-    sources = _city_sources(city)
+    sources = configured_membership_sources(city)
     if sources:
         return sources
     url = ballotpedia_city_page_url(city)
@@ -489,6 +536,48 @@ def merge_membership_records(records: Iterable[MembershipRecord]) -> list[Member
     return sorted(merged, key=lambda row: (_body_key(row.body), _name_key(row.full_name)))
 
 
+def fetch_membership_source_outcomes(
+    sources: Iterable[tuple[str, dict]],
+) -> list[MembershipSourceResult]:
+    """Fetch each source separately so zero-row sources stay observable."""
+    outcomes: list[MembershipSourceResult] = []
+    for provider_name, source in sources:
+        reference = membership_source_reference(source)
+        try:
+            provider = get_provider(provider_name)
+            if "membership" not in getattr(provider, "capabilities", frozenset()):
+                raise ProviderError("provider has no membership capability")
+            fetch = getattr(provider, "fetch_membership", None)
+            if not callable(fetch):
+                raise ProviderError("provider has no fetch_membership")
+            fetched = fetch(source) or []
+        except Exception as exc:  # noqa: BLE001 - keep best-effort sync and surface failures
+            outcomes.append(
+                MembershipSourceResult(
+                    provider_name,
+                    reference,
+                    error=f"{type(exc).__name__}: {exc}",
+                )
+            )
+            continue
+        rows = tuple(
+            replace(
+                row,
+                provider=row.provider or provider_name,
+                sources=_record_sources(row) or (provider_name,),
+            )
+            for row in fetched
+            if row.body and row.full_name
+        )
+        outcomes.append(MembershipSourceResult(provider_name, reference, rows=rows))
+    return outcomes
+
+
+def fetch_configured_membership_source_outcomes(city: City) -> list[MembershipSourceResult]:
+    """Fetch each explicitly configured membership source and report zero-row sources too."""
+    return fetch_membership_source_outcomes(configured_membership_sources(city))
+
+
 def fetch_city_membership(city: City) -> list[MembershipRecord]:
     """Fetch and merge normalized board/commission members for one configured city.
 
@@ -496,32 +585,17 @@ def fetch_city_membership(city: City) -> list[MembershipRecord]:
     capability is skipped and the other sources still contribute.  Returns an empty list
     when the city has no membership source.
     """
-    records: list[MembershipRecord] = []
-    for provider_name, source in _city_membership_sources(city):
-        provider = get_provider(provider_name)
-        if "membership" not in getattr(provider, "capabilities", frozenset()):
-            continue
-        fetch = getattr(provider, "fetch_membership", None)
-        if not callable(fetch):
-            continue
-        try:
-            fetched = fetch(source)
-        except ProviderError:
-            continue
-        records.extend(
-            replace(
-                row,
-                provider=row.provider or provider_name,
-                sources=_record_sources(row) or (provider_name,),
-            )
-            for row in (fetched or [])
-        )
-    return merge_membership_records(records)
+    outcomes = fetch_membership_source_outcomes(_city_membership_sources(city))
+    return merge_membership_records(row for outcome in outcomes for row in outcome.rows)
 
 
 def _claim_from_record(
     city_slug: str, record: MembershipRecord, provider_name: str
 ) -> MembershipClaim:
+    snapshot = bool(record.snapshot)
+    observed_on = record.observed_on
+    if snapshot and observed_on is None:
+        observed_on = date.today()
     return MembershipClaim(
         city=city_slug,
         body=_clean_text(record.body),
@@ -529,10 +603,10 @@ def _claim_from_record(
         title=_clean_text(record.title),
         start_date=record.start_date,
         end_date=record.end_date,
-        observed_on=record.observed_on,
+        observed_on=observed_on,
         person_id=record.person_id,
         member_type=_clean_text(record.member_type),
-        source_kind="provider",
+        source_kind="provider_snapshot" if snapshot else "provider",
         source=provider_name,
         source_url=record.source_url,
     )
@@ -683,6 +757,10 @@ def _term_covers(claim: MembershipClaim, on: date) -> bool:
     return True
 
 
+def _is_document_claim(claim: MembershipClaim) -> bool:
+    return claim.source_kind not in _TERM_SOURCE_KINDS | _SNAPSHOT_SOURCE_KINDS
+
+
 def _latest_term_claims(claims: list[MembershipClaim]) -> list[MembershipClaim]:
     """Resolve superseded observations of one source term before date coverage.
 
@@ -807,10 +885,13 @@ def query_members(
     """Return the canonical member list for one city/body as of ``on`` (today by default).
 
     Term claims (provider or Ballotpedia) cover the date range they declare; a missing
-    date means the source does not constrain that side.  A document observation covers
-    exactly its meeting date.  For a body with no active term claims, the latest parsed
-    document roster within :data:`DOCUMENT_MEMBERSHIP_LOOKBACK_DAYS` stands in as the
-    body roster.  Names are deduplicated by normalized spelling across all sources.
+    date means the source does not constrain that side.  A roster snapshot claim covers
+    the latest snapshot at or before ``on`` for its source, so replaced members drop out
+    and new members do not appear before their first snapshot.  A document observation
+    covers exactly its meeting date.  For a body with no active term claims, snapshot, or
+    document on that date, the latest parsed document roster within
+    :data:`DOCUMENT_MEMBERSHIP_LOOKBACK_DAYS` stands in as the body roster.  Names are
+    deduplicated by normalized spelling across all sources.
     """
     day = on or date.today()
     store = load_membership(state_dir, city_slug)
@@ -835,16 +916,35 @@ def query_members(
             if claim.source_kind in _TERM_SOURCE_KINDS and _term_covers(claim, day)
         ]
         document_claims = [
+            claim for claim in claims if _is_document_claim(claim) and claim.observed_on == day
+        ]
+        snapshot_claims = [
             claim
             for claim in claims
-            if claim.source_kind not in _TERM_SOURCE_KINDS and claim.observed_on == day
+            if claim.source_kind in _SNAPSHOT_SOURCE_KINDS
+            and claim.observed_on is not None
+            and claim.observed_on <= day
         ]
-        selected = list(term_claims) + list(document_claims)
-        if not term_claims and not document_claims:
+        latest_snapshot: dict[str, date] = {}
+        for claim in snapshot_claims:
+            observed = claim.observed_on
+            if observed is None:
+                continue
+            source_key = claim.source or claim.source_kind
+            current = latest_snapshot.get(source_key)
+            if current is None or observed > current:
+                latest_snapshot[source_key] = observed
+        snapshot_selected = [
+            claim
+            for claim in snapshot_claims
+            if claim.observed_on == latest_snapshot.get(claim.source or claim.source_kind)
+        ]
+        selected = [*term_claims, *document_claims, *snapshot_selected]
+        if not term_claims and not document_claims and not snapshot_selected:
             dated = [
                 claim
                 for claim in claims
-                if claim.source_kind not in _TERM_SOURCE_KINDS
+                if _is_document_claim(claim)
                 and claim.observed_on is not None
                 and claim.observed_on <= day
             ]
