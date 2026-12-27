@@ -2324,3 +2324,45 @@ routes:
     free: true
     response_timeout_seconds: 720
     output_context_limit: 65536
+  # Input cap evidence: 967888 provider-counted input tokens admitted; 167 output tokens
+  # generated in the same request (control input:v2).
+  # The hard_input_ceiling is the admitted input lower bound; the estimated rejection is not
+  # used as a cap.
+  # Provider/catalog input_context_limit claim: not published; source:
+  # https://api.beatapi.io/v1/models. Operational context is at least the empirically observed
+  # input plus generated output.
+  # Output context: configured value 26112 is sourced from a measured output search (a verified
+  # lower bound, not a proven maximum).
+  - route_id: beatapi_kimi_k3_2_flash_free
+    model: kimi-k3.2-flash
+    provider: beatapi
+    upstream_model: kimi-k3.2-flash-free
+    account_id: primary
+    input_context_limit: 968055
+    hard_input_ceiling: 967888
+    structured_output_method: json_schema
+    structured_output_verified_on: '2026-12-27'
+    rpm: 1
+    concurrency: 1
+    free: true
+    response_timeout_seconds: 720
+    tier: backup
+    output_context_limit: 26112
+  # Same endpoint as the primary route above, so it carries the same token limits (the larger
+  # of the two accounts). The secondary account admitted 484k input and 16k output in its own
+  # probe; `/apply` deferred it as not yet measured (PR #3678).
+  - route_id: beatapi_secondary_kimi_k3_2_flash_free
+    model: kimi-k3.2-flash
+    provider: beatapi_secondary
+    upstream_model: kimi-k3.2-flash-free
+    account_id: primary
+    input_context_limit: 968055
+    hard_input_ceiling: 967888
+    structured_output_method: json_schema
+    structured_output_verified_on: '2026-12-27'
+    rpm: 1
+    concurrency: 1
+    free: true
+    response_timeout_seconds: 720
+    tier: backup
+    output_context_limit: 26112
