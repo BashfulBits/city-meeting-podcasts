@@ -441,13 +441,14 @@ test("locator refusal unlocks size-eligible backups in the configured catalog", 
   };
   const routes = routesEligibleFor(job, DISPATCH_LIMITS).map((route) => route.route_id);
   assert.ok(routes.includes("nvidia_minimaxai_minimax_m3_1_flash"));
-  assert.ok(routes.includes("nvidia_moonshotai_kimi_k3_1_pro"));
+  // The lane's Kimi K3.1 Pro name is an alias of K3.2 Flash.
+  assert.ok(routes.includes("beatapi_kimi_k3_2_flash_free"));
 
   // Beyond Kimi's configured hard input ceiling, structural admission must reject it even
   // after the primary is excluded. Provider tokenization may lower its practical ceiling.
   job.input_token_estimate = 968000;
   assert.ok(!routesEligibleFor(job, DISPATCH_LIMITS).some(
-    (route) => route.route_id === "nvidia_moonshotai_kimi_k3_1_pro"
+    (route) => route.route_id === "beatapi_kimi_k3_2_flash_free"
   ));
 });
 

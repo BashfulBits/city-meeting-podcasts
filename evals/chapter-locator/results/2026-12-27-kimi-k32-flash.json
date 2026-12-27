@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "dataset": "chapter-locator/manual-review-v2",
+  "evaluated_at_utc": "2026-12-27",
+  "model": "kimi-k3.2-flash",
+  "route_id": "beatapi_secondary_kimi_k3_2_flash_free",
+  "prompt": "baseline",
+  "request_shape": "json_object with the schema in the prompt; openai/ adapter",
+  "max_attempts_per_meeting": 2,
+  "cohorts": {
+    "first_pass": {
+      "long12": {
+        "valid_meetings": 9,
+        "meeting_count_denominator": 12,
+        "item_and_timing_hits_60s": 72,
+        "manual_item_target_denominator": 108,
+        "item_and_timing_recall_full_cohort_pct": 66.7,
+        "item_recall_cluster_bootstrap_95_ci_pct": [
+          36.6,
+          89.0
+        ],
+        "timing_recall_full_cohort_pct": 62.9,
+        "valid_response_latency_median_s": 17.2
+      },
+      "short27": {
+        "valid_meetings": 25,
+        "meeting_count_denominator": 25,
+        "item_and_timing_hits_60s": 171,
+        "manual_item_target_denominator": 187,
+        "item_and_timing_recall_full_cohort_pct": 91.4,
+        "item_recall_cluster_bootstrap_95_ci_pct": [
+          86.2,
+          95.7
+        ],
+        "timing_recall_full_cohort_pct": 87.6,
+        "valid_response_latency_median_s": 8.6
+      },
+      "all39": {
+        "valid_meetings": 33,
+        "meeting_count_denominator": 36,
+        "item_and_timing_hits_60s": 243,
+        "manual_item_target_denominator": 295,
+        "item_and_timing_recall_full_cohort_pct": 82.4,
+        "item_recall_cluster_bootstrap_95_ci_pct": [
+          70.0,
+          91.6
+        ],
+        "timing_recall_full_cohort_pct": 78.6,
+        "valid_response_latency_median_s": 11.3
+      }
+    },
+    "with_rerun": {
+      "long12": {
+        "valid_meetings": 12,
+        "meeting_count_denominator": 12,
+        "item_and_timing_hits_60s": 97,
+        "manual_item_target_denominator": 108,
+        "item_and_timing_recall_full_cohort_pct": 89.8,
+        "item_recall_cluster_bootstrap_95_ci_pct": [
+          83.3,
+          95.0
+        ],
+        "timing_recall_full_cohort_pct": 84.5,
+        "valid_response_latency_median_s": 17.2
+      },
+      "short27": {
+        "valid_meetings": 25,
+        "meeting_count_denominator": 25,
+        "item_and_timing_hits_60s": 171,
+        "manual_item_target_denominator": 187,
+        "item_and_timing_recall_full_cohort_pct": 91.4,
+        "item_recall_cluster_bootstrap_95_ci_pct": [
+          86.2,
+          95.7
+        ],
+        "timing_recall_full_cohort_pct": 87.6,
+        "valid_response_latency_median_s": 8.6
+      },
+      "all39": {
+        "valid_meetings": 36,
+        "meeting_count_denominator": 36,
+        "item_and_timing_hits_60s": 268,
+        "manual_item_target_denominator": 295,
+        "item_and_timing_recall_full_cohort_pct": 90.8,
+        "item_recall_cluster_bootstrap_95_ci_pct": [
+          87.1,
+          94.2
+        ],
+        "timing_recall_full_cohort_pct": 86.5,
+        "valid_response_latency_median_s": 11.5
+      }
+    }
+  },
+  "notes": [
+    "First pass: 33 of 36 scored meetings valid; the 3 others never got a real second attempt (rate limit) and were rerun with a 150 s gap. The table counts the rerun.",
+    "A json_schema request on one meeting returned a bare list with a renamed key.",
+    "One pass per meeting."
+  ]
+}
