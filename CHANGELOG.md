@@ -15,6 +15,21 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **San Antonio exclusions are recorded.** Feed health no longer reports San Antonio's ceremonies,
+  test recordings and non-meeting programs as unmatched bodies. The city's coverage review had
+  excluded them in prose only; a standing rule in `config/remedy_dispositions.yml` now records it
+  (GH#3582).
+
+- **New feeds are audited before they merge.** A pull request that adds a city or feed now runs
+  the `stale`, `drift` and, for a new source, `unexpected-body` checks against the live listing
+  (`scripts/check_new_feeds.py`). San Antonio merged unchecked and filed two feed-health issues the
+  next day (GH#3581, GH#3582).
+
+- **A new city's records are restored.** State restores now include record files the bucket holds
+  but the manifest does not list. Only whole-file pushes update the manifest, so San Antonio's
+  records were invisible to the audit and to audio cleanup, and no feed-health issue could close.
+  No stored data change. The audit now names any source whose records it could not restore.
+
 - **Primary and secondary routes share token limits.** Routes that call one upstream model on one
   endpoint (two Gemini accounts, BeatAPI's two provider blocks) now carry the same
   `input_context_limit`, `hard_input_ceiling` and `output_context_limit`: the largest of either.
