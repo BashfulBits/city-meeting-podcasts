@@ -278,6 +278,17 @@ export function quotaAccountingMode(route) {
   return route?.quota_accounting === "rolling" ? "rolling" : "refill";
 }
 
+/**
+ * What a rolling window may hold once another call of `used` tokens is in it. `burst_tokens` sizes
+ * ONE request, so an empty window admits up to it; calls sharing a minute are held to `tpm`, the
+ * provider's per-minute limit. Summing calls up to the burst sent 320k tokens a minute to Gemini
+ * routes limited to 250k, and most Flash Lite calls came back 429 (2026-12-27).
+ */
+export function rollingWindowLimit(route, used) {
+  const burst = burstTokenLimit(route);
+  return used > 0 ? Math.min(burst, Number(route?.tpm)) : burst;
+}
+
 /** Available provider-token credit right now, without mutating anything. */
 export function availableTokenCredit(route, now) {
   const tpm = Number(route?.tpm);
@@ -288,7 +299,7 @@ export function availableTokenCredit(route, now) {
     const used = inputWindow(route)
       .filter((entry) => entry.at > now - span)
       .reduce((sum, entry) => sum + entry.tokens, 0);
-    return Math.max(0, burst - used);
+    return Math.max(0, rollingWindowLimit(route, used) - used);
   }
   const updatedAt = Number(route?.token_budget_updated_at) || 0;
   const elapsedMs = Math.max(0, now - updatedAt);
@@ -471,7 +482,7 @@ export function earliestSafeStart(route, job, earliestCandidateTime, now, option
       const recent = inputWindow(route).filter((entry) => entry.at > target - span);
       let used = recent.reduce((sum, entry) => sum + entry.tokens, 0);
       for (const entry of recent) {
-        if (used + reservation <= burst) break;
+        if (used + reservation <= rollingWindowLimit(route, used)) break;
         push("input_window", entry.at + span);
         used -= entry.tokens;
       }
