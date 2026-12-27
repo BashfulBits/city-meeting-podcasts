@@ -15,6 +15,18 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Let large chapter-locator packets fall back to DeepSeek.** The producer left DeepSeek out of the
+  backups of every packet above its 76,000-token primary band, although the Worker already checks
+  each route's own size limit. On 2026-12-27, 434 of 639 pending locator jobs could not use DeepSeek
+  while MiniMax, Kimi and Nemotron Ultra were down. The Worker also completes the backup list of
+  queued jobs whose primaries are all down.
+
+- **Hold rolling token windows to the per-minute limit.** The LLM dispatch Worker no longer fills a
+  rolling per-minute token window up to a route's `burst_tokens`. Calls that share a minute are held
+  to the route's `tpm`; the burst now applies only to a call alone in its window. Gemini Flash Lite
+  was sent up to 320,000 tokens a minute against a 250,000 limit, and most of its calls on
+  2026-12-27 were refused with a 429.
+
 - **San Antonio exclusions are recorded.** Feed health no longer reports San Antonio's ceremonies,
   test recordings and non-meeting programs as unmatched bodies. The city's coverage review had
   excluded them in prose only; a standing rule in `config/remedy_dispositions.yml` now records it
