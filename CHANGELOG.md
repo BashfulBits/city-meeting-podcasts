@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **A large packet can no longer retry forever on one Gemini route.** A packet of 80% or more of a
+  route's per-minute token quota now leaves that route after a token-quota refusal, while another
+  route can still take it. One 236,000-token job had been sent to a 250,000 route 740 times.
+
 - **Old publisher failures no longer hold `deferred-audio` open.** A `source-http-*` or
   `rate_limited` failure on a meeting over two years old, seen at least three times, is reported as
   settled instead of backlog (GH#2781). Retry timing is unchanged and no stored data changes.
