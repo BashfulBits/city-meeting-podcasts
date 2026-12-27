@@ -792,3 +792,34 @@ def test_summary_point_hard_limit_is_1200_while_the_schema_the_model_sees_says_4
     schema = model.model_json_schema()
     point_schema = schema["$defs"]["SummaryPoint"]["properties"]["text"]
     assert point_schema["maxLength"] == 400
+
+
+def test_moment_reply_repairs_score_scale_and_blank_chapters():
+    model = _moments.ensure_moment_contract()
+    reply = {
+        "summary_points": [
+            {"chapter_id": "1", "text": "Budget adopted."},
+            {"chapter_id": "", "text": "No chapter."},
+        ],
+        "pull_quotes": [
+            {"quote": "We need this road", "quality_score": 8},
+            {"quote": "Fix the pipes now", "quality_score": "0.5"},
+        ],
+        "decisions": [{"chapter_id": "", "decision_type": "approved", "quote": "Motion carries"}],
+    }
+
+    parsed = model.model_validate(reply).model_dump()
+
+    assert [row["chapter_id"] for row in parsed["summary_points"]] == ["1"]
+    # One scale for the whole reply, so the order of the scores is kept.
+    assert [row["quality_score"] for row in parsed["pull_quotes"]] == [0.8, 0.05]
+    assert parsed["decisions"][0]["chapter_id"] == ""
+    # The model is still asked for a chapter on every decision.
+    schema = model.model_json_schema()
+    assert schema["$defs"]["Decision"]["properties"]["chapter_id"]["minLength"] == 1
+
+
+def test_moment_reply_with_a_score_on_no_known_scale_is_still_refused():
+    model = _moments.ensure_moment_contract()
+    with pytest.raises(ValueError):
+        model.model_validate({"pull_quotes": [{"quote": "abc def", "quality_score": 500}]})

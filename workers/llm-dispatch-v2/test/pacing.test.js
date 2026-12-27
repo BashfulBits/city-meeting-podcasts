@@ -410,18 +410,35 @@ test("rolling quota reserves input plus output and waits for trailing-window cre
   assert.equal(reservationFor(request, { route }), 10192);
   assert.equal(earliestSafeStart(route, request, NOW, NOW).notBeforeAt, NOW + 59000);
   assert.equal(earliestSafeStart(route,
-    { input_token_estimate: 1000, max_output_token_estimate: 100 }, NOW, NOW).notBeforeAt, NOW);
+    { input_token_estimate: 800, max_output_token_estimate: 100 }, NOW, NOW).notBeforeAt, NOW);
 });
 
 
 test("rolling quota releases trailing-window credit chronologically across overlapping claims", () => {
-  const route = freshRoute({ quota_accounting: "rolling", tpm: 10000, burst_tokens: 21000,
+  const route = freshRoute({ quota_accounting: "rolling", tpm: 21000, burst_tokens: 21000,
     full_token_budget: 1000000,
     input_window_json: JSON.stringify([
       { at: NOW - 10000, tokens: 8000 }, { at: NOW - 50000, tokens: 4000 },
     ]) });
   const request = { input_token_estimate: 1000, max_output_token_estimate: 8192 };
   assert.equal(earliestSafeStart(route, request, NOW, NOW).notBeforeAt, NOW + 10000);
+});
+
+test("rolling quota lets one request use the burst but holds shared minutes to tpm", () => {
+  const route = (entries) => freshRoute({ quota_accounting: "rolling", tpm: 10000,
+    burst_tokens: 21000, input_window_json: JSON.stringify(entries) });
+  const big = { input_token_estimate: 8000, max_output_token_estimate: 8000 };
+  const small = { input_token_estimate: 3000, max_output_token_estimate: 16 };
+  // Alone in the minute, a request over tpm is admitted up to the burst.
+  assert.equal(earliestSafeStart(route([]), big, NOW, NOW).notBeforeAt, NOW);
+  // Beside an earlier call it waits for the window to empty.
+  const busy = route([{ at: NOW - 10000, tokens: 1000 }]);
+  assert.equal(earliestSafeStart(busy, big, NOW, NOW).notBeforeAt, NOW + 50000);
+  // Small calls fill the minute to tpm, not to the burst.
+  const half = route([{ at: NOW - 10000, tokens: 6000 }]);
+  assert.equal(earliestSafeStart(half, small, NOW, NOW).notBeforeAt, NOW);
+  const full = route([{ at: NOW - 10000, tokens: 8000 }]);
+  assert.equal(earliestSafeStart(full, small, NOW, NOW).notBeforeAt, NOW + 50000);
 });
 
 test("a learned refusal skips the route, the drain pass re-tests it, and a learned success lifts the ceiling", () => {

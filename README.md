@@ -45,6 +45,11 @@ a `city: <entity-slug>` reference so the feed inherits the city's shared fields 
 create that entity file (see [`config/cities/_template.yml`](config/cities/_template.yml)) if the
 city isn't already onboarded.
 
+A pull request that adds feeds runs the feed-health checks on them (`scripts/check_new_feeds.py`).
+Before it can pass, each new feed needs a selector that returns meetings, a `lifecycle` if its body
+no longer meets, and, for a new source, every provider label either claimed by a feed or excluded
+in [`config/remedy_dispositions.yml`](config/remedy_dispositions.yml).
+
 ### One feed per board/commission
 
 Most sources list many bodies (City Council, Planning & Zoning, Board of Adjustments, …) in

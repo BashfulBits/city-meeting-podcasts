@@ -632,6 +632,38 @@ test("backups activate on the compact queue too", async (t) => {
   assert.deepEqual(plan.jobs.map((claimed) => claimed.route_id), ["solo-a"]);
 });
 
+test("a job whose backups are on still gains the lane model it never named", async (t) => {
+  const lane = JSON.stringify({ tags: {
+    reserved_write_units: 0, daily_write_units: 10000, models: ["acme/pair", "spare/one"],
+    backup_models: ["solo/one"], backup_after_attempts: 2,
+  } });
+  const catalog = {
+    ...CATALOG,
+    model_routes_map: { ...CATALOG.model_routes_map, "spare/one": ["spare-a"] },
+    routes_by_id: { ...CATALOG.routes_by_id,
+      "spare-a": { ...CATALOG.routes_by_id["solo-a"], model: "spare/one", provider: "spare",
+        upstream_model: "spare-a" } },
+  };
+  const f = make(t, { INGRESS_PURPOSE_RESERVATIONS: lane, DISPATCH_LIMITS_OVERRIDE: catalog });
+  await f.coordinator.enqueueBatch([{ ...laneJob("j1"), policy_json: JSON.stringify({
+    purpose: "tags", allowed_models: ["acme/pair"], backup_models: ["spare/one"],
+    backup_after_attempts: 2,
+  }) }]);
+  f.sql.exec("UPDATE jobs SET attempts = 2 WHERE id = 'j1'");
+  // Both primaries and the one backup the job names are down; only the unnamed one is usable.
+  const map = { "acme-a": down(4), "beta-a": down(3), "spare-a": down(4) };
+  seedHealth(f.sql, map);
+  for (const routeId of Object.keys(map)) {
+    f.coordinator._getOrCreateRouteLedger(routeId, f.clock.value, catalog.routes_by_id[routeId]);
+    f.sql.exec("UPDATE routes SET blocked_until = ? WHERE route_id = ?", map[routeId].until, routeId);
+  }
+  f.coordinator = f.remake();
+  const plan = await f.coordinator.claimDispatchWindow(f.clock.value, 25);
+  assert.deepEqual(plan.jobs.map((claimed) => claimed.route_id), ["solo-a"]);
+  // The backup the lane still permits is kept beside the added one.
+  assert.deepEqual(policyOf(f.sql, "j1").backup_models, ["solo/one", "spare/one"]);
+});
+
 test("a producer cannot set primaries_down itself", async (t) => {
   const f = make(t, { INGRESS_PURPOSE_RESERVATIONS: BACKUP_LANE });
   await f.coordinator.enqueueBatch([{ ...laneJob("j1"), policy_json: JSON.stringify({

@@ -390,14 +390,14 @@ def build_locator_job(
             },
             "llm_policy": LLMRequestPolicy(
                 allowed_models=request.models,
-                # DeepSeek is the primary only within its empirically safe input band, and Nemotron
-                # Ultra with reasoning ON is bounded by LOCATOR_NEMOTRON_MAX_INPUT_TOKENS; do not
-                # send over-cap packets to either as a backup.
+                # DeepSeek is the primary only within its safe input band, but stays a backup above
+                # it: the Worker checks every route's own size limit, and leaving it out kept
+                # packets that fit waiting on dead providers. Nemotron Ultra with reasoning ON is
+                # bounded by LOCATOR_NEMOTRON_MAX_INPUT_TOKENS.
                 backup_models=tuple(
                     model
                     for model in LOCATOR_MODELS
                     if model not in request.models
-                    and model != PRODUCTION_LOCATOR_MODEL
                     and (
                         model != NEMOTRON_LOCATOR_MODEL
                         or request.input_tokens <= LOCATOR_NEMOTRON_MAX_INPUT_TOKENS

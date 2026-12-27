@@ -589,6 +589,20 @@ def pull_state(
             objects[rel] = _manifest_object(rel, local)
             return False
 
+        # The merge pushes never add a record file to the manifest either, so a source written
+        # only by them (every newly onboarded city) is found in the listing alone. Left out, it
+        # reads as a source with no records: its audio looks orphaned and no issue can close.
+        known = set(keys)
+        keys += [
+            key
+            for rel in sorted(stamps)
+            if _RECORD_FILE.fullmatch(rel)
+            and rel not in tombstones
+            and (prefixes is None or rel.startswith(prefixes))
+            and (requested_paths is None or rel in requested_paths)
+            and (key := f"{STATE_PREFIX}/{rel}") not in known
+            and not _is_cas_managed(storage, key)
+        ]
         keys = [key for key in keys if _needs_restore(key[len(STATE_PREFIX) + 1 :])]
     if not keys:
         if manifest is not None:

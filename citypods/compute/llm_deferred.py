@@ -655,6 +655,13 @@ def _marker_diagnostic(error: BaseException) -> dict[str, Any] | None:
             {
                 "loc": [p if isinstance(p, int) else str(p)[:60] for p in item.get("loc", [])][:8],
                 "type": str(item.get("type"))[:60],
+                # Masked characters only (``_value_shape``), so no model text is kept.
+                **(
+                    {"shape": item["shape"]}
+                    if isinstance(item.get("shape"), str)
+                    and re.fullmatch(r"(?:9|a|[\W_]){0,24}", item["shape"])
+                    else {}
+                ),
             }
             for item in errors[:5]
             if isinstance(item, Mapping) and isinstance(item.get("loc"), list)

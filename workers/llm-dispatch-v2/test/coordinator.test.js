@@ -5182,9 +5182,9 @@ test("Google completion refunds input so fitting jobs share the window", async t
   const { coordinator, plan, ledger, result, start, clock } = await googleQuotaFixture(t);
   clock(start + 20_000);
   await coordinator.completeBatch(plan.bundle_id, plan.execution_token, [result(undefined, {
-    observed_input_tokens: 2000,
+    observed_input_tokens: 2000, observed_output_tokens: 300,
   })]);
-  assert.deepEqual(JSON.parse(ledger().input_window_json), [{ at: start + 10_000, tokens: 2500 }]);
+  assert.deepEqual(JSON.parse(ledger().input_window_json), [{ at: start + 10_000, tokens: 2300 }]);
   assert.equal((await coordinator.claimDispatchWindow(Date.now(), 30)).jobs.length, 1,
     "actual 2k plus the next 11k fits the input window without an unnecessary full-window wait");
 });
