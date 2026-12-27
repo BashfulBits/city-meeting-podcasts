@@ -38,6 +38,7 @@ from citypods.judging.backends import (
     choose_options,
     ensure_contract,
     parse_chat_response,
+    reply_contract,
 )
 from citypods.judging.moment_task import BEST, PUBLISHABLE, SUPPORTED, USEFULNESS
 from citypods.judging.quotes import quote_valid
@@ -133,7 +134,9 @@ def build_packets(manifest, route, role):
     return backend, packets
 
 
-def inspect_reply(backend, packet, raw):
+def inspect_reply(backend, packet, raw, contract=None):
+    """Score one reply. ``contract`` is what the reply must satisfy; by default, whichever contract
+    its shape was written against, so saved historical replies can still be scored."""
     result = {
         "expected_items": len(packet.items),
         "schema_valid": False,
@@ -143,7 +146,7 @@ def inspect_reply(backend, packet, raw):
     }
     try:
         content = parse_chat_response(raw)
-        typed = response_model(JUDGE_REQUEST_CONTRACT).model_validate(content)
+        typed = response_model(contract or reply_contract(content)).model_validate(content)
         result["schema_valid"] = True
         expected = {item.qid for item in packet.items}
         result["ids_exact"] = {answer.id for answer in typed.answers} == expected
@@ -215,7 +218,7 @@ def evaluate_route(route, role, manifest, out, live, packet_limit=None, output_c
         job = backend.build(packet)
         messages, response_format = shape_for_route(
             job.inputs["messages"],
-            name="judge_answers_v3",
+            name="judge_answers_v4",
             schema=response_model(JUDGE_REQUEST_CONTRACT).model_json_schema(),
             route=route,
         )
@@ -267,7 +270,7 @@ def evaluate_route(route, role, manifest, out, live, packet_limit=None, output_c
                 ),
             }
             if response.ok:
-                result.update(inspect_reply(backend, packet, raw))
+                result.update(inspect_reply(backend, packet, raw, JUDGE_REQUEST_CONTRACT))
             else:
                 result["status"] = "transport_error"
                 if response.status_code in (400, 401, 403, 404, 429, 503):

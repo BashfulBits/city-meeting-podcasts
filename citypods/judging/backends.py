@@ -3,7 +3,7 @@
 ``JevBackend`` compiles questions to BeatAPI's systemone types (validate/gate -> ``noul``, grade ->
 ``score``, choose -> ``choice``); ``DecisionBackend`` sends the same questions to Gemini Decision 1,
 the anchor since review/58 WP9. ``ChatJudgeBackend`` asks sibling chat models through one
-typed request contract, ``judge-answers-v3`` (legacy replies remain readable). Both return rows for
+typed request contract, ``judge-answers-v4`` (legacy replies remain readable). Both return rows for
 :mod:`citypods.judging.ledger`; an unanswered or malformed item yields no row.
 """
 
@@ -22,8 +22,11 @@ from citypods.compute.token_count import count_typed_tokens, typed_fixed_tokens
 from citypods.judging.tasks import Evidence, QuestionSpec, Subject
 
 JUDGE_CONTRACT = "judge-answers-v1"
-# New packets require a typed answer per kind; v1/v2 remain readable for older packets.
-JUDGE_REQUEST_CONTRACT = "judge-answers-v3"
+# New packets answer in one list per value field (see ``_array_schema``); v1 to v3 remain readable
+# for older packets.
+JUDGE_REQUEST_CONTRACT = "judge-answers-v4"
+# The reply's list for each value field.
+ANSWER_ARRAYS = {"verdict": "verdicts", "level": "levels", "choice": "choices"}
 # The stored reason is trimmed to REASON_MAX after the quote check. The reply schema allows more, so
 # one verbose answer cannot discard the 20 others in its packet; the prompts still ask for 300.
 REASON_MAX = 300
@@ -84,7 +87,8 @@ class Item:
 # Bump when what a chat judge is asked changes in a way that must not reuse earlier results
 # (see Packet.recipe_hash). "3": required per-kind reply fields, including choose letters.
 # "4": one flat answer object in the sent schema (see ``_wire_schema``).
-CHAT_REQUEST_REVISION = "4"
+# "5": one list per value field, so the wrong field cannot be written (``judge-answers-v4``).
+CHAT_REQUEST_REVISION = "5"
 
 
 @dataclass(frozen=True)
@@ -116,7 +120,7 @@ class Packet:
 
 
 def ensure_contract():
-    """Register historical replies and the typed v3 request contract; return the v1 model.
+    """Register historical replies and the v4 request contract; return the v1 model.
 
     v1/v2 remain readable for existing packets. v3 requires kind and its own non-null answer
     field: a choose response cannot satisfy the schema by naming a letter only in reason.
@@ -133,11 +137,16 @@ def ensure_contract():
     except ValueError:
         strict_registered = False
     try:
-        response_model(JUDGE_REQUEST_CONTRACT)
+        response_model("judge-answers-v3")
         typed_registered = True
     except ValueError:
         typed_registered = False
-    if lenient is not None and strict_registered and typed_registered:
+    try:
+        response_model(JUDGE_REQUEST_CONTRACT)
+        arrays_registered = True
+    except ValueError:
+        arrays_registered = False
+    if lenient is not None and strict_registered and typed_registered and arrays_registered:
         return lenient
     from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -214,14 +223,127 @@ def ensure_contract():
                     raise ValueError("duplicate judge answer ids")
                 return self
 
-        register_response_model(JUDGE_REQUEST_CONTRACT, TypedResponse)
+        register_response_model("judge-answers-v3", TypedResponse)
+    if not arrays_registered:
+
+        class ArrayAnswer(BaseModel):
+            model_config = ConfigDict(extra="forbid")
+            id: str = Field(min_length=1, max_length=200)
+            reason: str = Field(min_length=1, max_length=REASON_CONTRACT_MAX)
+            verdict: None = None
+            level: None = None
+            choice: None = None
+
+        class VerdictAnswer(ArrayAnswer):
+            verdict: bool = Field(strict=True)
+
+        class LevelAnswer(ArrayAnswer):
+            level: int = Field(strict=True, ge=0, le=10)
+
+        class ChoiceAnswer(ArrayAnswer):
+            choice: str = Field(pattern="^[A-Z]$")
+
+        entries = {"verdict": VerdictAnswer, "level": LevelAnswer, "choice": ChoiceAnswer}
+
+        class ArrayResponse(BaseModel):
+            model_config = ConfigDict(extra="forbid")
+            verdicts: list[VerdictAnswer] = Field(default_factory=list, max_length=100)
+            levels: list[LevelAnswer] = Field(default_factory=list, max_length=100)
+            choices: list[ChoiceAnswer] = Field(default_factory=list, max_length=100)
+
+            @property
+            def answers(self) -> list[ArrayAnswer]:
+                return [*self.verdicts, *self.levels, *self.choices]
+
+            @classmethod
+            def model_json_schema(cls, *_args: Any, **_kwargs: Any) -> dict[str, Any]:
+                return _array_schema()
+
+            @model_validator(mode="before")
+            @classmethod
+            def keep_good_answers(cls, data: Any) -> Any:
+                return _keep_array_answers(data, entries)
+
+            @model_validator(mode="after")
+            def some_answer(self):
+                if not self.answers:
+                    raise ValueError("no usable judge answer")
+                return self
+
+        register_response_model(JUDGE_REQUEST_CONTRACT, ArrayResponse)
     if lenient is None:
         lenient = register_response_model(JUDGE_CONTRACT, Response)
     return lenient
 
 
+def _array_schema() -> dict[str, Any]:
+    """The schema sent with a judge request: one list per value field, each entry requiring it.
+
+    One answer object for every kind cannot work: a union of per-kind objects (``anyOf``) is not
+    decoded faithfully (Nemotron answered no ``choose`` question), and with every value field
+    optional it wrote ``verdict`` for ``grade`` and ``choose`` too (review/78 section 9.1). Separate
+    lists need no union and leave no other field to write.
+    """
+    text = {"type": "string", "minLength": 1}
+    values: dict[str, dict[str, Any]] = {
+        "verdict": {"type": "boolean"},
+        "level": {"type": "integer", "minimum": 0, "maximum": 10},
+        "choice": {"type": "string"},
+    }
+
+    def answers(field: str) -> dict[str, Any]:
+        item = {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["id", "reason", field],
+            "properties": {
+                "id": {**text, "maxLength": 200},
+                "reason": {**text, "maxLength": REASON_CONTRACT_MAX},
+                field: values[field],
+            },
+        }
+        return {"type": "array", "items": item, "maxItems": 100}
+
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": list(ANSWER_ARRAYS.values()),
+        "properties": {name: answers(field) for field, name in ANSWER_ARRAYS.items()},
+    }
+
+
+def _keep_array_answers(data: Any, entries: Mapping[str, Any]) -> Any:
+    """Keep each list's good entries. Unknown keys (a copied ``kind``) are ignored.
+
+    Identical repeats of an id count once. An id answered two ways is dropped, so its question is
+    asked again, as is any entry that does not satisfy its list.
+    """
+    if not isinstance(data, Mapping):
+        return data
+    kept: dict[str, tuple[str, dict[str, Any]]] = {}
+    conflicting: set[str] = set()
+    for value_field, name in ANSWER_ARRAYS.items():
+        answers = data.get(name)
+        for answer in answers if isinstance(answers, list) else []:
+            if not isinstance(answer, Mapping):
+                continue
+            entry = {key: answer[key] for key in ("id", "reason", value_field) if key in answer}
+            try:
+                entries[value_field].model_validate(entry)
+            except ValueError:
+                continue
+            seen_field, seen = kept.setdefault(entry["id"], (value_field, entry))
+            if (seen_field, seen.get(seen_field)) != (value_field, entry[value_field]):
+                conflicting.add(entry["id"])
+    lists: dict[str, list[dict[str, Any]]] = {name: [] for name in ANSWER_ARRAYS.values()}
+    for qid, (value_field, entry) in kept.items():
+        if qid not in conflicting:
+            lists[ANSWER_ARRAYS[value_field]].append(entry)
+    return {**data, **lists}
+
+
 def _wire_schema() -> dict[str, Any]:
-    """The schema sent with a judge request: one flat answer object for every kind.
+    """The ``judge-answers-v3`` schema: one flat answer object for every kind.
 
     Replies are still validated per kind. A union of per-kind objects (``anyOf``) is not enforced
     faithfully by every provider's decoder: Nemotron on NVIDIA never produced the fourth branch,
@@ -318,6 +440,19 @@ def parse_chat_response(output: Any) -> Any:
         if text.startswith("{") and text.endswith("```"):
             content = text[:-3].rstrip()
     return parse_structured_json(content, context="judge response")
+
+
+def reply_contract(raw: Mapping[str, Any]) -> str:
+    """The contract a decoded judge reply was written against, told by its shape.
+
+    Typed replies must satisfy their per-kind contract: only older replies without ``kind`` use the
+    legacy parser, so a malformed v3 answer cannot downgrade to v1.
+    """
+    if any(name in raw for name in ANSWER_ARRAYS.values()):
+        return JUDGE_REQUEST_CONTRACT
+    if any(isinstance(a, dict) and "kind" in a for a in raw.get("answers", [])):
+        return "judge-answers-v3"
+    return JUDGE_CONTRACT
 
 
 def _policy(purpose: str, model: str) -> LLMRequestPolicy:
@@ -656,6 +791,14 @@ def anchor_backend_class(model: str) -> type[JevBackend]:
 ANSWER_FIELD = {"validate": "verdict", "gate": "verdict", "grade": "level", "choose": "choice"}
 
 
+# How a chat judge is told to lay out its reply; matches ``_array_schema``.
+ARRAY_REPLY = (
+    "Return one JSON object with three arrays: verdicts, levels and choices. Put each item exactly "
+    "once in the array its answer_with names (verdict in verdicts, level in levels, choice in "
+    "choices), with id, reason and that field; leave an array empty when no item belongs in it. "
+)
+
+
 class ChatJudgeBackend:
     role = "sibling"
 
@@ -700,9 +843,9 @@ class ChatJudgeBackend:
 
     SYSTEM = (
         "You are an independent judge. Answer every item using only the evidence given with it. "
-        "Never rewrite or create a candidate. Return one JSON object with an answers array. "
-        "Return each item exactly once, with id, reason, kind, and its required answer field. "
-        "Copy kind from the item. Never omit the required field or put its value only in reason. "
+        "Never rewrite or create a candidate. "
+        + ARRAY_REPLY
+        + "Never omit the required field or put its value only in reason. "
         "For each item return its id and exactly the field "
         "its kind asks for: validate -> verdict (true if supported); gate -> verdict (true if it "
         "must be held back); grade -> level (0 = lowest listed level); choose -> choice (the "
@@ -783,8 +926,7 @@ class ChatJudgeBackend:
             raw = parse_chat_response(output)
             # Typed replies must satisfy their per-kind contract. Only older replies without
             # kind use the legacy parser; malformed v3 answers cannot downgrade to v1.
-            typed = any(isinstance(a, dict) and "kind" in a for a in raw.get("answers", []))
-            contract = response_model(JUDGE_REQUEST_CONTRACT if typed else JUDGE_CONTRACT)
+            contract = response_model(reply_contract(raw))
             reply = contract.model_validate(raw)
         except (AttributeError, KeyError, IndexError, TypeError, ValueError):
             return []
@@ -832,9 +974,8 @@ class AdjudicatorBackend(ChatJudgeBackend):
         "You are the adjudicator. Decide every item using only the evidence given with it. Try to "
         "disprove the claim being tested: answer that it is supported only if the evidence leaves "
         "no reasonable way to read it otherwise. Never rewrite or create a candidate. "
-        "Return one JSON object with an answers array. Return each item exactly once, "
-        "with id, reason, kind, and its required answer field. Copy kind from the item. "
-        "Never omit the required field or put its value only in reason. For each "
+        + ARRAY_REPLY
+        + "Never omit the required field or put its value only in reason. For each "
         "item return its id and exactly the field its kind asks for: validate -> verdict (true if "
         "supported); gate -> verdict (true if it must be held back); grade -> level (0 = lowest "
         "listed level); choose -> choice (the option letter). Fill only the field named in the "

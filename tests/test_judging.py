@@ -646,17 +646,81 @@ def test_chat_packet_identity_carries_the_request_revision_and_jev_is_unchanged(
     sibling = Packet("judge:sibling", "sibling", "google/gemma-4-31b-it", (item,))
     assert anchor.recipe_hash == legacy("anchor", "typesafe/jev-1.13")
     assert sibling.recipe_hash != legacy("sibling", "google/gemma-4-31b-it")
-    assert backends.CHAT_REQUEST_REVISION == "4"
+    assert backends.CHAT_REQUEST_REVISION == "5"
 
 
-def test_the_sent_judge_schema_is_one_flat_answer_object():
-    """A union of per-kind objects is not decoded faithfully: Nemotron never answered choose."""
+def test_the_sent_judge_schema_leaves_no_wrong_value_field_to_write():
+    """With one flat object Nemotron wrote verdict for grade and choose; with anyOf, no choose."""
     from citypods.compute.llm import contract_payload
+    from citypods.judging import backends
 
     ensure_contract()
-    payload = json.dumps(contract_payload("judge-answers-v3"))
-    assert "anyOf" not in payload and "$defs" not in payload
-    assert '"choose"' in payload and '"choice"' in payload
+    payload = contract_payload("judge-answers-v4")
+    assert "anyOf" not in json.dumps(payload) and "$defs" not in json.dumps(payload)
+    schema = payload["json_schema"]["schema"] if "json_schema" in payload else payload["schema"]
+    assert schema["required"] == ["verdicts", "levels", "choices"]
+    for field, name in backends.ANSWER_ARRAYS.items():
+        entry = schema["properties"][name]["items"]
+        assert entry["required"] == ["id", "reason", field]
+        assert set(entry["properties"]) == {"id", "reason", field}
+
+
+def test_an_array_reply_keeps_its_good_answers_and_drops_conflicts():
+    from citypods.compute.structured import response_model
+
+    ensure_contract()
+    contract = response_model("judge-answers-v4")
+    reply = contract.model_validate(
+        {
+            "verdicts": [
+                {"id": "v", "reason": "r", "verdict": True, "kind": "validate"},
+                {"id": "v", "reason": "other words", "verdict": True},
+                {"id": "x", "reason": "r", "verdict": True},
+                {"id": "bad", "reason": "r"},
+            ],
+            "levels": [{"id": "g", "reason": "r", "level": 2}],
+            "choices": [
+                {"id": "c", "reason": "r", "choice": "B"},
+                {"id": "x", "reason": "r", "choice": "A"},
+            ],
+        }
+    )
+    assert sorted(answer.id for answer in reply.answers) == ["c", "g", "v"]
+    for empty in ({"verdicts": [], "levels": [], "choices": []}, {"answers": []}):
+        with pytest.raises(ValueError):
+            contract.model_validate(empty)
+
+
+def test_chat_judge_reads_each_kind_from_its_own_array():
+    ensure_contract()
+    subjects = tuple(Subject("moment", f"s{i}", "ep", "g", None, {}) for i in range(2))
+    items = (
+        Item(
+            QuestionSpec("supported", "validate", "x"), "T1", make_evidence("T1", "e"), subjects[:1]
+        ),
+        Item(
+            QuestionSpec("usefulness", "grade", "x", levels=("low", "high")),
+            "T1",
+            make_evidence("T1", "e"),
+            subjects[:1],
+        ),
+        Item(
+            QuestionSpec("best", "choose", "x"),
+            "T1",
+            make_evidence("T1", "e"),
+            subjects,
+            options=choose_options(subjects, reverse=False),
+        ),
+    )
+    packet = Packet("judge:sibling", "sibling", "google/gemma-4-31b-it", items)
+    content = {
+        "verdicts": [{"id": items[0].qid, "reason": "e", "verdict": False}],
+        "levels": [{"id": items[1].qid, "reason": "e", "level": 1}],
+        "choices": [{"id": items[2].qid, "reason": "e", "choice": "B"}],
+    }
+    backend = ChatJudgeBackend(max_total_tokens=1, max_items=3)
+    rows = backend.parse(packet, {"choices": [{"message": {"content": json.dumps(content)}}]})
+    assert [row["value"] for _, row in rows] == [False, 1, "s1", "s1"]
 
 
 def test_one_malformed_answer_does_not_lose_the_packet():
@@ -718,7 +782,7 @@ def test_chat_judge_parses_valid_partial_and_malformed_replies():
     )
     packet = Packet("judge:sibling", "sibling", "google/gemma-4-31b-it", (item,))
     job = ChatJudgeBackend(max_total_tokens=10_000, max_items=25).build(packet)
-    assert job.inputs["structured_output"] == "judge-answers-v3"
+    assert job.inputs["structured_output"] == "judge-answers-v4"
 
     def reply(content):
         return {"choices": [{"message": {"content": content}}]}
@@ -2716,7 +2780,7 @@ def test_chat_packet_size_matches_enqueue_estimate_and_boundary():
     items = (_item("size-a", 400), _item("size-b", 400))
     packet = Packet("judge:sibling", "sibling", "google/gemma-4-31b-it", items)
     job = backend.build(packet)
-    estimate = estimate_messages(job.inputs["messages"]) + contract_tokens("judge-answers-v3")
+    estimate = estimate_messages(job.inputs["messages"]) + contract_tokens("judge-answers-v4")
     assert backend.packet_input_estimate(items) == estimate
     backend.max_total_tokens = estimate
     result = pack(
@@ -2776,7 +2840,7 @@ def test_qwen_packet_near_worker_ceiling_fits_worker_admission(monkeypatch):
     )
     assert result.payload_too_large == 0
     assert len(result.packets) >= 2
-    contract = contract_payload("judge-answers-v3")
+    contract = contract_payload("judge-answers-v4")
     sizes = []
     for packet in result.packets:
         size = backend.packet_input_estimate(packet.items)
