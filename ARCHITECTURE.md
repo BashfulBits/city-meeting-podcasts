@@ -1994,9 +1994,10 @@ from every producer's, and siblings and adjudicators exclude the anchor's family
 candidates' siblings move from Gemma to Nemotron). A pending anchor marker for a retired anchor
 model is dropped, and `report.py` keys anchor agreement, escalation and audit cells by anchor model
 so JEV and Gemini telemetry never pool.
-**Sibling roster (review/58 12.6; Decider added 2026-12-22).** `judge:sibling` is Nemotron 3.5
+**Sibling roster (review/58 12.6; Decider added 2026-12-22, Kimi 2026-12-27).** `judge:sibling` is Nemotron 3.5
 Super (slot `primary`, family `nvidia`) plus a `secondary` pool of Perplexity Decider V1.3 and
-Qwen3.8-27B on Groq (both family `qwen`). Slots are tried in sorted name order, so the pool judges
+Qwen3.8-27B on Groq (both family `qwen`) and Kimi K3.2 Flash on BeatAPI's two free accounts
+(family `moonshot`). Slots are tried in sorted name order, so the pool judges
 only the entries Nemotron cannot judge, such as Nemotron-produced ones; rule subjects stay in the
 first slot too (review/58 12.9). The Decider is a decision model: as a sibling it is sent the
 anchor's typed questions through `DeciderBackend`, its yes/no probability is stored as a vote
