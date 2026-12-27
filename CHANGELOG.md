@@ -15,6 +15,14 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Prevent judging probe starvation.** Mix judging probes at the front of each judge's packet
+  queue instead of appending them to the tail, where backpressure and run caps truncated them on
+  backlogged judges (`gemini/gemini-decision-1` and `openrouter/nvidia/nemotron-3.5-super-vl:free`).
+  Skip `shadow_anchors` (Karpo only accepts `tag`/`moment` questions and would crash
+  `KarpoBackend.build` on `decision` probes), skip probe-only packets so probes never consume a
+  live-work slot, and record `probes_submitted:<model>` after successful submits so actual delivery
+  is visible separately from planning-time `probes_asked:<role>`.
+
 - **Keep TPU VMs running through short storage outages.** A failed worker run is retried after 5,
   10 and 20 minutes before the VM stops, and three failed VMs now hold creation for 3 hours
   instead of 24.
