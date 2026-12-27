@@ -1,4 +1,28 @@
 {
   "version": 1,
-  "logos": {}
+  "logos": {
+    "city-of-austin-tx": {
+      "key": "city-of-austin-tx",
+      "entity": "austin-tx",
+      "image": "citypods/assets/logos/city-of-austin-tx.png",
+      "method": "site_crawl",
+      "source_url": "https://www.austintexas.gov/themes/custom/coa_sitestudio_theme/logo.svg",
+      "source_page_url": "https://www.austintexas.gov/",
+      "source_sha256": "6e7554fff07092a9d30488a5541745b962c2b04fe786ff59889d429c9a7900c4",
+      "sha256": "e1138a18e0ab17719284a10a31e90cd98fb0d59ccb21e34443ce9abc90cda54a",
+      "dhash": "0d9696173243451b",
+      "color_signature": "ffffff,b0d2cc,bec3dc,ffffff,f8fdfa,a3c6c5,a0c9c2,f9fafc,ebecf4,f0eef8,deedea,f0f5f6,a7a9d1,acaed3,aaa9d3,b0b2d6",
+      "width": 1024,
+      "height": 768,
+      "kind": "svg",
+      "approved_at": "2026-12-27T04:01:38+00:00",
+      "approved_by": "BashfulBits",
+      "approval_ref": "https://github.com/BashfulBits/city-meeting-podcasts/issues/3648",
+      "duotone": false,
+      "similar_search": {},
+      "small": false,
+      "option": 1,
+      "aspect_ratio": 1.333
+    }
+  }
 }
