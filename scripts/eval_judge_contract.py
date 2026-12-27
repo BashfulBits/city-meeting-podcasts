@@ -38,6 +38,7 @@ from citypods.judging.backends import (
     choose_options,
     ensure_contract,
     parse_chat_response,
+    reply_contract,
 )
 from citypods.judging.moment_task import BEST, PUBLISHABLE, SUPPORTED, USEFULNESS
 from citypods.judging.quotes import quote_valid
@@ -143,7 +144,7 @@ def inspect_reply(backend, packet, raw):
     }
     try:
         content = parse_chat_response(raw)
-        typed = response_model(JUDGE_REQUEST_CONTRACT).model_validate(content)
+        typed = response_model(reply_contract(content)).model_validate(content)
         result["schema_valid"] = True
         expected = {item.qid for item in packet.items}
         result["ids_exact"] = {answer.id for answer in typed.answers} == expected
@@ -215,7 +216,7 @@ def evaluate_route(route, role, manifest, out, live, packet_limit=None, output_c
         job = backend.build(packet)
         messages, response_format = shape_for_route(
             job.inputs["messages"],
-            name="judge_answers_v3",
+            name="judge_answers_v4",
             schema=response_model(JUDGE_REQUEST_CONTRACT).model_json_schema(),
             route=route,
         )

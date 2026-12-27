@@ -3115,7 +3115,7 @@ def test_chat_judge_enqueue_sends_counts_with_the_resolved_contract(monkeypatch)
     expected = token_count.count_input_tokens(
         qwen,
         job.inputs["messages"],
-        contract_payload("judge-answers-v3"),
+        contract_payload("judge-answers-v4"),
     )
     assert expected is not None
     assert policy["input_tokens_by_model"] == {qwen: expected}

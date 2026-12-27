@@ -1942,11 +1942,13 @@ third, independent judge at the largest context tier, and a chat judge's or adju
 evidence is checked mechanically (`quote_valid`; false rows are kept but ignored as votes). The
 per-pass parsed transcript cache retains eight episodes in memory and spills older snapshots to
 private temporary storage; the existing quote-check read budget remains unchanged. 2% of
-subjects are also re-asked, worded differently, as stability probes. New chat packets request the typed `judge-answers-v3` reply contract: each kind requires its own
-answer field and duplicate IDs are rejected. The schema *sent* is one flat answer object (since
-2026-12-26): a union of per-kind objects left Nemotron unable to answer `choose`. An answer that
-fails its kind's rules is dropped and asked again; the rest of the reply is kept. Historical v1/v2 replies remain readable. Chat packet
-request revision 4 prevents a newly planned packet from reusing an older completed result; it does
+subjects are also re-asked, worded differently, as stability probes. New chat packets request the typed `judge-answers-v4` reply contract: one list per value field (`verdicts`,
+`levels`, `choices`), each entry requiring its field. A union of per-kind objects left Nemotron
+unable to answer `choose`, and one flat object with optional fields had it writing `verdict` for
+`grade` and `choose` (review/78 §9.1). An entry that fails its list's rules, or an id answered two
+ways, is dropped and asked again; the rest of the reply is kept. Historical v1 to v3 replies remain
+readable. Chat packet
+request revision 5 prevents a newly planned packet from reusing an older completed result; it does
 not invalidate stored judgments or existing pending pointers, and JEV identities do not change.
 `scripts/eval_judge_contract.py` validates the frozen input set with local direct provider calls,
 compiled schema shaping and the real parser; raw replies and quote checks are separate evidence.
