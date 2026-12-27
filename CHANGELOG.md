@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Keep moments and locator replies that differ only in form.** A pull-quote score on the model's
+  own scale, a blank chapter on a decision or summary point, and a transcript unit ID written as
+  `[u12]` no longer discard the whole reply. A failed reply's marker now records the masked shape of
+  a value that did not match its pattern.
+
 - **Let large chapter-locator packets fall back to DeepSeek.** The producer left DeepSeek out of the
   backups of every packet above its 76,000-token primary band, although the Worker already checks
   each route's own size limit. On 2026-12-27, 434 of 639 pending locator jobs could not use DeepSeek
