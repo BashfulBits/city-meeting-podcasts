@@ -1,7 +1,7 @@
 {
   "_metadata": {
     "source": "config/provider_limits.yml",
-    "routes_count": 61,
+    "routes_count": 60,
     "providers_count": 14,
     "token_estimate_buffer": 0.9,
     "split_cap_multiplier": 1.0
@@ -19,6 +19,9 @@
     "beatapi/glm-5.3-flash": "zai/glm-5.3-flash",
     "beatapi/jev-1.13": "typesafe/jev-1.13",
     "z-ai/glm-5.3-flash": "zai/glm-5.3-flash",
+    "gemini-3.5-flash": "gemini/gemini-3.5-flash",
+    "gemini-3.7-flash": "gemini/gemini-3.7-flash",
+    "moonshotai/kimi-k3.1-pro": "kimi-k3.2-flash",
     "openrouter/nvidia/nemotron-3-super-120b-a12b:free": "openrouter/nvidia/nemotron-3.5-super-vl:free",
     "nvidia/nemotron-3-super-120b-a12b": "openrouter/nvidia/nemotron-3.5-super-vl:free",
     "nvidia/nemotron-3.5-super-vl:free": "openrouter/nvidia/nemotron-3.5-super-vl:free",
@@ -1698,7 +1701,7 @@
       "transports": [
         "direct"
       ],
-      "direct_model": "beatapi/deepseek-v4.1-flash-free",
+      "direct_model": "openai/deepseek-v4.1-flash-free",
       "api_base": "https://api.beatapi.io/v1",
       "ai_gateway_slug": "custom-beatapi",
       "ai_gateway_chat_path": "/chat/completions",
@@ -1739,7 +1742,7 @@
       "transports": [
         "direct"
       ],
-      "direct_model": "beatapi_secondary/deepseek-v4.1-flash-free",
+      "direct_model": "openai/deepseek-v4.1-flash-free",
       "api_base": "https://api.beatapi.io/v1",
       "ai_gateway_slug": "custom-beatapi",
       "ai_gateway_chat_path": "/chat/completions",
@@ -1788,7 +1791,7 @@
       "transports": [
         "direct"
       ],
-      "direct_model": "beatapi_secondary/glm-5.3-flash-free",
+      "direct_model": "openai/glm-5.3-flash-free",
       "api_base": "https://api.beatapi.io/v1",
       "ai_gateway_slug": "custom-beatapi",
       "ai_gateway_chat_path": "/chat/completions",
@@ -1829,7 +1832,7 @@
       "structured_output_schema_strip_keys": [],
       "ai_gateway_max_attempts": 1,
       "transports": [],
-      "direct_model": "beatapi/jev-1.13-free",
+      "direct_model": "openai/jev-1.13-free",
       "api_base": "https://api.beatapi.io/v1",
       "ai_gateway_slug": "custom-beatapi",
       "ai_gateway_chat_path": "/chat/completions",
@@ -1878,7 +1881,7 @@
       "transports": [
         "direct"
       ],
-      "direct_model": "beatapi/glm-5.3-flash-free",
+      "direct_model": "openai/glm-5.3-flash-free",
       "api_base": "https://api.beatapi.io/v1",
       "ai_gateway_slug": "custom-beatapi",
       "ai_gateway_chat_path": "/chat/completions",
@@ -2072,7 +2075,7 @@
       "transports": [
         "direct"
       ],
-      "direct_model": "beatapi/hy4-flash-free",
+      "direct_model": "openai/hy4-flash-free",
       "api_base": "https://api.beatapi.io/v1",
       "ai_gateway_slug": "custom-beatapi",
       "ai_gateway_chat_path": "/chat/completions",
@@ -2081,40 +2084,6 @@
       "reset_timezone": "UTC",
       "provider_rpm": 1,
       "provider_concurrency": 1
-    },
-    {
-      "route_id": "nvidia_moonshotai_kimi_k3_1_pro",
-      "model": "moonshotai/kimi-k3.1-pro",
-      "provider": "nvidia",
-      "upstream_model": "moonshotai/kimi-k3.1-pro",
-      "account_id": "primary",
-      "input_context_limit": 1048576,
-      "hard_input_ceiling": 967842,
-      "structured_output_method": "json_schema",
-      "structured_output_verified_on": "2026-11-20",
-      "rpm": 1,
-      "concurrency": 1,
-      "free": true,
-      "response_timeout_seconds": 720,
-      "output_context_limit": 6144,
-      "quota_accounting": "refill",
-      "burst_tokens": null,
-      "structured_output_method_source": "route",
-      "structured_output_response_format": "json_schema",
-      "structured_output_include_schema_in_prompt": false,
-      "structured_output_schema_strip_keys": [],
-      "transports": [
-        "direct"
-      ],
-      "direct_model": "openai/moonshotai/kimi-k3.1-pro",
-      "api_base": "https://integrate.api.nvidia.com/v1",
-      "ai_gateway_slug": "custom-nvidia",
-      "ai_gateway_chat_path": "/chat/completions",
-      "chat_path": "/chat/completions",
-      "api_key_env": "NVIDIA_API_KEY",
-      "reset_timezone": "UTC",
-      "provider_rpm": 35,
-      "provider_concurrency": 4
     },
     {
       "route_id": "openrouter_inclusionai_ling_3_2_flash_free",
@@ -2463,7 +2432,7 @@
       "transports": [
         "direct"
       ],
-      "direct_model": "beatapi_secondary/hy4-flash-free",
+      "direct_model": "openai/hy4-flash-free",
       "api_base": "https://api.beatapi.io/v1",
       "ai_gateway_slug": "custom-beatapi",
       "ai_gateway_chat_path": "/chat/completions",
@@ -2687,7 +2656,7 @@
       "account_id": "primary",
       "input_context_limit": 968055,
       "hard_input_ceiling": 967888,
-      "structured_output_method": "json_schema",
+      "structured_output_method": "json_object",
       "structured_output_verified_on": "2026-12-27",
       "rpm": 1,
       "concurrency": 1,
@@ -2698,14 +2667,14 @@
       "quota_accounting": "refill",
       "burst_tokens": null,
       "structured_output_method_source": "route",
-      "structured_output_response_format": "json_schema",
-      "structured_output_include_schema_in_prompt": false,
+      "structured_output_response_format": "json_object",
+      "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "ai_gateway_max_attempts": 1,
       "transports": [
         "direct"
       ],
-      "direct_model": "beatapi/kimi-k3.2-flash-free",
+      "direct_model": "openai/kimi-k3.2-flash-free",
       "api_base": "https://api.beatapi.io/v1",
       "ai_gateway_slug": "custom-beatapi",
       "ai_gateway_chat_path": "/chat/completions",
@@ -2723,7 +2692,7 @@
       "account_id": "primary",
       "input_context_limit": 968055,
       "hard_input_ceiling": 967888,
-      "structured_output_method": "json_schema",
+      "structured_output_method": "json_object",
       "structured_output_verified_on": "2026-12-27",
       "rpm": 1,
       "concurrency": 1,
@@ -2734,14 +2703,14 @@
       "quota_accounting": "refill",
       "burst_tokens": null,
       "structured_output_method_source": "route",
-      "structured_output_response_format": "json_schema",
-      "structured_output_include_schema_in_prompt": false,
+      "structured_output_response_format": "json_object",
+      "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "ai_gateway_max_attempts": 1,
       "transports": [
         "direct"
       ],
-      "direct_model": "beatapi_secondary/kimi-k3.2-flash-free",
+      "direct_model": "openai/kimi-k3.2-flash-free",
       "api_base": "https://api.beatapi.io/v1",
       "ai_gateway_slug": "custom-beatapi",
       "ai_gateway_chat_path": "/chat/completions",

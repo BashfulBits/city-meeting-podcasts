@@ -146,7 +146,8 @@ previously seen label on that source would look new.
 - **`dead-audio` (error).** Project-wide finding on `(all)` when episodes with `MEDIA_DEAD` reach
   `dead_audio_alert_threshold` (default 10; configurable in defaults). Counted per unique source
   from persisted records, so archived episodes count; deferred episodes are mentioned for context.
-- **`deferred-audio` (warn).** With #3498 the message also says how many open failures have not been tried
+- **`deferred-audio` (warn).** A publisher error on a meeting over two years old is settled, not
+  backlog, once tried three times (#3698, `records.audio_failure_settled`). With #3498 the message also says how many open failures have not been tried
   for more than 45 days (`records.audio_retry_stalled`). No backoff is longer than 30 days, so a
   non-zero count means the audio job is not reaching them: treat it as a bug. Even one files the
   issue, below the other thresholds and with settled failures included (decided 2026-12-25). Project-wide finding on `(all)` when episodes in materialization
@@ -482,6 +483,22 @@ The PRs in this section were open when written.
 
 Replaying the onboarding state through the new check reproduced exactly the four stale feeds.
 
+**Decided 2026-12-27.** The new-feed check stays advisory (not a required check). Publisher errors
+(`source-http-*`, `rate_limited`) on meetings over two years old stop counting as `deferred-audio`
+backlog after three attempts (#3698). Retries do not change. Accepted risk: an outage that hits only
+old files files no ticket. This changes what the tracker counts, not the 2026-12-24 retry rule.
+
+**What the unrestored records also did.** Audio runs started without San Antonio's records, so each
+rebuilt the city's agenda text, backups and minutes text from stored files. A short run saved before
+finishing, leaving about 350 of 3,774 records with agenda text until a long run restored them
+(`audio` owns those blocks, so its push replaces them). #3689 is the fix.
+
+**Checks run 2026-12-27.** `new-feed-audit.yml` passed on a GitHub runner for a Granicus and a
+Swagit feed with no Worker proxy (closed probe PR #3694). `remedy-unexpected-bodies` run
+52132460693 found no unmatched label, so classify and apply have still not run live since the
+12-26 failures. Its verification step passed on `main` locally with the job's variables set.
+
+
 **Why #3581 did not close (same day).** Audit run 52106294358 ran after the `/stale` PRs merged and
 logged `SKIP-CLOSE ... no record store`. `pull_state` restored only what the state manifest lists,
 and only whole-file pushes update it. San Antonio's records had only been written by merge pushes,
@@ -735,3 +752,4 @@ Rules for entries:
 | 2026-12-27 | Pull requests that add feeds run `stale`, `drift` and new-source `unexpected-body` on them | New workflow and script | #3681 (open) | Onboarding faults fail the PR instead of filing issues. No stored data change |
 | 2026-12-27 | San Antonio's ceremonies, test rows and non-meeting programs are excluded by a standing rule | `remedy_dispositions`, `unexpected-body` | #3680 (open) | #3582 closes on the next audit after merge. No stored data change |
 | 2026-12-27 | State restores include record files the manifest does not list; the audit names any source it could not restore | State restore, audit run | #3689 (open) | A new city is audited with its records and no longer blocks closing. No stored data change |
+| 2026-12-27 | Publisher errors on meetings over two years old are settled after three attempts | `deferred-audio` count, `records` | #3698 (open) | #2781 can close; settled ones are listed in the report-only finding. Retry timing and stored data unchanged |

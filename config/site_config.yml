@@ -470,6 +470,7 @@ llm_families:
   "zai/glm-5.3-flash": zai
   "moonshotai/kimi-k3": moonshot
   "moonshotai/kimi-k3.1-pro": moonshot
+  "kimi-k3.2-flash": moonshot
   "minimaxai/minimax-m3.1-flash": minimax
   "reflection/beam-contributor": reflection
   "kilo/stepfun/step-3.7-flash:free": stepfun
