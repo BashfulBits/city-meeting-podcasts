@@ -79,6 +79,7 @@ First seen 2026-12-26. Numbers are from that day.
 | 13 | Queued judge jobs the producer no longer tracks (superseded) still wait for quota | Not investigated: whether the producer should cancel them |
 | 14 | `judge:anchor`: thousands of items marked for the second anchor (Decider) each run | `LATER_ANCHOR_SHARE` gives it a quarter of a run's anchor slots, about 19 packets. 262 calls on 12-25, with OpenRouter's shared 1,000 a day about half used. Proposed: 36 packets a run, anchor waiting limit 160 |
 | 15 | Qwen's queue rose from 56 to 93 on 12-26 | The judge evaluation cohort (`judge-eval-cohort.yml`, run twice a day by a Paseo schedule for #3246) sends Qwen questions outside the producer's 40-packet limit. After #3553 changed the request revision, its 21:30 UTC run sent about 43 unanswered questions as new jobs; the old ones are still queued. Row 3's "not growing" covered the producer only. Maintainer, 2026-12-26: cancel nothing, let every Qwen job drain |
+| 16 | Since #3553 Nemotron answers `grade` and `choose` with `verdict`: right field 17 of 237 and 1 of 720. Rows 11 and 12's re-measure | review/78 §9.2 designed, not built |
 
 ## 5. Log
 
@@ -119,3 +120,6 @@ First seen 2026-12-26. Numbers are from that day.
 - **2026-12-26 (22:10 UTC)** — Queues after the merges: locator 546 to 528, titles 298 to 223
   (MiniMax 157 to 62), sibling 91 to 155. The sibling rise is row 15. A change to a judge request's
   revision re-sends every unanswered packet: check for queued copies when making one.
+- **2026-12-26** — Re-measured judge replies from gateway bodies (review/78 §9.1): rejected replies
+  are rare now; the loss is answers with the wrong value field, a regression for `grade`. Phase 2
+  designed (review/78 §9).

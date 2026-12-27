@@ -1,6 +1,6 @@
 # review/78 — Adaptive LLM packing
 
-**Status: Phase 1 is L3 (development-ready, §8); Phases 2 to 6 are L2. Designed 2026-12-24, not built.** Related: [`review/58`](58-llm-pipeline-throughput-balance.md)
+**Status: Phase 1 is built (§8). Phase 2 is L3 (development-ready, §9), designed 2026-12-26 from measured replies. Phases 3 to 6 are L2.** Related: [`review/58`](58-llm-pipeline-throughput-balance.md)
 (slot time and deadlines), [`review/65`](65-locator-split-packet-design.md) and
 [`review/68`](68-moments-split-packet-design.md) (split and merge), [`review/55`](55-adaptive-input-token-admission.md)
 (input-size learning), [`review/79`](79-llm-dispatch-health-and-update-log.md)
@@ -166,6 +166,8 @@ check before it rejects the whole reply.
 - Split (§4.2) applies only when nothing in the reply is usable.
 - Both validation layers change. Lanes whose reply is one indivisible object are unaffected.
 - Cut-off replies come second: the Worker does not store them today.
+- Built (#3530, #3553): a judge reply now keeps every answer that passes its own check. §9 holds
+  what is left.
 - Built early (2026-12-26): repeated ids. Judge replies that loop (10 of 87 sampled sibling
   replies) now keep their agreeing answers instead of failing the reply's unique-id check.
 
@@ -348,3 +350,90 @@ markers for invalid replies, output cuts and response timeouts, which other rout
 Output caps and `MAX_ROUTE_OUTPUT_TOKENS`, route pacing and quota accounting, response deadlines,
 the stream hop, decision-batch retries, recipe hashing for work that is not split, ASR and GPU
 dispatch.
+
+## 9. L3 plan: Phase 2
+
+### 9.1 What was measured
+
+AI Gateway request and reply bodies, joined to the outcome record by `job_id`, 2026-12-26 05:56 to
+2026-12-27 01:25 UTC. Replies were re-checked with the validator on `main`. "After" means after
+#3553 merged (2026-12-26 20:12 UTC). Stored `results/` objects could not be used: they are removed
+after collection.
+
+**Rejected replies are now rare.** Judge sibling jobs ending invalid: 38 of 405 before, 3 of 203
+after. After #3553, 4 of 196 logged sibling replies were rejected whole (96 questions) and none held
+a usable answer, so per-answer keeping has nothing left to save there.
+
+**The loss is inside accepted replies.** After #3553, sibling replies answered 2,945 of 4,254
+questions (69%). Of 4,158 questions in accepted replies, 864 were answered and then dropped by
+their own kind's check, and 293 were absent.
+
+**Cause: the wrong value field.** 836 of the dropped answers are `choose` (636) or `grade` (188)
+questions, or close variants, answered with `verdict`. Nemotron 3.5 Super, share with the right
+field:
+
+| Kind | Before #3553 (`anyOf` schema) | After (flat schema) |
+|---|---|---|
+| validate | 3,378 of 3,697 | 1,774 of 1,944 |
+| gate | 215 of 232 | 256 of 268 |
+| grade | 144 of 162 | 17 of 237 |
+| choose | 0 of 1,056 | 1 of 720 |
+
+The flat schema leaves `verdict`, `level` and `choice` all optional, and the model fills `verdict`
+for every kind, although each item already says `answer_with`. #3553 did not fix `choose` in
+production and broke `grade`, which worked before. Its test sent one captured packet to NVIDIA
+directly; production replies do not match it, and why is not known.
+
+A dropped question is asked again with the same model and schema: 199 of 978 `choose` and `grade`
+questions were already asked twice in this window.
+
+### 9.2 PR 1: a schema that cannot take the wrong field (urgent)
+
+Candidates, tried in this order. Each avoids `anyOf`.
+
+| # | Schema | Cost |
+|---|---|---|
+| A | One array per field (`verdicts`, `levels`, `choices`), each item requiring its own field. A packet's schema and prompt name only the arrays its kinds need | Same packing; new parser |
+| B | One required string field `answer` ("yes", "no", "2", "B") for every kind | Same packing; the schema cannot check the value against the kind |
+| C | One kind per packet, that kind's field required | More packets against the same daily quota |
+
+**Gate before merging.** On at least three captured packets holding all four kinds, sent through
+the gateway to the NVIDIA and Kilo routes as the Worker sends them (same `response_format` and
+`stream`): at least 95% of each kind answered with the right field, and reply tokens per answered
+question no more than 20% above today's. Take the first candidate that passes.
+
+- The new shape is a new contract version. Old versions stay readable for replies in flight.
+- A request revision re-sends every unanswered packet. Before deploying, count queued judge jobs
+  and check that the old ones are cancelled or allowed to drain (review/79 §4 row 15).
+- The adjudicator shares the schema and takes the same change.
+- Acceptance: 24 hours after deploy, the §9.1 table re-run shows at least 95% on every kind.
+
+### 9.3 PR 2: stop asking a question a model cannot answer
+
+- `judging/ledger.py`: count, per `question|judge_model`, replies that were accepted but left the
+  question unanswered, stored with the request revision.
+- `judging/runner.py`: at 3, stop planning that question for that model and count it in the run
+  summary. Never drop it silently.
+- A new request revision resets the count, so a fix releases parked questions by itself.
+- A rejected or failed packet does not count: §4.1 and §4.2 cover those.
+
+### 9.4 PR 3: record answered items
+
+The outcome row has the packet's `items` but not how many were answered, so this regression was
+invisible to it. Add `answered_items`: the length of the validated `answers` list, set in
+`llm.py` when the row is written. The daily session (review/79) reports answered share by lane and
+model, and treats a drop of more than 10 points as a finding.
+
+### 9.5 Not in Phase 2
+
+- Sending a re-asked question to a different route: every Nemotron route fails alike, and each
+  sibling lane is one model.
+- Salvaging cut-off replies: none seen (`finish_reason` was never `length`).
+- Moments (9 of 168 invalid after #3553) and locator (1 of 22): their replies are one object, not a
+  list of independent answers.
+- Seven of 22 adjudicator replies after #3553 were empty. Not investigated.
+
+### 9.6 Do not modify
+
+Packing sizes, verdict thresholds, prompts beyond naming the reply's arrays, the anchor's decision
+format, and the ledger's existing judgments.
