@@ -223,6 +223,36 @@ def open_audio_failure(rec: dict) -> str | None:
     return None if state in WITHHELD_STATES else str(code)
 
 
+# A publisher refusing or failing to serve an old recording is nothing this project can fix, so it
+# stops counting as backlog long before it settles by attempts (decided 2026-12-27, #2781). A few
+# attempts keep a brief throttle out.
+PUBLISHER_ARCHIVE_AGE = timedelta(days=2 * 365)
+PUBLISHER_ARCHIVE_ATTEMPTS = 3
+
+
+def audio_failure_settled(rec: dict, now: datetime) -> bool:
+    """True when an open failure is no longer backlog worth a tracker.
+
+    Either it is :func:`materialize_settled`, or it is a publisher error on a recording older than
+    :data:`PUBLISHER_ARCHIVE_AGE`. This changes what feed health counts, not how often the audio
+    job retries.
+    """
+    code = open_audio_failure(rec)
+    if not code:
+        return False
+    attempts = int((rec.get("audio") or {}).get("attempts") or 0)
+    if materialize_settled(code, attempts):
+        return True
+    if code != "rate_limited" and not code.startswith("source-http-"):
+        return False
+    published = _parse_iso_utc(rec.get("published"))
+    return (
+        attempts >= PUBLISHER_ARCHIVE_ATTEMPTS
+        and published is not None
+        and now - published > PUBLISHER_ARCHIVE_AGE
+    )
+
+
 # No open failure waits longer than BACKOFF_MAX between tries. One untouched for much longer than
 # that is not being reached by the audio job at all.
 RETRY_STALLED_AFTER = BACKOFF_MAX + timedelta(days=15)
