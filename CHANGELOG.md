@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **San Antonio's Spanish-language copies are no longer reported as unknown bodies.** A standing
+  rule records that the English feeds leave them out, so the auto-remedy no longer proposes
+  adding them.
+
 - **Keep recordings queued through outages.** An audio server error (5xx), timeout or dropped
   connection no longer marks a recording permanently failed. Hosted audio downloads now retry 5xx.
 - **Stop one unchanged record file failing a whole transcription run.** The batch flush treated a
