@@ -2955,3 +2955,20 @@ def test_city_logo_workflow_publishes_selected_city_and_applies_closed_review():
     assert '--remove-label "needs:logo-review"' in run
     assert "gh pr create" in run and "--body-file pr-body.md" in run
     assert "gh pr edit" in run and '--title "$TITLE"' in run
+
+
+def test_scripts_run_by_path_can_import_the_scripts_package(tmp_path):
+    """``python scripts/x.py`` puts ``scripts/`` on ``sys.path``, not the repo root."""
+    pattern = re.compile(r"python3? (scripts/\w+\.py)")
+    invoked = {
+        match
+        for workflow in (REPO_ROOT / ".github" / "workflows").glob("*.yml")
+        for match in pattern.findall(workflow.read_text(encoding="utf-8"))
+    }
+    unreachable = []
+    for name in sorted(invoked):
+        source = (REPO_ROOT / name).read_text(encoding="utf-8")
+        top_level = re.search(r"^(from scripts[. ]|import scripts\.)", source, re.M)
+        if top_level and "sys.path.insert" not in source[: top_level.start()]:
+            unreachable.append(name)
+    assert not unreachable
