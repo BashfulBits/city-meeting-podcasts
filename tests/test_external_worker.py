@@ -2650,3 +2650,63 @@ def test_invalid_words_backoff_is_persisted_by_the_base_worker(monkeypatch):
     assert ep.transcript_invalid_words_attempts == 1
     assert ep.transcript_invalid_words_last_attempt
     assert pushed == ["a"]
+
+
+def test_flush_accepts_a_source_the_push_skipped_as_unchanged(tmp_path, monkeypatch):
+    """An unchanged record file is not counted by the push. Treating that as a failed flush left
+    the batch queued for good, and every later recording in the run was marked failed."""
+    worker = _loop_worker(tmp_path, ["a"])
+    _patch_transcribe_item(monkeypatch, worker, exists=False)
+    monkeypatch.setattr(ew, "push_records_merged", lambda *a, **k: 0)
+    monkeypatch.setattr(ew, "unsaved_record_sources", lambda state_dir, keys: [])
+    worker._run_transcribe_item(_queued("a"), ew.ResourceTracker())
+
+    worker._flush_pending_transcripts()
+
+    assert worker._pending_transcript_records == {}
+
+
+def test_failed_flush_is_transient_not_the_episodes_fault(tmp_path, monkeypatch):
+    worker = _loop_worker(tmp_path, ["a"])
+    _patch_transcribe_item(monkeypatch, worker, exists=False)
+    monkeypatch.setattr(ew, "push_records_merged", lambda *a, **k: 0)
+    monkeypatch.setattr(ew, "unsaved_record_sources", lambda state_dir, keys: list(keys))
+    worker._run_transcribe_item(_queued("a"), ew.ResourceTracker())
+
+    with pytest.raises(ew.TransientStateSyncError):
+        worker._flush_pending_transcripts()
+
+    assert worker._pending_transcript_records
+
+
+@pytest.mark.parametrize("worker_factory", ["external", "internal"])
+def test_audio_server_errors_are_deferred(tmp_path, monkeypatch, worker_factory):
+    import requests
+
+    worker = (
+        _loop_worker(tmp_path, ["a"])
+        if worker_factory == "external"
+        else _internal_worker(tmp_path)
+    )
+    response = requests.Response()
+    response.status_code = 500
+
+    def _fail(*a, **k):
+        raise requests.exceptions.HTTPError("500 Server Error", response=response)
+
+    monkeypatch.setattr(worker, "_run_with_renewal", _fail)
+
+    with pytest.raises(ew.ClaimDeferred, match="audio-unavailable"):
+        worker._run_with_retry(_queued("a"), ew.ResourceTracker(), owner="o")
+
+
+def test_missing_audio_is_still_a_failure():
+    import requests
+
+    response = requests.Response()
+    response.status_code = 404
+
+    error = requests.exceptions.HTTPError("404", response=response)
+
+    assert not ew._is_audio_unavailable_error(error)
+    assert ew._is_audio_unavailable_error(requests.exceptions.ConnectionError())

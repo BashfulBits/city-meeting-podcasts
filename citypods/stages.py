@@ -7921,8 +7921,9 @@ def _download_audio_file(
                     except _req.exceptions.HTTPError as exc:
                         # Large hosted audio cannot use make_session() because its response-size
                         # cap is intentionally sized for feed/document traffic. Preserve the same
-                        # bounded Retry-After policy here for the CDN's transient 429 responses.
-                        if getattr(r, "status_code", None) != 429:
+                        # bounded Retry-After policy for the CDN's transient 429 and 5xx responses.
+                        status = getattr(r, "status_code", None)
+                        if status != 429 and not (isinstance(status, int) and status >= 500):
                             raise
                         last = exc
                         if attempt + 1 >= max_attempts:

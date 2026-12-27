@@ -1556,6 +1556,21 @@ def _select_dirty_source_keys(state_dir: Path, source_keys, filename: str) -> li
     return [sk for sk in keys if _is_dirty(sk)]
 
 
+def unsaved_record_sources(state_dir: Path, source_keys) -> list[str]:
+    """Sources whose local records are not known to be in durable storage.
+
+    :func:`push_records_merged` neither pushes nor counts an unchanged file, so its count alone
+    cannot tell "nothing to write" from "the write failed". A missing file counts as unsaved.
+    """
+    keys = sorted(set(source_keys))
+    dirty = set(_select_dirty_source_keys(Path(state_dir), keys, "episodes.json"))
+    return [
+        sk
+        for sk in keys
+        if sk in dirty or not (Path(state_dir) / "sources" / sk / "episodes.json").is_file()
+    ]
+
+
 def _mark_source_file_clean(
     state_dir: Path, rel: str, file_path: Path, *, uploaded_digest: str | None = None
 ) -> None:
