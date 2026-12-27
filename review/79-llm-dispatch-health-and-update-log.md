@@ -89,7 +89,7 @@ measurements.
 | 20 | 2026-12-27: a locator job (206,972 tokens) failed `unadmissible` with MiniMax and Kimi timed out once each | A timeout is a route's turn only after two, so this looks like a breach of the every-route rule. Job `53b0e0eb`. Cause not found **2026-12-27:** cause found. The oversize check counted a route whose configured ceiling is below the packet as untried, which hid the routes that fit. #3696. Two more jobs failed the same way (301,674 and 323,825 tokens). Check whether the three are resubmitted after the merge. |
 | 21 | 2026-12-27: `judge:anchor` Decision routes refused 81 of 534 calls `own_tpm` | 45,000 tokens a minute, not touched by #3684. Not investigated **2026-12-27:** Google's limit is 50,000 a minute, matching the catalog (direct probe). 207 refusals by 16:00 UTC. They are retried and 75 jobs were queued, so they cost pacing time, not answers. Possible cause, not proven: content-blocked requests are released from the Worker's window but still counted by Google. The Worker's `own_tpm_observed` log event would show it. |
 | 22 | 2026-12-27: `remedy:p3` queue at its 200 limit, 294% of daily quota | Still completing (279 on 12-27). Watch |
-| 24 | 2026-12-27: one moments job attempted 740 times | 236,184 counted tokens against Flash Lite's 250,000 a minute, refused every time. `own_tpm` uses no retry, the size rule fires only above the full quota, and the per-job quota exclusion covered only Gemma and the tagger. Flash Lite had about 80% of calls refused. Built (`fix/llm-large-packet-quota-loop`), not merged. After the merge check `gemini_3_5_flash_lite` `own_tpm` and the job `5ebaf5b7`. |
+| 24 | 2026-12-27: one moments job attempted 740 times | 236,184 counted tokens against Flash Lite's 250,000 a minute, refused every time. `own_tpm` uses no retry, the size rule fires only above the full quota, and the per-job quota exclusion covered only Gemma and the tagger. Flash Lite itself recovered after #3684 (22 `own_tpm` in 362 calls by 18:30 UTC); this job is a smaller steady drain (759 attempts by then). #3704, not merged. After the merge check `gemini_3_5_flash_lite` `own_tpm` and the job `5ebaf5b7`. |
 
 ## 5. Log
 
@@ -145,8 +145,8 @@ measurements.
   - AI Gateway logs were not read: the session had no API token for them. The other three telemetry
     sources and the bucket's failure markers were used, plus about 15 direct Gemini probes.
 - **2026-12-27 (second session)** — #3684, #3685 and #3686 merged and deployed (15:39 UTC).
-  - After the deploy, Flash Lite was still refused on most calls. Cause: row 24, one job retrying
-    without limit. The rolling-window fix (#3684) is correct but was not the whole cause.
+  - In the first half hour after the deploy the few Flash Lite calls were all refused. Cause: row
+    24, one job retrying without limit, in a quiet period.
   - Opened #3696 (row 20). Built but not merged: shared Gemini quota (row 18), `answered_items` in
     the outcome record (review/78 §9.4), and the large-packet exclusion (row 24).
   - A job's `attempts` count is in `/v2/jobs:poll-batch`. Look for large counts when a route's
@@ -156,3 +156,7 @@ measurements.
   with `json_schema` every reply was a bare list without `confidence` or `rationale`. With that shape:
   11 of 12 valid (one gateway 524), median 78 s, joint recall 72 of 108 (88 targets in valid
   meetings). One pass, not rerun. Raw replies stay on the maintainer's machine.
+- **2026-12-27 (18:30 UTC, after-deploy check)** — Flash Lite 362 calls with 22 `own_tpm` (#3684
+  works). Queue 1,800 to 1,649 in 2.2 hours; 189 jobs completed, none newly failed; no new
+  `unadmissible`; 2 failure markers since the deploy. Decision `own_tpm` 28 in 54 calls (row 21,
+  still open). Opened #3704 (row 24) and #3705 (row 18).

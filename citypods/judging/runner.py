@@ -854,14 +854,16 @@ def _add_probes(
     if not ctx.probes or ctx.probes_per_pass <= 0:
         return
     for (role, model), judge_units in list(units.items()):
+        if role == "anchor" and model in ctx.shadow_anchors:
+            continue
         host = next(
             (item.subjects[0] for unit in judge_units for item in unit if item.subjects), None
         )
         if host is None:
             continue
-        added = 0
+        probe_units: list[list[Item]] = []
         for probe in sorted(ctx.probes, key=lambda p: order_key(p, f"{model}|{host.subject_id}")):
-            if added >= ctx.probes_per_pass:
+            if len(probe_units) >= ctx.probes_per_pass:
                 break
             question = task_spec(probe.task).question(probe.question_id)
             subject = probe_subject(probe, host)
@@ -884,9 +886,11 @@ def _add_probes(
                 (subject,),
                 "probe",
             )
-            judge_units.append([item])
-            added += 1
+            probe_units.append([item])
             stats.counts[f"probes_asked:{role}"] += 1
+        # Prepend so probes share the first packet instead of sitting at the tail where
+        # backpressure and run caps cut them off on backlogged judges.
+        judge_units[:0] = probe_units
 
 
 def _retired_role(marker: Mapping[str, Any], ctx: JudgingContext) -> str | None:
@@ -1686,6 +1690,10 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
         if result.units_split:
             stats.counts["units_split"] += result.units_split
         for packet in result.packets:
+            if packet.items and all(item.sample == "probe" for item in packet.items):
+                # Probes ride with live work and must never spend a slot on their own.
+                stats.counts["probes_deferred_solo"] += len(packet.items)
+                continue
             if ctx.stop is not None and ctx.stop():
                 stats.counts["stopped"] += 1
                 return finish()
@@ -1763,6 +1771,9 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
             if role == "sibling" and model in ctx.sibling_room:
                 ctx.sibling_room[model] -= 1
             stats.counts["items_submitted"] += len(packet.items)
+            probes_in_packet = sum(1 for item in packet.items if item.sample == "probe")
+            if probes_in_packet:
+                stats.counts[f"probes_submitted:{model}"] += probes_in_packet
             if isinstance(outcome, JobResult):
                 _record(packet, backend.parse(packet, outcome.output), stats)
             elif isinstance(outcome, JobHandle):

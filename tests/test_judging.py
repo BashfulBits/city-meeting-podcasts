@@ -2401,6 +2401,95 @@ def test_each_judge_meets_the_probes_in_its_own_order_and_only_when_it_has_live_
     assert not idle.submitted and not quiet.counts["probes_asked:anchor"]
 
 
+def test_probes_are_submitted_even_when_live_queue_exceeds_run_cap(monkeypatch):
+    from citypods.judging.backends import Packet
+    from citypods.judging.packing import PackResult
+
+    # Put probes and a live item in the first packet and spill the remaining live items into a
+    # second packet so the run cap of 1 truncates the tail (matching production backlogs).
+    def two_packets(units, backend, *, purpose, role, judge_model):
+        flat = [item for unit in units for item in unit]
+        return PackResult(
+            packets=[
+                Packet(purpose=purpose, role=role, judge_model=judge_model, items=tuple(flat[:3])),
+                Packet(purpose=purpose, role=role, judge_model=judge_model, items=tuple(flat[3:])),
+            ],
+            payload_too_large=0,
+            units_split=0,
+            oversize=[],
+        )
+
+    monkeypatch.setattr(runner, "pack", two_packets)
+    eps = [_episode(uid=f"ep-{i}", llm=[]) for i in range(4)]
+    dispatch = FakeDispatch()
+    probes = _probes(True, False)
+    result = runner.run(
+        eps,
+        _ctx(
+            dispatch,
+            probes=probes,
+            probes_per_pass=2,
+            run_caps={"judge:anchor": 1},
+        ),
+    )
+    anchor_model = LANES["judge:anchor"].models[0]
+    anchor_packets = [p for p, _ in dispatch.submitted.values() if p.role == "anchor"]
+    assert len(anchor_packets) == 1
+    assert result.counts["run_cap:judge:anchor"] == 1
+    assert sum(1 for item in anchor_packets[0].items if item.sample == "probe") == 2
+    assert any(item.sample != "probe" for item in anchor_packets[0].items)
+    assert result.counts[f"probes_submitted:{anchor_model}"] == 2
+
+
+def test_probe_only_packet_does_not_starve_live_work():
+    ep = _episode(llm=[])
+    anchor_model = LANES["judge:anchor"].models[0]
+    subject = task("tag").subjects(ep)[0]
+    # A persisted pack cap of 1 forces the real packer to emit the live item separately from probes.
+    ledger.set_pack_cap(subject, "supported", anchor_model, 1)
+    dispatch = FakeDispatch()
+    result = runner.run(
+        [ep],
+        _ctx(
+            dispatch,
+            probes=_probes(True),
+            probes_per_pass=1,
+            run_caps={"judge:anchor": 1},
+        ),
+    )
+    anchor_packets = [p for p, _ in dispatch.submitted.values() if p.role == "anchor"]
+    assert len(anchor_packets) == 1
+    assert all(item.sample != "probe" for item in anchor_packets[0].items)
+    assert not result.counts[f"probes_submitted:{anchor_model}"]
+    assert result.counts["probes_deferred_solo"] == 1
+
+
+def test_shadow_anchors_do_not_receive_probes():
+    ep = _episode(llm=[])
+    dispatch = FakeDispatch()
+    probes = _probes(True, False)
+    result = runner.run(
+        [ep],
+        _ctx(
+            dispatch,
+            probes=probes,
+            probes_per_pass=2,
+            shadow_anchors={"karpo-9b-fp8": 2},
+        ),
+    )
+    anchor_model = LANES["judge:anchor"].models[0]
+    karpo_probes = [
+        item
+        for p, _ in dispatch.submitted.values()
+        if p.judge_model == "karpo-9b-fp8"
+        for item in p.items
+        if item.sample == "probe"
+    ]
+    assert not karpo_probes
+    assert not result.counts["probes_submitted:karpo-9b-fp8"]
+    assert result.counts[f"probes_submitted:{anchor_model}"] == 2
+
+
 def test_a_probe_in_flight_keeps_its_episode_dirty_and_does_not_look_superseded():
     ep = _episode(llm=[])
     ep.transcript_key = "t.vtt"
