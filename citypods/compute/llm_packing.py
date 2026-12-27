@@ -60,6 +60,7 @@ def outcome_row(
     status: Mapping[str, Any],
     packet: Mapping[str, Any] | None = None,
     usage: Mapping[str, Any] | None = None,
+    answered_items: int | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Build one row. An older Worker's status simply leaves its fields ``None``."""
@@ -71,6 +72,7 @@ def outcome_row(
         "result": result,
         **{key: status.get(key) for key in _WORKER_FIELDS},
         **{key: (packet or {}).get(key) for key in PACKET_FIELDS},
+        "answered_items": answered_items,
         "input_tokens": usage.get("prompt_tokens"),
         "output_tokens": usage.get("completion_tokens"),
     }
