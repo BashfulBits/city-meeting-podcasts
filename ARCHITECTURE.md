@@ -1221,6 +1221,8 @@ when the reservation fits available credit (including pending reservations), wai
 refuses or repacks above the reviewed ceiling or context, settles provider usage on every
 provider, refunds unused or failed reservations, and skips the token gate when no `tpm` is set.
 Burst credit above `tpm` requires a tokenizer count; uncounted jobs cap at `tpm`.
+On a rolling route the burst sizes one request: a call alone in its window may use it, while calls
+sharing a window are held to `tpm`, the provider's per-minute limit.
 Ceilings, context windows, and `tpm` are in the provider's own tokenizer units, while every job
 carries one tokenizer-agnostic `chars/4` estimate (`estimate_tokens`); a route's optional
 `input_token_ratio` (measured from paired B2 payload/result samples) scales that estimate before
