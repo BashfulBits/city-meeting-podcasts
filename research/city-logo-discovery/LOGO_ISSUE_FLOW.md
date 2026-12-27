@@ -66,10 +66,10 @@ echo "{\"sub_issue_id\": $child_id}" \
 
 The issue shows:
 
-- One checkbox per method option (`site_crawl`, `site_metadata`, `logo_cdn`) that the
-  scrapers found, with size, aspect ratio, detected logo colors, city palette, and source URL.
-- When a legacy committed seal exists, an `existing_seal` option is added last, so the reviewer
-  can keep the current seal.
+- One checkbox per method option (`site_crawl`, `site_metadata`, `logo_cdn`, `seal_search`)
+  that the scrapers found, with size, aspect ratio, detected logo colors, city palette, and
+  source URL. `seal_search` looks for the city seal on Wikipedia/Commons, so newly onboarded
+  cities get a seal option too.
 - `Convert logo to duotone` (recolors the logo into a two-color logo with the city palette).
 - Both final-cover previews per option (normal and duotone).
 

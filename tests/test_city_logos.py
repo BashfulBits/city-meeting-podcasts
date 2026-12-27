@@ -6,7 +6,7 @@ import io
 import json
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlencode
 
 import pytest
 import yaml
@@ -22,6 +22,7 @@ from citypods.city_logos import (
     decode_image,
     discover_logo,
     discover_logo_cdn,
+    discover_seal_search,
     discover_site_crawl,
     discover_site_metadata,
     resolve_logo_path,
@@ -499,40 +500,118 @@ def test_refresh_proposes_for_city_with_existing_seal_without_changing_it(tmp_pa
     assert store.approved(subj.key) is None
 
 
-def test_refresh_adds_existing_seal_as_last_option_and_allows_approval(tmp_path):
+def _seal_search_responses(title: str, thumb_url: str, img: bytes) -> dict[str, bytes]:
+    images = {
+        "query": {
+            "pages": {
+                "1": {
+                    "images": [
+                        {"title": "File:Flag of Dallas.svg"},
+                        {"title": title},
+                    ]
+                }
+            }
+        }
+    }
+    info = {
+        "query": {
+            "pages": {
+                "1": {
+                    "imageinfo": [
+                        {
+                            "thumburl": thumb_url,
+                            "descriptionurl": "https://en.wikipedia.org/wiki/File:Seal_of_Dallas,_Texas.svg",
+                        }
+                    ]
+                }
+            }
+        }
+    }
+    images_url = (
+        city_logos.WIKIPEDIA_API
+        + "?"
+        + urlencode(
+            {
+                "action": "query",
+                "titles": "Dallas, Texas",
+                "prop": "images",
+                "imlimit": "500",
+                "redirects": "1",
+                "format": "json",
+            }
+        )
+    )
+    info_url = (
+        city_logos.WIKIPEDIA_API
+        + "?"
+        + urlencode(
+            {
+                "action": "query",
+                "titles": title,
+                "prop": "imageinfo",
+                "iiprop": "url",
+                "iiurlwidth": "1000",
+                "format": "json",
+            }
+        )
+    )
+    return {
+        images_url: json.dumps(images).encode(),
+        info_url: json.dumps(info).encode(),
+        thumb_url: img,
+    }
+
+
+def test_seal_search_finds_wikipedia_commons_seal_option():
+    title = "File:Seal of Dallas, Texas.svg"
+    thumb_url = "https://upload.wikimedia.org/dallas-seal.png"
+    img = logo_png(800, "b")
+    fetcher = FakeFetcher(_seal_search_responses(title, thumb_url, img))
+    res = discover_seal_search(subject(), fetcher)
+    assert res.candidate is not None
+    assert res.method == "seal_search"
+    assert res.candidate.source_url == thumb_url
+    assert res.candidate.source_page_url == (
+        "https://en.wikipedia.org/wiki/File:Seal_of_Dallas,_Texas.svg"
+    )
+    assert res.candidate.width == 800
+    assert "Seal of Dallas, Texas.svg" in res.candidate.context
+    assert any(a.get("status") == "found" for a in res.attempts)
+
+
+def test_refresh_adds_seal_search_option_for_new_city_and_allows_approval(tmp_path):
     store = LogoStore(tmp_path)
     subj = subject()
-    seal_bytes = logo_png(800, "b")
-    seal = store.seal_dir / f"{subj.key}.png"
-    seal.parent.mkdir(parents=True, exist_ok=True)
-    seal.write_bytes(seal_bytes)
     home = (
         b"<html><body><header><a href='/'><img class='header-site-logo' "
         b"src='/logo.png' alt='City logo'></a></header></body></html>"
     )
-    fetcher = FakeFetcher(
-        {
-            "https://city.example.gov": home,
-            "https://city.example.gov/logo.png": logo_png(800, "a"),
-        }
-    )
+    title = "File:Seal of Dallas, Texas.svg"
+    thumb_url = "https://upload.wikimedia.org/dallas-seal.png"
+    seal_img = logo_png(800, "b")
+    responses = {
+        "https://city.example.gov": home,
+        "https://city.example.gov/logo.png": logo_png(800, "a"),
+        **_seal_search_responses(title, thumb_url, seal_img),
+    }
+    fetcher = FakeFetcher(responses)
     results = run_refresh(store, [subj], fetcher, now=NOW)
     assert results[0].status == "proposed"
     proposal = store.list_proposals()[0]
-    assert [o["method"] for o in proposal["options"]] == ["site_crawl", "existing_seal"]
+    assert [o["method"] for o in proposal["options"]] == ["site_crawl", "seal_search"]
     seal_opt = proposal["options"][-1]
     assert seal_opt["id"] == 2 and seal_opt["recommended"] is False
+    assert seal_opt["source_url"] == thumb_url
     pdir = store.proposal_dir(subj.key)
     assert (pdir / seal_opt["image"]).exists()
     assert (pdir / seal_opt["covers"]["normal"]).exists()
     assert (pdir / seal_opt["covers"]["duotone"]).exists()
-    assert seal.read_bytes() == seal_bytes
+    assert not (store.seal_dir / f"{subj.key}.png").exists()
 
     entry = store.approve(subj.entity, option="2", approved_by="reviewer", now=NOW)
-    assert entry["method"] == "existing_seal"
-    assert entry["source_url"] == ""
-    assert seal.read_bytes() == seal_bytes
-    assert city_logos.check_source(entry, FakeFetcher({}))[0] == "unchanged"
+    assert entry["method"] == "seal_search"
+    assert entry["source_url"] == thumb_url
+    assert city_logos.check_source(entry, FakeFetcher({thumb_url: seal_img}))[0] == "unchanged"
 
 
 def test_proposal_shows_all_three_method_options_and_approves_selected(tmp_path):
@@ -669,6 +748,30 @@ def test_guarded_fetcher_retries_blocked_site_with_library_user_agent(monkeypatc
     second = fetcher.get("https://city.example.gov/logo.png")
     assert second.status == 200
     assert session.headers_seen[-1] == {"User-Agent": LIBRARY_USER_AGENT}
+
+
+def test_guarded_fetcher_uses_descriptive_wikimedia_user_agent(monkeypatch):
+    class Response:
+        def __init__(self, status: int, url: str):
+            self.status_code = status
+            self.content = b"{}" if status == 200 else b"blocked"
+            self.url = url
+
+    class Session:
+        def __init__(self):
+            self.headers_seen: list[dict | None] = []
+
+        def get(self, url, *, timeout=None, headers=None):
+            self.headers_seen.append(headers)
+            return Response(200, url)
+
+    monkeypatch.setattr(city_logos, "validate_source_url", lambda *a, **k: None)
+    session = Session()
+    fetcher = GuardedFetcher(session)
+    fetcher.get("https://en.wikipedia.org/w/api.php")
+    fetcher.get("https://upload.wikimedia.org/logo.png")
+    expected = {"User-Agent": city_logos.WIKIMEDIA_USER_AGENT}
+    assert session.headers_seen == [expected, expected]
 
 
 def test_color_change_with_same_dhash_is_not_treated_as_reencode(tmp_path):
