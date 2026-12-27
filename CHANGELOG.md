@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Stop failing large jobs that still have a route to try.** A route too small for a packet counted
+  as untried when the oversize check ran, which hid the second try of a route that had timed out
+  once, and the job failed `unadmissible`. Three chapter-locator jobs of 206,000 to 324,000 tokens
+  failed this way on 2026-12-27.
+
 - **A large packet can no longer retry forever on one Gemini route.** A packet of 80% or more of a
   route's per-minute token quota now leaves that route after a token-quota refusal, while another
   route can still take it. One 236,000-token job had been sent to a 250,000 route 740 times.
