@@ -1,4 +1,28 @@
 {
   "version": 1,
-  "logos": {}
+  "logos": {
+    "city-of-dallas-tx": {
+      "key": "city-of-dallas-tx",
+      "entity": "dallas-tx",
+      "image": "citypods/assets/logos/city-of-dallas-tx.png",
+      "method": "site_metadata",
+      "source_url": "https://dallascityhall.com/PublishingImages/style-library/COD-Facebook.jpg",
+      "source_page_url": "",
+      "source_sha256": "5e19b007afd8ded5c14920d8acc95c0e7cc22cc7a9ec7bc54e960f53e08b065e",
+      "sha256": "b9b58652487d47ee59acfe4618a92430a30c627175671c70044276c5b41b64d4",
+      "dhash": "806299ac96916480",
+      "color_signature": "003c88,003984,003883,003984,35689a,285c98,245898,1e5595,3b6c9d,245a97,1f5595,1c5394,003c87,003984,003884,003984",
+      "width": 1200,
+      "height": 630,
+      "kind": "raster",
+      "approved_at": "2026-12-27T04:01:43+00:00",
+      "approved_by": "BashfulBits",
+      "approval_ref": "https://github.com/BashfulBits/city-meeting-podcasts/issues/3649",
+      "duotone": false,
+      "similar_search": {},
+      "small": false,
+      "option": 1,
+      "aspect_ratio": 1.905
+    }
+  }
 }
