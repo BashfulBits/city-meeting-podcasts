@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+fix: let wide, short logos fill the cover width
+
+Let wide, short city logos use most of the cover width instead of the
+square logo box. Crop padding and card background only when measuring a
+wide logo, and widen the brand-color tile for white text marks.
+
 - **Official city-website council rosters.** Added the membership-only `citycouncil` provider
   for official city council pages, covering OpenCities elected-official cards, CivicPlus
   directory tables, and SharePoint council contact lists. Rows are stored as dated current
