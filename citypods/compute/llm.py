@@ -595,6 +595,23 @@ def _dispatched_failure_diagnostic(
     return diagnostic
 
 
+def _answered_items(structured_output: str | None, result: Any) -> int | None:
+    """How many of a packet's items a completed reply answered (review/78 §9.4).
+
+    Only contracts whose reply is a list of ``answers`` keyed by id have a count; every other
+    result, and any reply that cannot be re-read, gives ``None``.
+    """
+    if not structured_output or not isinstance(result, JobResult):
+        return None
+    try:
+        content = result.output["choices"][0]["message"]["content"]
+        parsed = parse_structured_json(content, context="outcome record")
+        answers = getattr(response_model(structured_output).model_validate(parsed), "answers", None)
+        return None if answers is None else len({answer.id for answer in answers})
+    except Exception:  # noqa: BLE001 -- a count in a record is never worth failing a poll
+        return None
+
+
 def _safe_structured_failure_diagnostic(
     exc: BaseException, job: InferenceJob, model: ResponseModel, resolved_model: str
 ) -> dict[str, Any]:
@@ -3046,6 +3063,7 @@ class LiteLLMBackend(Backend):
                 )
             rows.append(
                 outcome_row(
+                    answered_items=_answered_items(handle.structured_output, value),
                     recipe_hash=handle.recipe_hash,
                     job_id=handle.ref,
                     result=outcome,

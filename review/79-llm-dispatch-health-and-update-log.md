@@ -45,6 +45,8 @@ A Paseo schedule, `citypods-llm-dispatch`, runs at 07:00 America/Chicago, after 
 2. Rank causes by answers lost per day. Separate code, config, provider and owner-action causes.
 3. Fix the largest ones at the root, with tests, one PR per cause.
 4. Check that earlier fixes worked, with numbers. Reopen any that did not.
+   For judge lanes, take the answered share from the outcome record (`answered_items` over `items`,
+   by lane and route; review/78 §9.4). A fall of more than 10 points is a finding.
 5. Add a log entry below, including "nothing to do" days.
 
 Ask the maintainer before changing policy: paid spend, lanes, models, route removal, pauses,
@@ -87,7 +89,6 @@ measurements.
 | 20 | 2026-12-27: a locator job (206,972 tokens) failed `unadmissible` with MiniMax and Kimi timed out once each | A timeout is a route's turn only after two, so this looks like a breach of the every-route rule. Job `53b0e0eb`. Cause not found |
 | 21 | 2026-12-27: `judge:anchor` Decision routes refused 81 of 534 calls `own_tpm` | 45,000 tokens a minute, not touched by #3684. Not investigated |
 | 22 | 2026-12-27: `remedy:p3` queue at its 200 limit, 294% of daily quota | Still completing (279 on 12-27). Watch |
-| 23 | review/78 §9.3 and §9.4 are not built | Without `answered_items` the daily session cannot see answered share from the outcome record |
 
 ## 5. Log
 

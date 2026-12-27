@@ -423,7 +423,7 @@ route, where the old and new formats both timed out at 720 s.
 - A new request revision resets the count, so a fix releases parked questions by itself.
 - A rejected or failed packet does not count: §4.1 and §4.2 cover those.
 
-### 9.4 PR 3: record answered items
+### 9.4 PR 3: record answered items (built)
 
 The outcome row has the packet's `items` but not how many were answered, so this regression was
 invisible to it. Add `answered_items`: the length of the validated `answers` list, set in

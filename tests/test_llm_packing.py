@@ -55,3 +55,25 @@ def test_only_a_packet_declared_splittable_is_splittable():
     assert splittable({"packet": {"items": 2, "splittable": True}}) is True
     assert splittable({"packet": {"items": 2}}) is False
     assert splittable({}) is False
+
+
+def test_answered_items_counts_distinct_judge_answers():
+    from citypods.compute.base import JobResult
+    from citypods.compute.llm import _answered_items
+    from citypods.judging.backends import JUDGE_REQUEST_CONTRACT, ensure_contract
+
+    ensure_contract()
+    content = (
+        '{"verdicts": [{"id": "a", "verdict": true, "reason": "r"}],'
+        ' "levels": [{"id": "b", "level": 2, "reason": "r"}], "choices": []}'
+    )
+    result = JobResult(
+        task="judge", recipe_hash="r", output={"choices": [{"message": {"content": content}}]}
+    )
+
+    assert _answered_items(JUDGE_REQUEST_CONTRACT, result) == 2
+    # No contract, an unreadable reply or a failure has no count.
+    assert _answered_items(None, result) is None
+    assert _answered_items(JUDGE_REQUEST_CONTRACT, ValueError("failed")) is None
+    broken = JobResult(task="judge", recipe_hash="r", output={})
+    assert _answered_items(JUDGE_REQUEST_CONTRACT, broken) is None
