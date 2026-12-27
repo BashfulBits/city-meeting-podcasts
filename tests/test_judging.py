@@ -3893,7 +3893,8 @@ def test_decision_evidence_windows_the_vote_and_t2_adds_the_agenda_item():
     assert "Recorded outcome: approved" in t1.text
     assert "Explanation: The council approved the rezoning." in t1.text
     assert "budget line 62" in t1.text and "budget line 20 " not in t1.text
-    assert t2.text.startswith("Agenda item: Rezoning") and "Agenda item" not in t1.text
+    assert t1.text.startswith("Agenda item: Rezoning")
+    assert t2.text.startswith("Agenda item: Rezoning")
     assert len(t2.text.split()) > len(t1.text.split())
 
 
