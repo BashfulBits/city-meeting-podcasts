@@ -81,13 +81,14 @@ measurements.
 | 14 | `judge:anchor`: thousands of items marked for the second anchor (Decider) each run | `LATER_ANCHOR_SHARE` gives it a quarter of a run's anchor slots, about 19 packets. 262 calls on 12-25, with OpenRouter's shared 1,000 a day about half used. Proposed: 36 packets a run, anchor waiting limit 160 |
 | 15 | Qwen's queue rose from 56 to 93 on 12-26 | The judge evaluation cohort (`judge-eval-cohort.yml`, run twice a day by a Paseo schedule for #3246) sends Qwen questions outside the producer's 40-packet limit. After #3553 changed the request revision, its 21:30 UTC run sent about 43 unanswered questions as new jobs; the old ones are still queued. Row 3's "not growing" covered the producer only. Maintainer, 2026-12-26: cancel nothing, let every Qwen job drain |
 | 16 | Since #3553 Nemotron answers `grade` and `choose` with `verdict`: right field 17 of 237 and 1 of 720. Rows 11 and 12's re-measure | review/78 §9.2 designed, not built **2026-12-27:** built, #3663. Per-kind share not re-measured (gateway bodies were not readable this session). |
-| 17 | 2026-12-27: large locator packets have one working route | MiniMax and Kimi time out on every call, Ultra is 404, DeepSeek's routes stop near 128,000 tokens. Beam: 200 requests a day, and 24 of 202 calls ran out of output. Waiting on a maintainer choice |
-| 18 | 2026-12-27: eight Gemini Flash routes are four quotas | The Worker allows 40 requests a day per pair where Google allows 20. Needs a shared quota group. Waiting on a maintainer choice |
+| 17 | 2026-12-27: large locator packets have one working route | MiniMax and Kimi time out on every call, Ultra is 404, DeepSeek's routes stop near 128,000 tokens. Beam: 200 requests a day, and 24 of 202 calls ran out of output. Waiting on a maintainer choice **Later 2026-12-27:** Kimi K3.2 Flash qualified for the lane in a separate session (90.8% over 36 meetings; `evals/chapter-locator/results/2026-12-27-kimi-k32-flash.json`, on its own branch). `hy4-flash-free` is gone from BeatAPI's list; its successor `hy4.1-flash-free` was tested and is not added: 11 of 12 valid, 66.7% item-and-time within 60 s over all 12 meetings and 81.8% on the valid ones (Beam 87.0% and 89.5%). |
+| 18 | 2026-12-27: eight Gemini Flash routes are four quotas | The Worker allows 40 requests a day per pair where Google allows 20. Needs a shared quota group. Waiting on a maintainer choice **2026-12-27:** maintainer chose a shared quota group, per key and per underlying model. Built (`fix/llm-gemini-alias-quota`), not merged. |
 | 19 | 2026-12-27: single-request ceilings above the per-minute limit | Gemini Flash routes declare 317,000 to 338,000 tokens (from the 12-22 catalog calibration). One 300,000-token request to Flash Lite was refused. One sample, so not changed |
-| 20 | 2026-12-27: a locator job (206,972 tokens) failed `unadmissible` with MiniMax and Kimi timed out once each | A timeout is a route's turn only after two, so this looks like a breach of the every-route rule. Job `53b0e0eb`. Cause not found |
-| 21 | 2026-12-27: `judge:anchor` Decision routes refused 81 of 534 calls `own_tpm` | 45,000 tokens a minute, not touched by #3684. Not investigated |
+| 20 | 2026-12-27: a locator job (206,972 tokens) failed `unadmissible` with MiniMax and Kimi timed out once each | A timeout is a route's turn only after two, so this looks like a breach of the every-route rule. Job `53b0e0eb`. Cause not found **2026-12-27:** cause found. The oversize check counted a route whose configured ceiling is below the packet as untried, which hid the routes that fit. #3696. Two more jobs failed the same way (301,674 and 323,825 tokens). Check whether the three are resubmitted after the merge. |
+| 21 | 2026-12-27: `judge:anchor` Decision routes refused 81 of 534 calls `own_tpm` | 45,000 tokens a minute, not touched by #3684. Not investigated **2026-12-27:** Google's limit is 50,000 a minute, matching the catalog (direct probe). 207 refusals by 16:00 UTC. They are retried and 75 jobs were queued, so they cost pacing time, not answers. Possible cause, not proven: content-blocked requests are released from the Worker's window but still counted by Google. The Worker's `own_tpm_observed` log event would show it. |
 | 22 | 2026-12-27: `remedy:p3` queue at its 200 limit, 294% of daily quota | Still completing (279 on 12-27). Watch |
 | 23 | review/78 §9.3 and §9.4 are not built | Without `answered_items` the daily session cannot see answered share from the outcome record |
+| 24 | 2026-12-27: one moments job attempted 740 times | 236,184 counted tokens against Flash Lite's 250,000 a minute, refused every time. `own_tpm` uses no retry, the size rule fires only above the full quota, and the per-job quota exclusion covered only Gemma and the tagger. Flash Lite had about 80% of calls refused. Built (`fix/llm-large-packet-quota-loop`), not merged. After the merge check `gemini_3_5_flash_lite` `own_tpm` and the job `5ebaf5b7`. |
 
 ## 5. Log
 
@@ -142,3 +143,15 @@ measurements.
     still do not split (§8.3 of review/78).
   - AI Gateway logs were not read: the session had no API token for them. The other three telemetry
     sources and the bucket's failure markers were used, plus about 15 direct Gemini probes.
+- **2026-12-27 (second session)** — #3684, #3685 and #3686 merged and deployed (15:39 UTC).
+  - After the deploy, Flash Lite was still refused on most calls. Cause: row 24, one job retrying
+    without limit. The rolling-window fix (#3684) is correct but was not the whole cause.
+  - Opened #3696 (row 20). Built but not merged: shared Gemini quota (row 18), `answered_items` in
+    the outcome record (review/78 §9.4), and the large-packet exclusion (row 24).
+  - A job's `attempts` count is in `/v2/jobs:poll-batch`. Look for large counts when a route's
+    `own_tpm` stays high: retries that use no limit do not show as failures.
+- **2026-12-27 (Hy4.1 Flash test)** — 12 long meetings, BeatAPI primary key, direct calls, no
+  catalog route. It needs the schema in the prompt with `json_object` and 32,768 output tokens:
+  with `json_schema` every reply was a bare list without `confidence` or `rationale`. With that shape:
+  11 of 12 valid (one gateway 524), median 78 s, joint recall 72 of 108 (88 targets in valid
+  meetings). One pass, not rerun. Raw replies stay on the maintainer's machine.

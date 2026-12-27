@@ -59,9 +59,10 @@ REAP_GRACE = timedelta(hours=2)
 DRAINED_BACKOFF = timedelta(hours=6)
 # Do not start a VM the remaining budget could not run for this long.
 MIN_VM_HOURS = 0.5
-# This many failed VMs in a row stops creation for a day, so a broken boot cannot spend all night.
+# This many failed VMs in a row stops creation for a while, so a broken boot cannot keep spending.
+# Kept short because an outage that has passed would otherwise idle the campaign.
 FAILURE_LIMIT = 3
-FAILURE_HOLD = timedelta(hours=24)
+FAILURE_HOLD = timedelta(hours=3)
 
 
 class DispatchError(RuntimeError):

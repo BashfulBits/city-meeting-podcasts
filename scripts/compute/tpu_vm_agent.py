@@ -31,6 +31,9 @@ BARREN_LIMIT = 2
 # writer. Try again this many times before ending the VM.
 BUDGET_RETRIES = 3
 BUDGET_RETRY_SECONDS = 60
+# How long to wait after each failed worker run in a row before trying again. A storage outage of a
+# few minutes should not end the VM; one more failure after the last wait does.
+FAILURE_RETRY_SECONDS = (300, 600, 1200)
 
 
 def load_environment() -> None:
@@ -113,6 +116,7 @@ def work(
     update(lambda row: setattr(row, "started_at", clock().isoformat()))
     barren = 0
     refused = 0
+    crashed = 0
     iterations = 0
     longest = 0.0
     reason, detail = tpu_runs.ERROR, ""
@@ -140,8 +144,18 @@ def work(
                 reason = tpu_runs.DEADLINE
                 break
             if status or not summary or summary.get("aborted"):
-                reason, detail = tpu_runs.ERROR, f"worker exit {status}"
-                break
+                if crashed >= len(FAILURE_RETRY_SECONDS) or (
+                    max_iterations and iterations >= max_iterations
+                ):
+                    reason, detail = tpu_runs.ERROR, f"worker exit {status}"
+                    break
+                wait = FAILURE_RETRY_SECONDS[crashed]
+                crashed += 1
+                print(f"[tpu-agent] worker exit {status}; retrying in {wait}s", flush=True)
+                left = (deadline - clock()).total_seconds()
+                sleep(min(wait, max(left, 0)))
+                continue
+            crashed = 0
             if summary.get("claimed"):
                 refused = 0
                 barren = 0 if summary.get("completed") else barren + 1
