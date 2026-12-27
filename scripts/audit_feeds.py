@@ -2167,7 +2167,14 @@ def main(argv: list[str] | None = None) -> int:
     # A state pull that restored nothing must not be read as "every check is clean": closing an
     # issue claims "no feed currently fails this check", which needs the record store it reads.
     audited_sources = {source_key(city) for city in cities}
-    close_allowed = audited_sources <= _sources_with_record_store(state_dir)
+    missing_stores = audited_sources - _sources_with_record_store(state_dir)
+    close_allowed = not missing_stores
+    if missing_stores:
+        names = sorted({c.city_entity or c.slug for c in cities if source_key(c) in missing_stores})
+        print(
+            f"::warning::no record store for {', '.join(names)} "
+            f"({', '.join(sorted(missing_stores))}); no issue will close"
+        )
 
     unexpected_evidence_only = bool(args.unexpected_body_evidence and args.dry_run)
     timeline_diagnostics: list[dict] | None = [] if args.timeline_diagnostics else None
