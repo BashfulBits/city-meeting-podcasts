@@ -1902,7 +1902,7 @@
       "transports": [
         "direct"
       ],
-      "direct_model": "beatapi/deepseek-v4.1-flash-free",
+      "direct_model": "openai/deepseek-v4.1-flash-free",
       "api_base": "https://api.beatapi.io/v1",
       "ai_gateway_slug": "custom-beatapi",
       "ai_gateway_chat_path": "/chat/completions",
@@ -1943,7 +1943,7 @@
       "transports": [
         "direct"
       ],
-      "direct_model": "beatapi_secondary/deepseek-v4.1-flash-free",
+      "direct_model": "openai/deepseek-v4.1-flash-free",
       "api_base": "https://api.beatapi.io/v1",
       "ai_gateway_slug": "custom-beatapi",
       "ai_gateway_chat_path": "/chat/completions",
@@ -1992,7 +1992,7 @@
       "transports": [
         "direct"
       ],
-      "direct_model": "beatapi_secondary/glm-5.3-flash-free",
+      "direct_model": "openai/glm-5.3-flash-free",
       "api_base": "https://api.beatapi.io/v1",
       "ai_gateway_slug": "custom-beatapi",
       "ai_gateway_chat_path": "/chat/completions",
@@ -2033,7 +2033,7 @@
       "structured_output_schema_strip_keys": [],
       "ai_gateway_max_attempts": 1,
       "transports": [],
-      "direct_model": "beatapi/jev-1.13-free",
+      "direct_model": "openai/jev-1.13-free",
       "api_base": "https://api.beatapi.io/v1",
       "ai_gateway_slug": "custom-beatapi",
       "ai_gateway_chat_path": "/chat/completions",
@@ -2082,7 +2082,7 @@
       "transports": [
         "direct"
       ],
-      "direct_model": "beatapi/glm-5.3-flash-free",
+      "direct_model": "openai/glm-5.3-flash-free",
       "api_base": "https://api.beatapi.io/v1",
       "ai_gateway_slug": "custom-beatapi",
       "ai_gateway_chat_path": "/chat/completions",
@@ -2276,7 +2276,7 @@
       "transports": [
         "direct"
       ],
-      "direct_model": "beatapi/hy4-flash-free",
+      "direct_model": "openai/hy4-flash-free",
       "api_base": "https://api.beatapi.io/v1",
       "ai_gateway_slug": "custom-beatapi",
       "ai_gateway_chat_path": "/chat/completions",
@@ -2667,7 +2667,7 @@
       "transports": [
         "direct"
       ],
-      "direct_model": "beatapi_secondary/hy4-flash-free",
+      "direct_model": "openai/hy4-flash-free",
       "api_base": "https://api.beatapi.io/v1",
       "ai_gateway_slug": "custom-beatapi",
       "ai_gateway_chat_path": "/chat/completions",
@@ -2909,7 +2909,7 @@
       "transports": [
         "direct"
       ],
-      "direct_model": "beatapi/kimi-k3.2-flash-free",
+      "direct_model": "openai/kimi-k3.2-flash-free",
       "api_base": "https://api.beatapi.io/v1",
       "ai_gateway_slug": "custom-beatapi",
       "ai_gateway_chat_path": "/chat/completions",
@@ -2945,7 +2945,7 @@
       "transports": [
         "direct"
       ],
-      "direct_model": "beatapi_secondary/kimi-k3.2-flash-free",
+      "direct_model": "openai/kimi-k3.2-flash-free",
       "api_base": "https://api.beatapi.io/v1",
       "ai_gateway_slug": "custom-beatapi",
       "ai_gateway_chat_path": "/chat/completions",

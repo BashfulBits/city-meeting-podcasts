@@ -665,7 +665,7 @@ def test_python_catalog_rejects_an_unknown_route_account():
 
 
 def test_openai_compatible_provider_selectors_use_litellms_openai_adapter():
-    for provider in ("airforce", "kilo", "opencode", "siliconflow", "orcarouter"):
+    for provider in ("airforce", "beatapi", "beatapi_secondary", "kilo", "opencode", "orcarouter"):
         assert compile_llm_limits._direct_model(provider, "vendor/model") == "openai/vendor/model"
 
 
@@ -1558,3 +1558,12 @@ def test_slow_route_reasoning_controls_match_what_the_worker_sends():
     assert route_reasoning_controls(glm, "low") == {"reasoning_effort": "low"}
     assert route_reasoning_controls(glm, None) == {}
     assert route_reasoning_controls(glm, "off") == {}  # thinking cannot be disabled on GLM
+
+
+def test_every_openai_compatible_direct_model_is_one_litellm_can_call():
+    """A prefix LiteLLM has no adapter for fails a direct call before it reaches the provider."""
+    litellm = pytest.importorskip("litellm")
+    compiled = compile_llm_limits.compile_limits()
+    for route in compile_llm_limits._python_routes(compiled)["routes"]:
+        if route["direct_model"]:
+            litellm.get_llm_provider(route["direct_model"])
