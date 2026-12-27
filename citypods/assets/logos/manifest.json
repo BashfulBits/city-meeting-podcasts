@@ -1,4 +1,28 @@
 {
   "version": 1,
-  "logos": {}
+  "logos": {
+    "denton-county-tx": {
+      "key": "denton-county-tx",
+      "entity": "denton-county-tx",
+      "image": "citypods/assets/logos/denton-county-tx.png",
+      "method": "seal_search",
+      "source_url": "https://thumb.wikimedia.org/wikipedia/en/thumb/c/c5/Denton_County%2C_Texas_seal.svg/1280px-Denton_County%2C_Texas_seal.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "source_page_url": "https://en.wikipedia.org/wiki/File:Denton_County,_Texas_seal.svg",
+      "source_sha256": "008f27163fa92900ee85b1aa53d2f09d42d8a450626590411760aa452a20ca2d",
+      "sha256": "76a7b5f4bb1cbda4a52a5dcde14a339675c543bbf7fb0c260f9849de4c9627d2",
+      "dhash": "0f53322a2b164d0f",
+      "color_signature": "f4f2e7,dbdbcf,d4d5c9,f4f2e7,bac2af,bac7ab,c1cbaf,c3c9b8,bbc6b2,b2ba9e,c3c3ab,c8cebd,fbf8eb,ded8cc,ddd6cb,fbf8ec",
+      "width": 1280,
+      "height": 1280,
+      "kind": "raster",
+      "approved_at": "2026-12-27T04:02:07+00:00",
+      "approved_by": "BashfulBits",
+      "approval_ref": "https://github.com/BashfulBits/city-meeting-podcasts/issues/3650",
+      "duotone": false,
+      "similar_search": {},
+      "small": false,
+      "option": 4,
+      "aspect_ratio": 1.0
+    }
+  }
 }
