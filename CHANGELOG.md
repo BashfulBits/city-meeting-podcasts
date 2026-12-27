@@ -15,6 +15,18 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Official city-website council rosters.** Added the membership-only `citycouncil` provider
+  for official city council pages, covering OpenCities elected-official cards, CivicPlus
+  directory tables, and SharePoint council contact lists. Rows are stored as dated current
+  roster snapshots, so a later snapshot replaces earlier members. Addison and Gainesville
+  now use configured official pages instead of an empty Ballotpedia fallback, and Dallas
+  adds its current official City Council roster alongside historical Legistar records.
+
+- **Membership source zero-row check.** The scheduled feed-health audit now fetches each
+  explicitly configured membership source and files a `membership-source-empty` warning when
+  one returns zero rows, so a broken city roster page or parser becomes visible instead of
+  silently stopping the ledger updates.
+
 - **Unexpected-body remedy verification no longer fails on its own environment.** The test run
   inherited the job's response deadline, so six tests failed every time and no pull request
   opened. It no longer receives the job's credentials either.
