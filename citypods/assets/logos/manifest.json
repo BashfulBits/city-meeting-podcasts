@@ -1,4 +1,28 @@
 {
   "version": 1,
-  "logos": {}
+  "logos": {
+    "city-of-fort-worth-tx": {
+      "key": "city-of-fort-worth-tx",
+      "entity": "fort-worth-tx",
+      "image": "citypods/assets/logos/city-of-fort-worth-tx.png",
+      "method": "site_crawl",
+      "source_url": "https://www.fortworthtexas.gov/files/oc-templates/00000000-0000-0000-0000-000000000000/525d1c38-bc79-4b7d-b917-cd56bf30808e/v/4412/fwlogo-c-registered-1.svg?t=639335452767523281",
+      "source_page_url": "https://www.fortworthtexas.gov/Home",
+      "source_sha256": "3d6fbaf9e3f263520645947120277dcd7d36c3d860df62799ab707ddd8dce6fc",
+      "sha256": "8f8de71ad746cd0a1b4160628cf55f1276e2d312a45c4a6adbf60316bfb46988",
+      "dhash": "8dab2e6b0f0c4b0a",
+      "color_signature": "a8c3db,a6c1d9,9ebcd6,c0d4e5,a9b6be,bfc9cf,acbac2,b3c0c7,fcf5ec,ba9665,cbae85,fdf8f1,ffffff,e2d6c5,ece5db,ffffff",
+      "width": 1024,
+      "height": 426,
+      "kind": "svg",
+      "approved_at": "2026-12-27T04:02:06+00:00",
+      "approved_by": "BashfulBits",
+      "approval_ref": "https://github.com/BashfulBits/city-meeting-podcasts/issues/3652",
+      "duotone": false,
+      "similar_search": {},
+      "small": false,
+      "option": 1,
+      "aspect_ratio": 2.404
+    }
+  }
 }
