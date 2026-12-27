@@ -900,6 +900,11 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   payloads; superseding a payload clears its exclusions. Already-failed jobs are not revived.
   Ambiguous quota refusals do not update size calibration or learned input ceilings.
 
+  **Large packets on Gemini** (2026-12-27): for any lane, a packet of at least 80% of a Gemini
+  route's `tpm` that gets an `own_tpm` refusal joins that job's `quota_excluded_routes`, but only
+  while another eligible route remains. Such refusals use no retry and the size rule fires only
+  above the full quota, so one 236k-token job had been sent to a 250k route 740 times.
+
   **Tagger TPM recovery** extends route exclusion to the tagger's declared multi-model policy.
   If every fitting route refuses with `own_tpm`, `tag_quota_recovery_exhausted` leaves the
   producer's failure budget unchanged and fences the original recipe. The tagger may split it

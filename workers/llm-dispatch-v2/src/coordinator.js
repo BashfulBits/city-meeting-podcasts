@@ -58,6 +58,7 @@ import {
   modelForRouteId,
   modelsForJob,
   quotaExcludedRoutes,
+  routeFromCatalog,
   responseTimeoutCounts,
   routeFitsContext,
   routeTurns,
@@ -115,6 +116,9 @@ import {
 
 /** Persist calibration for 1 in this many completions once a key's window is full. */
 const CALIBRATION_SAMPLE_EVERY = 4;
+// The share of a Gemini route's per-minute token quota above which a TPM refusal is taken to be
+// about the packet itself (_nearlyFillsTokenQuota).
+const LARGE_PACKET_TPM_SHARE = 0.8;
 
 /** A stable 0..buckets-1 bucket for an id (FNV-1a), so sampling is deterministic per job. */
 function sampleBucket(id, buckets) {
@@ -7799,6 +7803,16 @@ export class LLMSchedulerDO extends DurableObjectBase {
     };
   }
 
+  /** Whether this packet alone takes most of a Gemini route's per-minute input token quota. */
+  _nearlyFillsTokenQuota(job, routeId, model, catalog) {
+    const route = routeFromCatalog(routeId, catalog, model);
+    const tpm = Number(route?.tpm);
+    if (route?.provider !== "gemini" || !(tpm > 0)) return false;
+    const { countedTokens, inputRatio } = this._jobCalibration(route, job);
+    const tokens = countedTokens ?? scaledInputTokens(job.input_token_estimate || 0, inputRatio);
+    return tokens >= LARGE_PACKET_TPM_SHARE * tpm;
+  }
+
   /** `_calibration` for one job: its producer-counted tokens for this route's model, when it
    * sent them, replace both learned input ratios (they are estimates of that same number). */
   _jobCalibration(route, job, cache = null) {
@@ -9939,27 +9953,35 @@ export class LLMSchedulerDO extends DurableObjectBase {
             .filter((model) => typeof model === "string")
             .map((model) => canonicalModelName(model, catalog))
         );
-        const isQuotaRejection =
+        const isTokenQuotaRefusal =
           (result.outcome === "retryable_error" || result.outcome === "terminal_error") &&
           uncountedAttempt === 0 && result.provider_status_code === 429 &&
-          result.failure_class === "own_tpm" && leasedRoute &&
+          result.failure_class === "own_tpm" && Boolean(leasedRoute);
+        const alwaysExcludes = isTokenQuotaRefusal &&
           ((leasedRoute.provider === "gemini" &&
             String(leasedModel || "").startsWith("google/gemma-4-") &&
             declaredModels.size === 1 && declaredModels.has(leasedModel) &&
             (!Array.isArray(backupPolicy.backup_models) || backupPolicy.backup_models.length === 0)) ||
            job.purpose === "topic-tags:tagger");
+        // A packet that nearly fills a Gemini route's minute can be refused every time although it
+        // sizes under the limit, and TPM refusals use no retry: one 236k-token packet was sent to
+        // a 250k route 740 times, holding the route a minute each time (2026-12-27). It leaves that
+        // route, but only while another one can still take it.
+        const nearlyFillsQuota = isTokenQuotaRefusal && !alwaysExcludes &&
+          this._nearlyFillsTokenQuota(job, job.lease_route_id, leasedModel, catalog);
         const quotaExcluded = quotaExcludedRoutes(job);
-        if (isQuotaRejection) quotaExcluded.add(job.lease_route_id);
-        const nextQuotaExcludedRoutes = isQuotaRejection
-          ? JSON.stringify([...quotaExcluded]) : (job.quota_excluded_routes ?? null);
+        if (alwaysExcludes || nearlyFillsQuota) quotaExcluded.add(job.lease_route_id);
         // Full catalog, not the pause-filtered claim catalog or live ledger. An exhausted daily
         // quota or busy overflow slot means waiting in queue, not a terminal recovery failure.
-        const quotaRoutesLeft = isQuotaRejection ? routesEligibleFor(
-          { ...job, quota_excluded_routes: nextQuotaExcludedRoutes }, catalog, catalog,
+        const quotaRoutesLeft = alwaysExcludes || nearlyFillsQuota ? routesEligibleFor(
+          { ...job, quota_excluded_routes: JSON.stringify([...quotaExcluded]) }, catalog, catalog,
           this._sizingResolver(now, route => ({
             ...route, ...this._getOrCreateRouteLedger(route.route_id, now, route),
           }), new Map())
         ).length : 0;
+        const isQuotaRejection = alwaysExcludes || (nearlyFillsQuota && quotaRoutesLeft > 0);
+        const nextQuotaExcludedRoutes = isQuotaRejection
+          ? JSON.stringify([...quotaExcluded]) : (job.quota_excluded_routes ?? null);
         // Which of this job's route turns the failure uses up (review/78 §4.1). Capacity, rate
         // limits, gateway limits, payment and a withdrawn route are the provider's state, not a
         // verdict on the job: it waits, however long, and those never use a turn.
