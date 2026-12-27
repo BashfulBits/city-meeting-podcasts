@@ -4370,8 +4370,9 @@ test("a packet that nearly fills a Gemini route's minute leaves it after one TPM
   async () => {
     // [packet tokens, routes left elsewhere, whether the refusing route is excluded]. The quota is
     // 14,400: 13,600 is 94% of it, the shape of the job sent 740 times on 2026-12-27.
-    for (const [tokens, overflow, excluded] of [
-      [13600, true, true], [6000, true, false], [13600, false, false],
+    // A ceiling the other route learned from an earlier refusal only steers, so it still counts.
+    for (const [tokens, overflow, excluded, learned] of [
+      [13600, true, true], [6000, true, false], [13600, false, false], [13600, true, true, 100],
     ]) {
       const { coordinator, sql } = makeQuotaRecoveryCoordinator({ overflow });
       const model = "gemini/gemini-3.5-flash-lite";
@@ -4379,6 +4380,11 @@ test("a packet that nearly fills a Gemini route's minute leaves it after one TPM
       catalog.model_routes_map = { [model]: ["google-a"], other: overflow ? ["overflow"] : [] };
       catalog.routes_by_id["google-a"].model = model;
       coordinator.env.DISPATCH_LIMITS_OVERRIDE = catalog;
+      if (learned) {
+        coordinator._getOrCreateRouteLedger("overflow", Date.now(), catalog.routes_by_id.overflow);
+        sql.exec("UPDATE routes SET prompt_cap_estimate=?, prompt_cap_at=? WHERE route_id='overflow'",
+          learned, Date.now());
+      }
       await coordinator.enqueueBatch([quotaRecoveryJob("large", {
         allowed_models: [model, "other"],
       })]);

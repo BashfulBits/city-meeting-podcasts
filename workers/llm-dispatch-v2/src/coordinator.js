@@ -9975,7 +9975,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
         // quota or busy overflow slot means waiting in queue, not a terminal recovery failure.
         const quotaRoutesLeft = alwaysExcludes || nearlyFillsQuota ? routesEligibleFor(
           { ...job, quota_excluded_routes: JSON.stringify([...quotaExcluded]) }, catalog, catalog,
-          this._sizingResolver(now, route => ({
+          // Learned ceilings only steer, so a route one rules out is still left to try.
+          this._sizingResolver(now, route => withoutLearnedCeilings({
             ...route, ...this._getOrCreateRouteLedger(route.route_id, now, route),
           }), new Map())
         ).length : 0;
