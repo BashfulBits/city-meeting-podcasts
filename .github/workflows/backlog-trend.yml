@@ -1,4 +1,4 @@
-name: LLM backlog trend
+name: "LLM: backlog trend"
 
 on:
   schedule:

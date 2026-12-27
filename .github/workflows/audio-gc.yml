@@ -1,4 +1,4 @@
-name: Storage reclaim
+name: "Maintenance: storage reclaim"
 
 # Unified storage-reclaim policy (GH#496). One weekly maintenance job, three backstops:
 #

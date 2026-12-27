@@ -1,4 +1,4 @@
-name: Weekly judge audit
+name: "LLM: judge audit"
 
 # Review/53 PR6: at most 12 binary claims a week, chosen by expected information, framed to
 # disprove, with every judge's verdict hidden until answered. A quiet week publishes nothing.

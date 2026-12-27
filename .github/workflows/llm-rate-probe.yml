@@ -1,4 +1,4 @@
-name: LLM endpoint rate-limit probe
+name: "LLM: rate probe"
 
 on:
   schedule:

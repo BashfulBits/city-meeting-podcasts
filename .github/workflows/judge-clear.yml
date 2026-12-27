@@ -1,4 +1,4 @@
-name: LLM judge clear
+name: "LLM: judge clear"
 
 # review/53 recovery: archive and remove stored judgments so the planner asks for them again
 # (`python -m citypods.judging.clear`, which documents the two scopes). A manual dispatch is a dry

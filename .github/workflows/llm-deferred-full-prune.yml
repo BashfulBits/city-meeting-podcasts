@@ -1,4 +1,4 @@
-name: Prune expired LLM deferred records
+name: "LLM: deferred prune"
 
 # The normal six-hour deferred sweep uses pending indexes so it does not list the entire
 # canonical registry every time. Completed records intentionally leave those indexes; this

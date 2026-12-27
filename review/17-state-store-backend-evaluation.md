@@ -315,6 +315,9 @@ Grounded in the existing seams (`citypods/storage/`):
 
 ## §7. R2-CAS spike — acceptance criteria & run instructions
 
+*(2026-12-27: the spike script and its workflow were removed once H17 shipped;
+`validate-control-plane.yml` covers the live checks. Both are in git history.)*
+
 The spike lives in [`scripts/spike_r2_cas.py`](../scripts/spike_r2_cas.py) with a GHA workflow at
 [`.github/workflows/spike-r2-cas.yml`](../.github/workflows/spike-r2-cas.yml).
 

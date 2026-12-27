@@ -1,4 +1,4 @@
-name: LLM dispatch Worker health report
+name: "LLM: dispatch health report"
 
 # Reads the v2 dispatch Worker's read-only categorized health view (GET /v2/stats?health=1) and
 # keeps one rolling issue with route categories, stuck queued lanes, empty-claim diagnostics,

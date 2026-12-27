@@ -1,4 +1,4 @@
-name: Judge evaluation cohort
+name: "LLM: judge eval cohort"
 
 # #2995: ask every anchor and sibling judge the same frozen questions for scoring against human
 # labels (scripts/judge_eval_cohort.py). Manual only. Never writes durable state or the judging

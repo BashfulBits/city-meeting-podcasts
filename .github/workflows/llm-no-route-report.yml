@@ -1,4 +1,4 @@
-name: LLM no-route report
+name: "LLM: no-route report"
 
 # Once a day, lists the queued v2 dispatch jobs that no route would take, with each route's reason,
 # in one rolling issue. Separate from the token-budget monitor: those are failed calls, these are

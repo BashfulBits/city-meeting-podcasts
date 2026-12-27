@@ -1,4 +1,4 @@
-name: Release blocked LLM recipes
+name: "LLM: release blocked recipes"
 
 # Explicit manual execution only. Deletes the permanent-failure markers that predate "every eligible
 # route gets a turn" (review/78), so producers submit those recipes again. Reports only by default.

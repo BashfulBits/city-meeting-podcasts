@@ -1,4 +1,4 @@
-name: Deploy Swagit list Worker
+name: "Deploy: Swagit Worker"
 
 on:
   push:

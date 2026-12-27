@@ -1,4 +1,4 @@
-name: TPU transcription dispatcher
+name: "ASR: TPU dispatch"
 
 # Every hour, delete finished or preempted dispatcher VMs and, if the gates in
 # scripts/compute/tpu_dispatch.py pass, create one Spot v5e VM (at most two run at once) that transcribes and deletes itself

@@ -1,4 +1,4 @@
-name: Karpo decision batches
+name: "LLM: decision batches"
 
 on:
   # A change to anything the Karpo image is built from rebuilds and redeploys it (the `image` job).

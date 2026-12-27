@@ -1,4 +1,4 @@
-name: R6 meeting moments
+name: "LLM: moments (R6)"
 
 # R6's asynchronous producer. It reads persisted transcripts/chapters and sends free-only v2 jobs
 # for what the dispatch Worker admits, then lets the deferred sweep and later lane runs finish

@@ -1,4 +1,4 @@
-name: Deploy LLM provider shim Worker
+name: "Deploy: LLM shim Worker"
 
 # The shim restores the upstream path prefix for custom providers that Cloudflare AI Gateway
 # cannot address (see workers/llm-provider-shim/README.md). Its SHIM_TOKEN is a Worker secret set

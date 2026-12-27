@@ -1,4 +1,4 @@
-name: LLM token-budget monitor
+name: "LLM: token budget report"
 
 # Reads the v2 dispatch Worker's per-route failure counts and usage for the previous, complete UTC
 # day (the Worker keeps a week) and keeps one rolling issue with token-budget and request-shape findings: replies

@@ -1,4 +1,4 @@
-name: LLM structured-output compatibility probe
+name: "LLM: compatibility probe"
 
 # Diagnostic only: a fixed harmless prompt, four one-attempt calls, no catalog state or storage.
 on:

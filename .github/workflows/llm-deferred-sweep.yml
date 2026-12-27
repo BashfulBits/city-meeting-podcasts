@@ -1,4 +1,4 @@
-name: LLM deferred sweep
+name: "LLM: deferred sweep"
 
 # R13's deferred-request registry (citypods/compute/llm_deferred.py) holds deferred-direct and
 # genuine dispatch handles. V2 reads and legacy queue-only submissions are bulked; v1 remains on
