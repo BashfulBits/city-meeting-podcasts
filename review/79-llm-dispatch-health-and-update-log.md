@@ -60,26 +60,34 @@ Maintainer rules (2026-12-26):
 
 ## 4. Backlog
 
-First seen 2026-12-26. Numbers are from that day.
+First seen 2026-12-26 unless a row says otherwise. Numbers are from that day; dated notes are later
+measurements.
 
 | # | Observation | State on 2026-12-26 |
 |---|---|---|
-| 1 | `chapter-locator`: 429 queued, oldest about 62 h, only on MiniMax M3.1 Flash and Nemotron 3 Ultra | #3529 deployed but did not help: Ultra's routes are blocked as not found, which it did not count as down. 549 queued, oldest 66 h. #3554 merged: 304 of 546 queued list a DeepSeek backup shortly after deploy, up from 206. Check the queue falls |
-| 2 | `chapter-titles`: 154 queued only on MiniMax, which has one route (NVIDIA, hanging) | DeepSeek V4.1 Flash added as a fourth model (#3603). Transcript title jobs named only MiniMax (#3585) |
-| 3 | `judge:sibling`: oldest queued about 174 h (66 jobs pinned to Qwen on Groq) | Groq's daily token quota, about 21 calls a day. The producer is submitting no new Qwen packets and the queue fell 66 to 59; leave it to drain. Check 2027-01-02 |
-| 4 | Gemini Decision 400s (92 that day) | Content blocks on about 25 questions. #3528 and #3533 merged: #3533 sends a refused question to the next anchor |
+| 1 | `chapter-locator`: 429 queued, oldest about 62 h, only on MiniMax M3.1 Flash and Nemotron 3 Ultra | #3529 deployed but did not help: Ultra's routes are blocked as not found, which it did not count as down. 549 queued, oldest 66 h. #3554 merged: 304 of 546 queued list a DeepSeek backup shortly after deploy, up from 206. Check the queue falls **2026-12-27:** 554 queued, not falling. 364 of 639 pending records left DeepSeek out above 76,000 tokens (#3685). Above about 90,000 tokens only Beam (200 requests a day) can serve them: see row 17. |
+| 2 | `chapter-titles`: 154 queued only on MiniMax, which has one route (NVIDIA, hanging) | DeepSeek V4.1 Flash added as a fourth model (#3603). Transcript title jobs named only MiniMax (#3585) **2026-12-27:** fixed. 298 to 38 queued. |
+| 3 | `judge:sibling`: oldest queued about 174 h (66 jobs pinned to Qwen on Groq) | Groq's daily token quota, about 21 calls a day. The producer is submitting no new Qwen packets and the queue fell 66 to 59; leave it to drain. Check 2027-01-02 **2026-12-27:** 66 to 64 Qwen jobs queued. |
+| 4 | Gemini Decision 400s (92 that day) | Content blocks on about 25 questions. #3528 and #3533 merged: #3533 sends a refused question to the next anchor **2026-12-27:** fixed. Request defects 128 on 12-26, none by 13:00 on 12-27. 57 content blocks, each down to single questions. |
 | 5 | Coordination changes in §2.2 | 1 and 2: #3531 (deployed) plus #3552 (`utc_day`, verified live). 3: not built |
 | 6 | review/78 Phase 1 (§8) | Merged (#3514, #3516, #3520). §8.4 check due 2027-01-02 |
 | 7 | NVIDIA slots look about a third busy in gateway logs while work is queued | Partly explained: aborted hung calls hold slots and are not logged |
-| 8 | `judge:sibling`: 57 of 364 replies failed validation | Repeated answer ids, #3530 merged. Re-measure |
-| 9 | Gemini moment calls hit 250k input tokens a minute; refusals for 3.5 and 3.7 Flash name the 3.6 and 3.8 quotas | Not investigated: the four may share two quotas |
-| 10 | Invalid replies: locator 16 of 219 (mostly OrcaRouter DeepSeek), moments 4 of 45 | Not investigated |
-| 11 | Nemotron answered no quote-choice (`choose`) question in judge packets; chat replies covered about 55 to 70% of items | Cause found: NVIDIA guided decoding does not produce the fourth branch of the answer union. #3553 merged. Re-measure `choose` answers |
+| 8 | `judge:sibling`: 57 of 364 replies failed validation | Repeated answer ids, #3530 merged. Re-measure **2026-12-27:** rows not completed 62 of 833 before #3663, 12 of 350 after. |
+| 9 | Gemini moment calls hit 250k input tokens a minute; refusals for 3.5 and 3.7 Flash name the 3.6 and 3.8 quotas | Not investigated: the four may share two quotas **2026-12-27:** two causes. The rolling window summed calls up to `burst_tokens`, past the 250,000 limit (#3684). `gemini-3.5-flash` is served as `3.6-flash` and `3.7-flash` as `3.8-flash`, so each pair has one quota of 20 requests a day (row 18). |
+| 10 | Invalid replies: locator 16 of 219 (mostly OrcaRouter DeepSeek), moments 4 of 45 | Not investigated **2026-12-27:** 60 moments and 44 locator failure markers read. Mostly three form slips (#3686). OrcaRouter DeepSeek moments replies with missing or extra fields (about 10 markers) are not fixed. |
+| 11 | Nemotron answered no quote-choice (`choose`) question in judge packets; chat replies covered about 55 to 70% of items | Cause found: NVIDIA guided decoding does not produce the fourth branch of the answer union. #3553 merged. Re-measure `choose` answers **2026-12-27:** fixed by #3663. `answer_missing` per judge run: 1,222 to 5,434 before (12-26), 1 to 597 after. |
 | 12 | About 99 `validate` items in the sample came back without an id | Not investigated; re-measure after row 11 |
 | 13 | Queued judge jobs the producer no longer tracks (superseded) still wait for quota | Not investigated: whether the producer should cancel them |
 | 14 | `judge:anchor`: thousands of items marked for the second anchor (Decider) each run | `LATER_ANCHOR_SHARE` gives it a quarter of a run's anchor slots, about 19 packets. 262 calls on 12-25, with OpenRouter's shared 1,000 a day about half used. Proposed: 36 packets a run, anchor waiting limit 160 |
 | 15 | Qwen's queue rose from 56 to 93 on 12-26 | The judge evaluation cohort (`judge-eval-cohort.yml`, run twice a day by a Paseo schedule for #3246) sends Qwen questions outside the producer's 40-packet limit. After #3553 changed the request revision, its 21:30 UTC run sent about 43 unanswered questions as new jobs; the old ones are still queued. Row 3's "not growing" covered the producer only. Maintainer, 2026-12-26: cancel nothing, let every Qwen job drain |
-| 16 | Since #3553 Nemotron answers `grade` and `choose` with `verdict`: right field 17 of 237 and 1 of 720. Rows 11 and 12's re-measure | review/78 §9.2 designed, not built |
+| 16 | Since #3553 Nemotron answers `grade` and `choose` with `verdict`: right field 17 of 237 and 1 of 720. Rows 11 and 12's re-measure | review/78 §9.2 designed, not built **2026-12-27:** built, #3663. Per-kind share not re-measured (gateway bodies were not readable this session). |
+| 17 | 2026-12-27: large locator packets have one working route | MiniMax and Kimi time out on every call, Ultra is 404, DeepSeek's routes stop near 128,000 tokens. Beam: 200 requests a day, and 24 of 202 calls ran out of output. Waiting on a maintainer choice |
+| 18 | 2026-12-27: eight Gemini Flash routes are four quotas | The Worker allows 40 requests a day per pair where Google allows 20. Needs a shared quota group. Waiting on a maintainer choice |
+| 19 | 2026-12-27: single-request ceilings above the per-minute limit | Gemini Flash routes declare 317,000 to 338,000 tokens (from the 12-22 catalog calibration). One 300,000-token request to Flash Lite was refused. One sample, so not changed |
+| 20 | 2026-12-27: a locator job (206,972 tokens) failed `unadmissible` with MiniMax and Kimi timed out once each | A timeout is a route's turn only after two, so this looks like a breach of the every-route rule. Job `53b0e0eb`. Cause not found |
+| 21 | 2026-12-27: `judge:anchor` Decision routes refused 81 of 534 calls `own_tpm` | 45,000 tokens a minute, not touched by #3684. Not investigated |
+| 22 | 2026-12-27: `remedy:p3` queue at its 200 limit, 294% of daily quota | Still completing (279 on 12-27). Watch |
+| 23 | review/78 §9.3 and §9.4 are not built | Without `answered_items` the daily session cannot see answered share from the outcome record |
 
 ## 5. Log
 
@@ -123,3 +131,14 @@ First seen 2026-12-26. Numbers are from that day.
 - **2026-12-26** — Re-measured judge replies from gateway bodies (review/78 §9.1): rejected replies
   are rare now; the loss is answers with the wrong value field, a regression for `grade`. Phase 2
   designed (review/78 §9).
+- **2026-12-27** — 936 queued (657 a day earlier), 554 of them locator. Opened:
+  - #3684: rolling token windows held to `tpm`. By 13:00 UTC, 190 of 274 Flash Lite calls had been
+    refused `own_tpm` (326 of 1,159 on 12-26).
+  - #3685: DeepSeek stays a locator backup above its primary band, and queued jobs gain it.
+  - #3686: moments and locator replies that differ only in form are kept.
+  - None is merged or deployed. Next session: `own_tpm` on Gemini routes, the locator queue and how
+    many pending jobs name DeepSeek, invalid markers by shape.
+  - Phase 1 check (due 01-02): one breach candidate, row 20. Chapter titles and the audit remedy
+    still do not split (§8.3 of review/78).
+  - AI Gateway logs were not read: the session had no API token for them. The other three telemetry
+    sources and the bucket's failure markers were used, plus about 15 direct Gemini probes.
