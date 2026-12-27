@@ -31,6 +31,8 @@ disagree, the code and the owning design docs win, and this document should be c
   `citypods/audit_remedy.py`, `citypods/remedy_dispositions.py`, and
   `citypods/feed_yaml_edit.py` — `/remedy` validation and automated unexpected-body remediation.
 - `scripts/stale_commands.py` — `/stale` command validation and lifecycle YAML edit planning.
+- `scripts/check_new_feeds.py`, `.github/workflows/new-feed-audit.yml` — the pull-request check
+  on newly added feeds (§2.1).
 - `.github/workflows/audit.yml` — daily/manual feed-health workflow.
 - `.github/workflows/commands.yml` — `/stale` and `/remedy` slash-command jobs.
 - `.github/workflows/remedy-unexpected-bodies.yml` — workflow-dispatch-only remediation worker.
@@ -79,6 +81,18 @@ per unique city meetings URL), `--timeline-diagnostics <path>`, `--persist-timel
 7. **Artifacts.** `--timeline-diagnostics` writes JSONL (the workflow uploads it as the
    `timeline-audio-integrity` artifact, `if: always()`, ignoring a missing file).
    `--unexpected-body-evidence` writes a remedy evidence bundle without another provider fetch.
+
+### 2.1 New feeds, before merge
+
+`new-feed-audit.yml` runs `scripts/check_new_feeds.py` on a pull request that adds a file under
+`config/cities/` or `config/feeds/` (#3681). It audits the affected cities against the live
+listing with no stored records, files no issue and writes nothing. It fails on `stale` or `drift`
+for a new feed, and on `unexpected-body` for a source that only new feeds use. An unreachable
+provider is a warning. It runs the pull request's code, so it gets no secrets, including the Worker
+proxies the daily audit uses. It is not a required check: the maintainer can merge past it.
+
+A new feed added to an existing source is not checked for `unexpected-body`: without records, every
+previously seen label on that source would look new.
 
 ---
 
@@ -456,6 +470,25 @@ them in the update log.
 
 What recurring tickets traced back to, so the next pass can start from here. Newest first.
 
+### 2026-12-27 (#3581, #3582, #2781)
+
+The PRs in this section were open when written.
+
+| Ticket | Root cause | Outcome |
+|---|---|---|
+| Four stale San Antonio feeds (#3581), filed the day after the city merged | Two dead bodies and two event feeds shipped with no `lifecycle`; nothing audited the city before merge | Maintainer's `/stale` PRs (#3659, #3660) resolve it. #3681 audits new feeds on the pull request |
+| `unexpected-body` on San Antonio (#3582) | The coverage review excluded 62 ceremonial, test and program rows in prose only. #3639 recorded the Spanish exclusion, not this one | #3680 records a standing rule |
+| `deferred-audio` (#2781) | No new defect found. 37 Austin `source-http-500` and 10 Fort Worth `rate_limited` (403) recordings are publisher failures under decided rules; 3 others are single publisher files that do not read; 2 multi-part meetings await their confirming run | No change. The Austin ones settle around late February 2027 |
+
+Replaying the onboarding state through the new check reproduced exactly the four stale feeds.
+
+**Lesson for onboarding:** an exclusion only counts when it is in `config/remedy_dispositions.yml`.
+A coverage doc that lists exclusions should add the matching entries in the same pull request.
+
+**Stored failures that look stranded but are not.** An aggregate feed's store (Austin's all boards)
+can keep an old `error` for a recording its council store has since hosted. Totals count each
+recording once (#3488), so check the other stores before treating it as a fault.
+
 ### 2026-12-26 (#2781, the only open feed-health ticket)
 
 Compare the stored records with the run logs: a generic code hid three different faults. The fixes
@@ -691,3 +724,5 @@ Rules for entries:
 | 2026-12-26 | Recorded decisions can be a standing label pattern; San Antonio's Spanish copies are excluded by one | `remedy_dispositions`, `unexpected-body` | this PR | Maintainer decision. Per-label, dated entries could not cover 1,347 copies or future ones |
 | 2026-12-26 | `audit_all` parses each source record store once per run | Audit run | this PR | The run is CPU-bound: a source's records (up to 360 MB) were re-parsed for every feed sharing it, up to 72 times, and the garbage drove full collections over a multi-GB heap. Corrects the row above: the shared listing fetch did not shorten the run (115 min on 12-26) |
 | 2026-12-26 | The confirm-before-open gate keeps first-bad times in the bucket instead of the Actions cache | Audit workflow, `audit_confirm` | this PR | The cache is at its 10 GB cap (four 1.7 GB `build-state` entries), so the tiny pending file was missing in 2 of the last 6 runs and held findings restarted their 12 hours |
+| 2026-12-27 | Pull requests that add feeds run `stale`, `drift` and new-source `unexpected-body` on them | New workflow and script | #3681 (open) | Onboarding faults fail the PR instead of filing issues. No stored data change |
+| 2026-12-27 | San Antonio's ceremonies, test rows and non-meeting programs are excluded by a standing rule | `remedy_dispositions`, `unexpected-body` | #3680 (open) | #3582 closes on the next audit after merge. No stored data change |
