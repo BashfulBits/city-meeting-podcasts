@@ -1,4 +1,28 @@
 {
   "version": 1,
-  "logos": {}
+  "logos": {
+    "city-of-addison-tx": {
+      "key": "city-of-addison-tx",
+      "entity": "addison-tx",
+      "image": "citypods/assets/logos/city-of-addison-tx.png",
+      "method": "site_crawl",
+      "source_url": "https://www.addisontx.gov/files/oc-templates/00000000-0000-0000-0000-000000000000/2d262739-2bd5-4d94-9df8-7b313348d1d1/v/338/logo.svg?t=639311629254754033",
+      "source_page_url": "https://www.addisontx.gov/Home",
+      "source_sha256": "30f4934e1dd010c7258ee5dd0ad321cd0484311c125be79651f2d75097fe21a1",
+      "sha256": "8ea1df77f14bcbed335467d584a5fa678eb40e6c620a3591f517cf50c02ff49c",
+      "dhash": "8e172b4549330f0c",
+      "color_signature": "e4f5fc,51c0eb,52c0eb,e3f5fc,89d4f0,3fb9e8,3fb9e8,90d6f1,99d8f0,2bb2e6,29b1e6,9bd9f0,f5fafc,88d0ed,88d1ed,f5fafc",
+      "width": 1024,
+      "height": 1024,
+      "kind": "svg",
+      "approved_at": "2026-12-27T04:01:13+00:00",
+      "approved_by": "BashfulBits",
+      "approval_ref": "https://github.com/BashfulBits/city-meeting-podcasts/issues/3646",
+      "duotone": false,
+      "similar_search": {},
+      "small": false,
+      "option": 1,
+      "aspect_ratio": 1.0
+    }
+  }
 }
