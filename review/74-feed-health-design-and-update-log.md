@@ -478,7 +478,7 @@ The PRs in this section were open when written.
 |---|---|---|
 | Four stale San Antonio feeds (#3581), filed the day after the city merged | Two dead bodies and two event feeds shipped with no `lifecycle`; nothing audited the city before merge | Maintainer's `/stale` PRs (#3659, #3660) resolve it. #3681 audits new feeds on the pull request |
 | `unexpected-body` on San Antonio (#3582) | The coverage review excluded 62 ceremonial, test and program rows in prose only. #3639 recorded the Spanish exclusion, not this one | #3680 records a standing rule |
-| `deferred-audio` (#2781) | No new defect found. 37 Austin `source-http-500` and 10 Fort Worth `rate_limited` (403) recordings are publisher failures under decided rules; 3 others are single publisher files that do not read; 2 multi-part meetings await their confirming run | No change. The Austin ones settle around late February 2027 |
+| `deferred-audio` (#2781) | No new defect found. 37 Austin `source-http-500` and 10 Fort Worth `rate_limited` (403) recordings are publisher failures under decided rules; of the other 3 counted, 2 are single publisher files that do not read (Travis County: 2.9s of audio; a Fort Worth one-minute clip) and 1 is a multi-part meeting awaiting its confirming run | No change. The Austin ones settle around late February 2027 |
 
 Replaying the onboarding state through the new check reproduced exactly the four stale feeds.
 
