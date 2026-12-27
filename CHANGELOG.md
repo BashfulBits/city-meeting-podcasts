@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Second judges can answer grading and multiple-choice questions again (#3513).** Replies now use
+  one list per answer field. Nemotron had been writing a yes/no value for both, so those answers
+  were discarded and asked again.
+
 - **City logo seal search option.** Logo reviews now offer a `seal_search` option from
   Wikipedia/Commons for every city, including newly onboarded cities. This replaces the
   `existing_seal` option that appeared only when a legacy committed seal existed.
