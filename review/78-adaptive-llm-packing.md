@@ -408,6 +408,12 @@ question no more than 20% above today's. Take the first candidate that passes.
 - The adjudicator shares the schema and takes the same change.
 - Acceptance: 24 hours after deploy, the §9.1 table re-run shows at least 95% on every kind.
 
+**Gate result (#3663, candidate A).** Three captured packets on the NVIDIA and Kilo routes:
+every question answered (25 of 25 each), against no `grade` or `choose` with the old schema, at
+about 750 reply tokens per answered question against 1,275. Qwen on Groq (five packets): 26 of 27.
+GLM adjudicator on BeatAPI: 17 of 18. Not verified: OrcaRouter (rate limited) and NVIDIA's GLM
+route, where the old and new formats both timed out at 720 s.
+
 ### 9.3 PR 2: stop asking a question a model cannot answer
 
 - `judging/ledger.py`: count, per `question|judge_model`, replies that were accepted but left the
