@@ -12,10 +12,16 @@ reads that file twice:
 The file is append-only history. The newest ``decided_at`` for one source and normalized label
 wins, so a later ``assigned`` decision can supersede an older ``not_pursued`` decision while
 both stay visible to reviewers.
+
+``rules`` record a standing decision about a whole class of labels, such as a language a city's
+feeds do not carry. A rule's ``pattern`` is a case-insensitive regular expression searched in
+the label. It covers past and future recordings, and applies only to a label with no decision of
+its own.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -57,6 +63,7 @@ class RecordedDisposition:
     decided_at: date
     rationale: str
     approval_ref: str
+    standing: bool = False
 
     def as_evidence(self) -> dict[str, str]:
         return {
@@ -72,12 +79,21 @@ class DispositionIndex:
     """History per ``(source_key, label_key)``, oldest decision first."""
 
     entries: dict[tuple[str, str], tuple[RecordedDisposition, ...]]
+    rules: tuple[RecordedDisposition, ...] = ()
 
     def history(self, source_key: str, label: str) -> tuple[RecordedDisposition, ...]:
         key = label_key(label)
         if not key:
             return ()
-        return self.entries.get((source_key, key), ())
+        if (source_key, key) in self.entries:
+            return self.entries[(source_key, key)]
+        return tuple(
+            rule
+            for rule in self.rules
+            if rule.source_key == source_key
+            # The collapsed form too, so a doubled label matches like a single one.
+            and any(re.search(rule.body, text, re.IGNORECASE) for text in (label, key))
+        )
 
     def latest(self, source_key: str, label: str) -> RecordedDisposition | None:
         history = self.history(source_key, label)
@@ -122,19 +138,46 @@ def _parse_entry(item: Any, position: int) -> RecordedDisposition:
     )
 
 
+def _parse_rule(item: Any, position: int) -> RecordedDisposition:
+    fields = (REQUIRED_FIELDS - {"body"}) | {"pattern"}
+    if not isinstance(item, dict) or set(item) != fields:
+        raise ValueError(f"rules[{position}] must have exactly {sorted(fields)}")
+    if not all(isinstance(item[name], str) and item[name].strip() for name in fields):
+        raise ValueError(f"rules[{position}] values must be non-empty strings")
+    if item["disposition"] not in BLOCKING_DISPOSITIONS:
+        raise ValueError(f"rules[{position}].disposition must be one that blocks")
+    try:
+        re.compile(item["pattern"])
+        decided_at = date.fromisoformat(item["decided_at"])
+    except (re.error, ValueError) as exc:
+        raise ValueError(f"rules[{position}] has a bad pattern or date: {exc}") from exc
+    return RecordedDisposition(
+        source_key=item["source_key"],
+        body=item["pattern"],
+        disposition=item["disposition"],
+        decided_at=decided_at,
+        rationale=item["rationale"],
+        approval_ref=item["approval_ref"],
+        standing=True,
+    )
+
+
 def load_dispositions(repo_root: str | Path = ".") -> DispositionIndex:
     """Load the recorded disposition history. A missing file means no prior decisions."""
     path = Path(repo_root) / DISPOSITIONS_PATH
     if not path.exists():
         return DispositionIndex({})
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    if not isinstance(raw, dict) or set(raw) != {"version", "dispositions"}:
-        raise ValueError(f"{path} must have exactly 'version' and 'dispositions' keys")
+    if not isinstance(raw, dict) or set(raw) - {"rules"} != {"version", "dispositions"}:
+        raise ValueError(f"{path} takes only 'version', 'dispositions' and optional 'rules' keys")
     if raw["version"] != 1:
         raise ValueError(f"{path} version must be 1, got {raw['version']!r}")
     items = raw["dispositions"]
     if not isinstance(items, list):
         raise ValueError(f"{path} dispositions must be a list")
+    rules = raw.get("rules", [])
+    if not isinstance(rules, list):
+        raise ValueError(f"{path} rules must be a list")
     grouped: dict[tuple[str, str], list[RecordedDisposition]] = {}
     seen: set[tuple[str, str, date]] = set()
     for position, item in enumerate(items):
@@ -151,7 +194,15 @@ def load_dispositions(repo_root: str | Path = ".") -> DispositionIndex:
         key: tuple(sorted(entries, key=lambda entry: entry.decided_at))
         for key, entries in grouped.items()
     }
-    return DispositionIndex(ordered)
+    return DispositionIndex(
+        ordered,
+        tuple(
+            sorted(
+                (_parse_rule(item, position) for position, item in enumerate(rules)),
+                key=lambda rule: rule.decided_at,
+            )
+        ),
+    )
 
 
 def blocking_disposition(

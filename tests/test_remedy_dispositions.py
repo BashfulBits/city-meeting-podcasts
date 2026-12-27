@@ -169,3 +169,72 @@ def test_latest_decision_wins_and_split_blocked_findings(tmp_path: Path) -> None
     assert [finding["unexpected_body"] for finding in open_findings] == ["Assigned Label"]
     assert blocked[0][0]["unexpected_body"] == "Excluded Label"
     assert blocked[0][1].disposition == "excluded"
+
+
+def test_san_antonio_rule_skips_spanish_copies_and_leaves_english_bodies():
+    from citypods.config import load_city_configs
+    from citypods.records import source_key
+
+    index = load_dispositions(REPO_ROOT)
+    keys = {
+        source_key(city)
+        for city in load_city_configs(REPO_ROOT / "config", {})
+        if city.city_entity == "san-antonio-tx"
+    }
+    assert len(keys) == 1
+    key = keys.pop()
+    for label in (
+        "Comité de Gobierno",
+        "Sesión A del Consejo de la Ciudad",
+        "Junta de Ajuste en 2019-08-05 1:00 PM",
+        "Community Health Committee Spanish",
+        "Historic Compliance and Technical Advisory Board (CTAB) - Español",
+    ):
+        assert blocking_disposition(index, key, label) is not None, label
+    for label in ("City Council A Session", "Governance Committee", "Board of Adjustment"):
+        assert blocking_disposition(index, key, label) is None, label
+    assert blocking_disposition(index, FORT_WORTH, "Comité de Gobierno") is None
+
+
+def test_standing_rule_drops_later_recordings_and_yields_to_a_label_decision(tmp_path):
+    from types import SimpleNamespace
+
+    from citypods.audit import drop_decided_rows
+
+    rule = {
+        "source_key": "k",
+        "pattern": "spanish$",
+        "disposition": "excluded",
+        "decided_at": "2026-12-26",
+        "rationale": "English only",
+        "approval_ref": "test",
+    }
+    assigned = {
+        "source_key": "k",
+        "body": "Arts Spanish",
+        "disposition": "assigned",
+        "decided_at": "2026-12-27",
+        "rationale": "kept",
+        "approval_ref": "test",
+    }
+    _write_config(tmp_path, [assigned])
+    path = tmp_path / "config" / "remedy_dispositions.yml"
+    path.write_text(path.read_text() + yaml.safe_dump({"rules": [rule]}))
+    index = load_dispositions(tmp_path)
+    later = SimpleNamespace(published=SimpleNamespace(date=lambda: date(2027, 6, 1)))
+    rows = {
+        "a": {"body": "Parks SPANISH", "episodes": [later]},
+        "b": {"body": "Arts Spanish", "episodes": [later]},
+    }
+    assert set(drop_decided_rows(rows, index, "k")) == {"b"}
+
+
+def test_rules_are_ordered_by_date_and_match_doubled_labels(tmp_path):
+    base = {"source_key": "k", "pattern": "^council$", "rationale": "r", "approval_ref": "test"}
+    newer = {**base, "disposition": "excluded", "decided_at": "2026-12-26"}
+    older = {**base, "disposition": "archive_only", "decided_at": "2026-12-25"}
+    _write_config(tmp_path, [])
+    path = tmp_path / "config" / "remedy_dispositions.yml"
+    path.write_text(path.read_text() + yaml.safe_dump({"rules": [newer, older]}))
+    index = load_dispositions(tmp_path)
+    assert blocking_disposition(index, "k", "Council Council").disposition == "excluded"

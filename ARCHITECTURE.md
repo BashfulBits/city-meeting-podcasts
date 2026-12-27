@@ -1555,6 +1555,10 @@ view posts its own recording, the two stores hold one uid with different media; 
 body that is *not* a session of the target feed's own body — an independent advisory board, say —
 belongs on its own feed or a boards/commissions feed, never on a City Council feed.
 
+Labels a maintainer keeps out of every feed are recorded in `config/remedy_dispositions.yml`: one
+dated entry per label, or a standing `rules` pattern for a whole class, such as San Antonio's
+Spanish copies. A label's own entry overrides a rule.
+
 Selectors match by **normalized substring** by default, or by a normalized glob when the selector
 contains `*` or `?`. A glob is matched against the complete body label, so
 `body_any: ["Purchasing Bids *"]` covers provider-generated dated variants without enumerating

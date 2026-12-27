@@ -498,13 +498,15 @@ def drop_decided_rows(
 
     A blocking decision in ``config/remedy_dispositions.yml`` covers recordings published on or
     before ``decided_at``. A newer recording under the same label is still reported, so a body
-    that starts meeting again is not missed.
+    that starts meeting again is not missed. A standing rule covers every date.
     """
     kept: dict[str, dict[str, object]] = {}
     for key, row in rows.items():
         decision = blocking_disposition(dispositions, source_key, str(row["body"]))
         if decision is None:
             kept[key] = row
+            continue
+        if decision.standing:
             continue
         newer = [ep for ep in row["episodes"] if ep.published.date() > decision.decided_at]
         if newer:

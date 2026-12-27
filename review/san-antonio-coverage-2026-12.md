@@ -24,6 +24,10 @@
   on 2027-01-05, and is listed in Legistar. Current roster:
   <https://www.sa.gov/Directory/Departments/Mayor-Council/Committees>.
 
+**Spanish copies (decided 2026-12-26):** the maintainer confirmed they stay out of the English
+feeds, with no separate Spanish feeds for now. A rule in `config/remedy_dispositions.yml` records
+this, so the audit does not report them and the remedy does not propose them.
+
 ## Selector replay
 
 All 4,361 unique recordings fetched by the 16 shared list URLs were replayed against the 27 feed
