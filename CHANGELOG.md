@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Old publisher failures no longer hold `deferred-audio` open.** A `source-http-*` or
+  `rate_limited` failure on a meeting over two years old, seen at least three times, is reported as
+  settled instead of backlog (GH#2781). Retry timing is unchanged and no stored data changes.
+
 - **San Antonio's 2013–2017 recordings download again.** Swagit redirects them to a storage
   object that does not exist, so about 170 failed and would have been marked removed. They now
   come from Granicus's archive host, which the media proxy Worker may also relay.
