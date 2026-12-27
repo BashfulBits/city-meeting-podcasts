@@ -1,4 +1,41 @@
 {
   "version": 1,
-  "logos": {}
+  "logos": {
+    "city-of-arlington-tx": {
+      "key": "city-of-arlington-tx",
+      "entity": "arlington-tx",
+      "image": "citypods/assets/logos/city-of-arlington-tx.png",
+      "method": "site_metadata",
+      "source_url": "https://www.arlingtontx.gov/files/ocfavicon/City/web-app-manifest-512x512.png",
+      "source_page_url": "",
+      "source_sha256": "776dca395c950747090f613dcedd62b5cf31b24428c9f6fa6454e6f03af3915c",
+      "sha256": "48358cb4ab64f8ee3cc20a42eac500d7b5af95c38b74bc55e8913d0f7e2feceb",
+      "dhash": "aa088f691f17332a",
+      "color_signature": "ffffff,f9eaeb,f7e9eb,ffffff,debcc3,c69aa5,d3adb5,f4d9dc,d3c6ce,767089,857188,ddb9c0,f5edef,dcdae0,c9ccd6,c7bdc7",
+      "width": 512,
+      "height": 512,
+      "kind": "raster",
+      "approved_at": "2026-12-27T04:01:24+00:00",
+      "approved_by": "BashfulBits",
+      "approval_ref": "https://github.com/BashfulBits/city-meeting-podcasts/issues/3647",
+      "duotone": false,
+      "similar_search": {
+        "attempted": true,
+        "reason": "resized",
+        "threshold_px": 400,
+        "seed": {
+          "source_url": "https://www.arlingtontx.gov/files/ocfavicon/City/web-app-manifest-512x512.png",
+          "width": 512,
+          "height": 512,
+          "dhash": "aa088f691f17332a"
+        },
+        "matched": null,
+        "origin": null,
+        "match_count": 0
+      },
+      "small": false,
+      "option": 2,
+      "aspect_ratio": 1.0
+    }
+  }
 }
