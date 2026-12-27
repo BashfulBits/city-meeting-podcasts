@@ -516,6 +516,13 @@ publisher removed a recording**: check the publisher's other copies first. That 
 a default `curl` or ffmpeg User-Agent, so probe it with `http.USER_AGENT`. #3698 alone will not
 close #2781; its simulation predated these records.
 
+**Other cities, same fault (same day).** Every unhosted Swagit recording outside San Antonio (and a
+sample of 150 of San Antonio's untried ones) was resolved and probed. Denton had six, under keys
+with no site folder; the "publisher stores a 404 page" entry below was this fault, and Granicus has
+the files. San Antonio's oldest keys use a 32-digit id (2 of the 150; 12 had the UUID form). #3713
+covers both. The six Denton recordings were already `missing`, so they are rechecked about
+2027-01-25. Two Dallas 2026 videos answer 404 on the publisher's own page and have no copy to try.
+
 **Lesson for onboarding:** an exclusion only counts when it is in `config/remedy_dispositions.yml`.
 A coverage doc that lists exclusions should add the matching entries in the same pull request.
 
@@ -763,3 +770,4 @@ Rules for entries:
 | 2026-12-27 | State restores include record files the manifest does not list; the audit names any source it could not restore | State restore, audit run | #3689 | A new city is audited with its records and no longer blocks closing. No stored data change |
 | 2026-12-27 | Publisher errors on meetings over two years old are settled after three attempts | `deferred-audio` count, `records` | #3698 (open) | #2781 can close; settled ones are listed in the report-only finding. Retry timing and stored data unchanged |
 | 2026-12-27 | A Granicus recording whose Swagit object is missing resolves to Granicus's archive copy | Swagit resolver, media proxy Worker, `AUDIO_HANDLING_REVISION` 5 | #3707 (open) | About 167 San Antonio recordings can host instead of becoming `missing`. Stored failures retry once; hosted audio is not re-encoded |
+| 2026-12-27 | The archive fallback also covers Denton's keys and San Antonio's 32-digit ones | Swagit resolver, media proxy Worker, `AUDIO_HANDLING_REVISION` 6 | #3713 (open) | More migrated recordings can host. Stored failures retry once; `missing` ones wait for their 30-day recheck |
