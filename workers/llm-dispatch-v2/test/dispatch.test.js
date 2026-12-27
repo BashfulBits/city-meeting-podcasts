@@ -4366,6 +4366,39 @@ test("Google-only quota recovery is finite and never claims proven oversize", as
   assert.equal((await coordinator.claimDispatchWindow(start + 240_000, 25)).jobs.length, 0);
 });
 
+test("a packet that nearly fills a Gemini route's minute leaves it after one TPM refusal",
+  async () => {
+    // [packet tokens, routes left elsewhere, whether the refusing route is excluded]. The quota is
+    // 14,400: 13,600 is 94% of it, the shape of the job sent 740 times on 2026-12-27.
+    // A ceiling the other route learned from an earlier refusal only steers, so it still counts.
+    for (const [tokens, overflow, excluded, learned] of [
+      [13600, true, true], [6000, true, false], [13600, false, false], [13600, true, true, 100],
+    ]) {
+      const { coordinator, sql } = makeQuotaRecoveryCoordinator({ overflow });
+      const model = "gemini/gemini-3.5-flash-lite";
+      const catalog = JSON.parse(JSON.stringify(coordinator._dispatchLimits()));
+      catalog.model_routes_map = { [model]: ["google-a"], other: overflow ? ["overflow"] : [] };
+      catalog.routes_by_id["google-a"].model = model;
+      coordinator.env.DISPATCH_LIMITS_OVERRIDE = catalog;
+      if (learned) {
+        coordinator._getOrCreateRouteLedger("overflow", Date.now(), catalog.routes_by_id.overflow);
+        sql.exec("UPDATE routes SET prompt_cap_estimate=?, prompt_cap_at=? WHERE route_id='overflow'",
+          learned, Date.now());
+      }
+      await coordinator.enqueueBatch([quotaRecoveryJob("large", {
+        allowed_models: [model, "other"],
+      })]);
+      sql.exec("UPDATE jobs SET input_token_estimate=?, max_output_token_estimate=100", tokens);
+      const plan = await coordinator.claimDispatchWindow(Date.now(), 25);
+      assert.equal(plan.jobs[0].route_id, "google-a");
+      await refuseQuota(coordinator, plan);
+      const [row] = [...sql.exec("SELECT * FROM jobs WHERE id='large'")];
+      assert.equal(row.quota_excluded_routes, excluded ? '["google-a"]' : null,
+        `${tokens} tokens, overflow ${overflow}`);
+      if (overflow) assert.equal(row.state, "queued");
+    }
+  });
+
 test("multi-model tag quota recovery rotates routes without spending transient retries", async () => {
   const { coordinator, sql } = makeQuotaRecoveryCoordinator({ overflow: false });
   await coordinator.enqueueBatch([quotaRecoveryJob("tag-quota", {
