@@ -1295,8 +1295,6 @@ def test_explicit_high_max_controls_preserve_default_request_parameters():
     compiled = compile_llm_limits.compile_limits()
     worker = compile_llm_limits._worker_catalog(compiled)["routes_by_id"]
     for route_id in (
-        "gemini_3_7_flash_primary",
-        "gemini_3_7_flash_secondary",
         "gemini_3_8_flash_primary",
         "gemini_3_8_flash_secondary",
     ):

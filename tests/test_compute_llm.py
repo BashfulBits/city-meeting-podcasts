@@ -448,7 +448,8 @@ def test_upstream_capacity_429_retries_across_models_when_all_sibling_routes_cap
     assert attempted_models == [
         "gemini/gemini-3-flash-preview",
         "gemini/gemini-3-flash-preview",
-        "gemini/gemini-3.5-flash",
+        # The 3.6 route also serves the 3.5 name, and sends its own upstream model.
+        "gemini/gemini-3.6-flash",
     ]
 
     budget, _ = load_llm_budget_cas(storage)
