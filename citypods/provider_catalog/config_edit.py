@@ -208,6 +208,86 @@ def _ensure_route_burst_tokens(text, route_id, required):
     return text[: node.start_mark.index] + str(required) + text[node.end_mark.index :]
 
 
+SIBLING_LIMIT_FIELDS = ("input_context_limit", "hard_input_ceiling", "output_context_limit")
+
+
+def sibling_route_groups(limits):
+    """Routes that call one upstream model on one endpoint, grouped (only groups of two or more).
+
+    Primary and secondary accounts, whether two accounts of one provider (Gemini) or two provider
+    blocks with one ``api_base`` (BeatAPI), reach the same model and so have the same token limits.
+    """
+    providers = limits.get("providers") or {}
+    groups = {}
+    for route in limits.get("routes") or []:
+        base = (providers.get(route.get("provider")) or {}).get("api_base")
+        if base and route.get("upstream_model"):
+            key = (
+                base,
+                route["upstream_model"],
+                route.get("api_shape") or "chat",
+                route.get("request_path"),
+            )
+            groups.setdefault(key, []).append(route)
+    return [group for group in groups.values() if len(group) > 1]
+
+
+def align_sibling_limits(text, limits, edited=()):
+    """Give sibling routes the same token limits: the largest value any of them has.
+
+    ``edited`` holds the ``(route_id, field)`` pairs the current plan changed. Where a plan changed
+    a field, the largest changed value wins, so a selected reduction is not undone by a sibling
+    that still has the old value. Mutates ``limits`` to match the returned text.
+    """
+    from citypods.provider_catalog.limits import compiled_tpm
+
+    edited = set(edited)
+    for group in sibling_route_groups(limits):
+        for field in SIBLING_LIMIT_FIELDS:
+            values = [r[field] for r in group if (r["route_id"], field) in edited] or [
+                r[field] for r in group if r.get(field) is not None
+            ]
+            if not values:
+                continue
+            target = max(values)
+            for route in group:
+                if route.get(field) == target:
+                    continue
+                rid = route["route_id"]
+                if route.get(field) is None:
+                    text = _insert_route_scalar(text, rid, field, target)
+                else:
+                    text = _set_route_scalar(text, rid, field, target)
+                route[field] = target
+                if field != "hard_input_ceiling":
+                    continue
+                tpm = compiled_tpm(route, limits)
+                if tpm is not None and target > tpm:
+                    text = _ensure_route_burst_tokens(text, rid, target)
+                    route["burst_tokens"] = max(int(route.get("burst_tokens") or 0), target)
+    return text
+
+
+def _insert_route_scalar(text, route_id, field, value):
+    """Add a missing scalar directly below one block route's route_id."""
+    routes = _node(text, ("routes",))
+    if not isinstance(routes, SequenceNode) or routes.flow_style:
+        raise ValueError("route edits require a block route sequence")
+    matches = [
+        n
+        for n in routes.value
+        if isinstance(n, MappingNode)
+        and any(k.value == "route_id" and v.value == route_id for k, v in n.value)
+    ]
+    if len(matches) != 1 or matches[0].flow_style:
+        raise ValueError("route missing or unsupported")
+    anchor = next(k for k, _ in matches[0].value if k.value == "route_id")
+    end = text.find("\n", anchor.start_mark.index)
+    if end < 0:
+        raise ValueError("route insertion needs a block line")
+    return text[: end + 1] + " " * anchor.start_mark.column + f"{field}: {value}\n" + text[end + 1 :]
+
+
 def _remove_routes(text, route_ids):
     """Remove exact block items, retaining comments and text outside those items."""
     if not route_ids:
@@ -631,6 +711,11 @@ def apply_config_edits(texts, plan: EditPlan):
                 reserved,
             )
             block["max_dispatches_per_run"] = reserved
+    output[SOURCE_PATHS[0]] = align_sibling_limits(
+        output[SOURCE_PATHS[0]],
+        limits,
+        edited={(change[0], change[1]) for change in plan.context_changes},
+    )
     for path in SOURCE_PATHS:
         if load_config(output[path]) != expected[path]:
             raise ValueError(f"unexpected semantic change in {path}")

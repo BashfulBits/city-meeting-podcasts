@@ -441,7 +441,7 @@ routes:
   # ==========================================
   # High-Capacity Workhorses (500 RPD / 15 RPM each)
   - route_id: gemini_3_5_flash_lite_primary
-    burst_tokens: 321533
+    burst_tokens: 323532
     quota_accounting: rolling
     model: gemini/gemini-3.5-flash-lite
     provider: gemini
@@ -459,7 +459,7 @@ routes:
     rpm: 15
     rpd: 500
     tpm: 250000
-    hard_input_ceiling: 321533
+    hard_input_ceiling: 323532
     free: true
     observed_on: "2026-09-12"
     observed_burst: 10
@@ -501,7 +501,7 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemini_3_1_flash_lite_primary
-    burst_tokens: 338413
+    burst_tokens: 338420
     quota_accounting: rolling
     model: gemini/gemini-3.1-flash-lite
     provider: gemini
@@ -519,7 +519,7 @@ routes:
     rpm: 15
     rpd: 500
     tpm: 250000
-    hard_input_ceiling: 338413
+    hard_input_ceiling: 338420
     free: true
     observed_on: "2026-09-12"
     observed_burst: 1
@@ -575,7 +575,7 @@ routes:
       high:
         reasoning_effort: "high"
   - route_id: gemma_4_26b_primary
-    burst_tokens: 16000
+    burst_tokens: 21357
     quota_accounting: rolling
     model: google/gemma-4-26b-a4b-it
     provider: gemini
@@ -590,7 +590,7 @@ routes:
     rpm: 30
     rpd: 14400
     tpm: 16000
-    hard_input_ceiling: 16000
+    hard_input_ceiling: 21357
     free: true
     observed_on: "2026-09-12"
     observed_input_ceiling: 10000
@@ -629,7 +629,7 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemma_4_31b_primary
-    burst_tokens: 16000
+    burst_tokens: 20349
     quota_accounting: rolling
     model: google/gemma-4-31b-it
     provider: gemini
@@ -650,7 +650,7 @@ routes:
     tpm: 16000
     # Free-tier rate limit is 16,000 input tokens per minute (anchored to arrival time).
     # Reviewed ceiling and burst credit are 16,000; no artificial window margin needed.
-    hard_input_ceiling: 16000
+    hard_input_ceiling: 20349
     free: true
     observed_on: "2026-09-12"
     observed_input_ceiling: 10000
@@ -830,7 +830,7 @@ routes:
 
   - route_id: gemini_3_7_flash_secondary
     quota_accounting: rolling
-    burst_tokens: 234437
+    burst_tokens: 317565
     model: gemini/gemini-3.7-flash
     provider: gemini
     upstream_model: gemini-3.7-flash
@@ -841,7 +841,7 @@ routes:
     rpm: 5
     rpd: 20
     tpm: 250000
-    hard_input_ceiling: 234437
+    hard_input_ceiling: 317565
     free: true
     # Explicit evaluation requests only; production lane defaults are unchanged.
     reasoning_controls:
@@ -883,6 +883,7 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemini_3_6_flash_secondary
+    burst_tokens: 338415
     quota_accounting: rolling
     model: gemini/gemini-3.6-flash
     provider: gemini
@@ -894,7 +895,7 @@ routes:
     rpm: 5
     rpd: 20
     tpm: 250000
-    hard_input_ceiling: 218875
+    hard_input_ceiling: 338415
     free: true
     observed_on: "2026-09-12"
     observed_burst: 0
@@ -910,7 +911,7 @@ routes:
 
   - route_id: gemini_3_5_flash_primary
     quota_accounting: rolling
-    burst_tokens: 234437
+    burst_tokens: 317565
     model: gemini/gemini-3.5-flash
     provider: gemini
     upstream_model: gemini-3.5-flash
@@ -921,7 +922,7 @@ routes:
     rpm: 5
     rpd: 20
     tpm: 250000
-    hard_input_ceiling: 234437
+    hard_input_ceiling: 317565
     free: true
     observed_on: "2026-09-12"
     observed_burst: 1
@@ -1672,6 +1673,7 @@ routes:
   # only the scheduling reservation. Worker-only: the Python catalog gives it no direct transport.
 
   - route_id: beatapi_secondary_glm_5_3_flash_free
+    hard_input_ceiling: 111616
     model: beatapi/glm-5.3-flash
     model_key: zai/glm-5.3-flash
     provider: beatapi_secondary
@@ -1913,7 +1915,7 @@ routes:
     free: true
     response_timeout_seconds: 720
     tier: backup
-    output_context_limit: 15360
+    output_context_limit: 16384
   # Input cap evidence: 967842 provider-counted input tokens admitted; 179 output tokens
   # generated in the same request (control input:v2).
   # The hard_input_ceiling is the admitted input lower bound; the estimated rejection is not
@@ -2144,13 +2146,14 @@ routes:
   # 20 RPD, 250k TPM and 5 RPM limit. Probe 2026-12-21: simple schema passed, full R5 schema
   # rejected 400 (too many constraint states), so use the provider's json_schema_relaxed method.
   - route_id: gemini_gemini_helium_primary
+    burst_tokens: 338445
     quota_accounting: rolling
     model: gemini/gemini-helium
     provider: gemini
     upstream_model: gemini-helium
     account_id: project_primary
     input_context_limit: 1048576
-    hard_input_ceiling: 218875
+    hard_input_ceiling: 338445
     structured_output_method: json_schema_relaxed
     structured_output_verified_on: '2026-12-21'
     rpm: 5
@@ -2183,8 +2186,8 @@ routes:
     provider: beatapi_secondary
     upstream_model: hy4-flash-free
     account_id: primary
-    input_context_limit: 484343
-    hard_input_ceiling: 484094
+    input_context_limit: 726410
+    hard_input_ceiling: 725893
     structured_output_method: json_schema
     structured_output_verified_on: '2026-12-01'
     rpm: 1

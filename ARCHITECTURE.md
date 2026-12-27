@@ -357,6 +357,11 @@ refusals are not promoted to caps, and missing provider/catalog and LiteLLM outp
 defer the addition for maintainer input. A cap offer also requires compatible admitted-input
 evidence from one successful authenticated discovery run. The issue and addition PR retain the
 evidence provenance for maintainer review.
+Routes that reach one upstream model on one endpoint (primary and secondary accounts) always carry
+the same three token limits, the largest any of them has. `align_sibling_limits` in
+`citypods/provider_catalog/config_edit.py` applies this to every config edit `/apply` writes, and a
+test rejects a hand edit that drifts. When a selected change edits one sibling, including a
+reduction, the new value applies to all of them. Probes still measure each account separately.
 
 Configured routes are re-measured by the weekly full run (review/54 §8.14). After a provider's
 new-route discovery, inside the same drain, `remeasure_review` (`provider_catalog/limits.py`)
