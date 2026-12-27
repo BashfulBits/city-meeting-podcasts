@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
 
 from citypods.bodies import filter_by_body
 from citypods.feeds import build_rss
+from citypods.granicus_proxy import GranicusWorkerFallback
 from citypods.models import City
 from citypods.providers.base import ProviderError
 from citypods.providers.swagit import (
@@ -405,37 +407,56 @@ BUCKET = "https://granicus-aasmp-swagit-video.s3.amazonaws.com"
 
 
 @pytest.mark.parametrize(
-    ("key", "gone", "expected"),
+    ("key", "status", "expected"),
     [
         # Migrated Granicus recording whose Swagit object does not exist: use Granicus's copy.
-        (f"sanantoniotx/sanantonio/{MIGRATED}", True, "archive"),
-        (f"sanantoniotx/sanantonio/{MIGRATED}", False, "bucket"),
+        (f"sanantoniotx/sanantonio/{MIGRATED}", 404, "archive"),
+        (f"sanantoniotx/sanantonio/{MIGRATED}", 206, "bucket"),
+        # A refusal says nothing about whether the object exists.
+        (f"sanantoniotx/sanantonio/{MIGRATED}", 403, "bucket"),
         # Any other key stays as-is and is never probed.
-        ("sanantoniotx/20171102.mp4", True, "bucket"),
-        (f"dallastx/dallas/{MIGRATED}", True, "bucket"),
+        ("sanantoniotx/20171102.mp4", 404, "bucket"),
+        (f"dallastx/dallas/{MIGRATED}", 404, "bucket"),
     ],
 )
-def test_resolve_missing_migrated_object_uses_granicus_archive(monkeypatch, key, gone, expected):
+def test_resolve_missing_migrated_object_uses_granicus_archive(monkeypatch, key, status, expected):
     presigned = f"{BUCKET}/{key}?X-Amz=1"
-    probed = []
+    probes = []
+
+    class _Object:
+        status_code = status
+        headers = {"Content-Length": "200000000"}
+
+        def close(self):
+            pass
 
     class _Keyed(_RouteSession):
-        def get(self, url, timeout=None, allow_redirects=True):
-            return _Resp(302, presigned)
+        def get(self, url, timeout=None, allow_redirects=True, headers=None, stream=False):
+            if url.endswith("/download"):
+                return _Resp(302, presigned)
+            # A presigned URL signs GET, so the probe must not be a HEAD.
+            probes.append(url)
+            return _Object()
 
     monkeypatch.setattr("citypods.providers.swagit.make_session", lambda: _Keyed(b""))
     monkeypatch.setattr("citypods.providers.swagit.validate_source_url", lambda *a, **kw: None)
-    monkeypatch.setattr(
-        "citypods.providers.swagit.source_media_is_gone",
-        lambda url, session=None: probed.append(url) or gone,
-    )
     ep = parse_list(SAMPLE, ORIGIN)[0]
     url = SwagitProvider().resolve_media_url(ep, {"list_url": f"{ORIGIN}/x"})
 
     archive = f"https://archive-video.granicus.com/sanantonio/{MIGRATED}"
     assert url == (archive if expected == "archive" else presigned)
-    if "dallas" in key or "2017" in key:
-        assert probed == []
+    migrated = key.startswith("sanantoniotx/sanantonio/")
+    assert probes == ([presigned] if migrated else [])
+
+
+def test_migrated_archive_copy_can_be_relayed_by_the_worker():
+    archive = f"https://archive-video.granicus.com/sanantonio/{MIGRATED}"
+    proxied = GranicusWorkerFallback("https://proxy.example.com", "t").proxy_url(archive)
+
+    assert proxied == f"https://proxy.example.com/v1/archive/sanantonio/{MIGRATED}"
+    config = Path("workers/granicus-media-proxy/wrangler.jsonc").read_text()
+    tenants = re.search(r'"ALLOWED_TENANTS":\s*"([^"]*)"', config).group(1).split(",")
+    assert "sanantonio" in tenants
 
 
 def test_resolve_keyless_falls_back_to_single_segment(monkeypatch):
