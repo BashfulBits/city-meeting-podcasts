@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **City logo seal search option.** Logo reviews now offer a `seal_search` option from
+  Wikipedia/Commons for every city, including newly onboarded cities. This replaces the
+  `existing_seal` option that appeared only when a legacy committed seal existed.
+
 - **San Antonio's Spanish-language copies are no longer reported as unknown bodies.** A standing
   rule records that the English feeds leave them out, so the auto-remedy no longer proposes
   adding them.
