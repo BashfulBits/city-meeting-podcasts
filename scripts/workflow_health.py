@@ -63,9 +63,9 @@ PR_CHECKS = frozenset(
     }
 )
 
-# A create-filtered search is capped at 1,000 results, so a day is read at a time, and a day that
-# reaches the cap (this repository passes 1,000 runs on busy days) is re-read by the hour. `MAX_DAYS`
-# is one day of headroom over `MAX_WINDOW_DAYS` because the window includes both endpoints.
+# A create-filtered search is capped at 1,000 results, so a day is read at a time, and one that
+# reaches the cap (busy days here pass 1,000 runs) is re-read by the hour. `MAX_DAYS` is one day of
+# headroom over `MAX_WINDOW_DAYS` because the window includes both endpoints.
 RESULT_CAP = 1_000
 PER_PAGE = 100
 MAX_WINDOW_DAYS = 30
