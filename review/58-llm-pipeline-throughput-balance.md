@@ -24,6 +24,14 @@ the catalog. See `evals/chapter-locator/manual-review-v2/README.md` for the evid
 Existing completed artifacts remain reusable; pending jobs keep the old policy until re-planned
 or re-enqueued, and the changed policy fingerprint reopens retry-exhausted work.
 
+### Kimi K3.1 Pro replaced by K3.2 Flash (2026-12-27)
+
+K3.1 Pro stopped answering on NVIDIA. Its route is removed and `moonshotai/kimi-k3.1-pro` is now an
+alias of `kimi-k3.2-flash` (BeatAPI, both accounts), so the locator lane list and recipe models are
+unchanged. K3.2 Flash scored 90.8% item and time within 60 s over 36 meetings
+(`evals/chapter-locator/results/2026-12-27-kimi-k32-flash.json`). It ignores a `json_schema`
+response format, so its routes use `json_object`.
+
 ### Reflection locator backup (2026-12-26)
 
 Reflection Beam Contributor joins the chapter-locator lane as a free Kilo route

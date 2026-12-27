@@ -15,6 +15,19 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Keep TPU VMs running through short storage outages.** A failed worker run is retried after 5,
+  10 and 20 minutes before the VM stops, and three failed VMs now hold creation for 3 hours
+  instead of 24.
+
+- **Kimi K3.1 Pro now resolves to K3.2 Flash.** The NVIDIA K3.1 Pro route stopped answering and is
+  removed; `moonshotai/kimi-k3.1-pro` is an alias of `kimi-k3.2-flash`, which scored 90.8% on the
+  chapter-locator set (36 meetings). Both K3.2 routes use `json_object`, because BeatAPI ignores a
+  `json_schema` response format for this model.
+
+- **Direct calls to BeatAPI routes.** `compile_llm_limits.py` now gives both BeatAPI account blocks
+  LiteLLM's `openai/` selector. The old `beatapi/...` selector had no LiteLLM adapter, so a direct
+  call failed before reaching the provider.
+
 - **Keep moments and locator replies that differ only in form.** A pull-quote score on the model's
   own scale, a blank chapter on a decision or summary point, and a transcript unit ID written as
   `[u12]` no longer discard the whole reply. A failed reply's marker now records the masked shape of

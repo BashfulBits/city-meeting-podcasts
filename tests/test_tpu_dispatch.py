@@ -315,11 +315,11 @@ def test_gates():
     assert _hold(runs={k: _row(k, reason="preempted") for k in "abc"}) is None
 
 
-def test_repeated_boot_failures_hold_for_a_day():
+def test_repeated_boot_failures_hold_creation_for_a_while():
     failed = {k: _row(k, reason="lost", started=False) for k in "abc"}
     assert "failed" in _hold(runs=failed)
     assert tpu_dispatch.is_failing(failed)
-    assert _hold(runs=failed, now=NOW + timedelta(hours=30)) is None
+    assert _hold(runs=failed, now=NOW + tpu_dispatch.FAILURE_HOLD * 2) is None
 
 
 def test_spent_vm_hours_stop_creation_before_the_ledger_notices(monkeypatch):
@@ -364,8 +364,8 @@ def test_agent_runs_until_drained_and_records_totals():
 @pytest.mark.parametrize(
     ("results", "kwargs", "reason"),
     [
-        ([(2, {"claimed": 1, "aborted": True})], {}, "error"),
-        ([(1, {})], {}, "error"),
+        ([(2, {"claimed": 1, "aborted": True})] * 4, {}, "error"),
+        ([(1, {})] * 4, {}, "error"),
         ([_ok(completed=0), _ok(completed=0)], {}, "error"),
         ([_ok(claimed=0, completed=0, budget_declined=1)] * 4, {}, "budget"),
         ([_ok()], {"max_iterations": 1}, "iteration-limit"),
@@ -384,6 +384,16 @@ def test_agent_retries_a_refused_first_claim():
     reason, row = _work([refused] * 3 + [_ok()] + [refused] * 3 + [empty])
     assert reason == "drained"
     assert (row.iterations, row.completed) == (8, 32)
+
+
+def test_agent_rides_out_failed_runs():
+    slept = []
+    empty = _ok(claimed=0, completed=0)
+    # The waits start over after a run that works.
+    reason, row = _work([(1, {})] * 3 + [_ok()] + [(1, {}), empty], slept=slept)
+    assert reason == "drained"
+    assert slept == [300, 600, 1200, 300]
+    assert (row.iterations, row.completed) == (6, 32)
 
 
 def test_agent_retry_wait_stops_at_the_deadline():
