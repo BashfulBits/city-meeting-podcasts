@@ -507,6 +507,15 @@ Audio cleanup reads the same restore, so that city's audio would have read as or
 enough. #3689 restores unlisted record files. **Check the audit log for `SKIP-CLOSE` before
 assuming a fixed ticket will close by itself.**
 
+**San Antonio `timeline-cache` (same day, #2781).** With the records restored, 178 recordings from
+2013-2017 showed as failing, each tried once. Swagit's `/download` redirects them to a bucket object
+that answers 404, and the next attempt would have marked them `missing`. They are not removed:
+`archive-video.granicus.com/sanantonio/<file>` serves 167 of them to the pipeline's User-Agent (the
+other 11 answer 403). Fix in #3707. **A 404 on a URL we derived from a redirect is not proof the
+publisher removed a recording**: check the publisher's other copies first. That host answers 403 to
+a default `curl` or ffmpeg User-Agent, so probe it with `http.USER_AGENT`. #3698 alone will not
+close #2781; its simulation predated these records.
+
 **Lesson for onboarding:** an exclusion only counts when it is in `config/remedy_dispositions.yml`.
 A coverage doc that lists exclusions should add the matching entries in the same pull request.
 
@@ -749,7 +758,8 @@ Rules for entries:
 | 2026-12-26 | Recorded decisions can be a standing label pattern; San Antonio's Spanish copies are excluded by one | `remedy_dispositions`, `unexpected-body` | this PR | Maintainer decision. Per-label, dated entries could not cover 1,347 copies or future ones |
 | 2026-12-26 | `audit_all` parses each source record store once per run | Audit run | this PR | The run is CPU-bound: a source's records (up to 360 MB) were re-parsed for every feed sharing it, up to 72 times, and the garbage drove full collections over a multi-GB heap. Corrects the row above: the shared listing fetch did not shorten the run (115 min on 12-26) |
 | 2026-12-26 | The confirm-before-open gate keeps first-bad times in the bucket instead of the Actions cache | Audit workflow, `audit_confirm` | this PR | The cache is at its 10 GB cap (four 1.7 GB `build-state` entries), so the tiny pending file was missing in 2 of the last 6 runs and held findings restarted their 12 hours |
-| 2026-12-27 | Pull requests that add feeds run `stale`, `drift` and new-source `unexpected-body` on them | New workflow and script | #3681 (open) | Onboarding faults fail the PR instead of filing issues. No stored data change |
-| 2026-12-27 | San Antonio's ceremonies, test rows and non-meeting programs are excluded by a standing rule | `remedy_dispositions`, `unexpected-body` | #3680 (open) | #3582 closes on the next audit after merge. No stored data change |
-| 2026-12-27 | State restores include record files the manifest does not list; the audit names any source it could not restore | State restore, audit run | #3689 (open) | A new city is audited with its records and no longer blocks closing. No stored data change |
+| 2026-12-27 | Pull requests that add feeds run `stale`, `drift` and new-source `unexpected-body` on them | New workflow and script | #3681 | Onboarding faults fail the PR instead of filing issues. No stored data change |
+| 2026-12-27 | San Antonio's ceremonies, test rows and non-meeting programs are excluded by a standing rule | `remedy_dispositions`, `unexpected-body` | #3680 | #3582 closes on the next audit after merge. No stored data change |
+| 2026-12-27 | State restores include record files the manifest does not list; the audit names any source it could not restore | State restore, audit run | #3689 | A new city is audited with its records and no longer blocks closing. No stored data change |
 | 2026-12-27 | Publisher errors on meetings over two years old are settled after three attempts | `deferred-audio` count, `records` | #3698 (open) | #2781 can close; settled ones are listed in the report-only finding. Retry timing and stored data unchanged |
+| 2026-12-27 | A Granicus recording whose Swagit object is missing resolves to Granicus's archive copy | Swagit resolver, media proxy Worker, `AUDIO_HANDLING_REVISION` 5 | #3707 (open) | About 167 San Antonio recordings can host instead of becoming `missing`. Stored failures retry once; hosted audio is not re-encoded |
