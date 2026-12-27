@@ -426,10 +426,13 @@ export function routesEligibleFor(
   const timeouts = responseTimeoutCounts(job);
   if (!eligible.some((route) => timeouts.has(route.route_id))) return eligible;
   const turns = routeTurns(job);
-  // A learned ceiling only steers, so a route it rules out is still owed its first try.
+  // A learned ceiling only steers, so a route it rules out is still owed its first try. A
+  // configured one does not: a route the packet cannot fit is never tried, so it must not hold the
+  // second try back, even for a caller that lists routes by context window alone. When it did, the
+  // oversize check saw only the small route and failed the job `unadmissible` (2026-12-27).
   const configuredOnly = sizingFor && ((route, candidate) => {
     const sizing = sizingFor(route, candidate);
-    return { ...sizing, route: withoutLearnedCeilings(sizing?.route || route) };
+    return { ...sizing, skipSizeGate: false, route: withoutLearnedCeilings(sizing?.route || route) };
   });
   const pool = routesWithATurnLeft(job, structuralCatalog, structuralCatalog, configuredOnly);
   return pool.some((route) => !timeouts.has(route.route_id) && !turns.has(route.route_id))
