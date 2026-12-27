@@ -1,4 +1,164 @@
 {
   "version": 1,
-  "logos": {}
+  "logos": {
+    "city-of-waco-tx": {
+      "key": "city-of-waco-tx",
+      "entity": "waco-tx",
+      "image": "citypods/assets/logos/city-of-waco-tx.png",
+      "method": "site_crawl",
+      "source_url": "https://www.waco-texas.com/files/templates/00000000-0000-0000-0000-000000000000/b4195be7-bf9e-4ee9-a24f-89c5652fb44d/v/533/print-header-new.png",
+      "source_page_url": "https://www.waco-texas.com/Home",
+      "source_sha256": "1ec0b8c4c6964a725097421396801e69d27f57693115a55df852f895e5d9a367",
+      "sha256": "0025366312951d5ed5720bf10a8cc6ceef6ff2aaa7df6bcf476c2efc7084cded",
+      "dhash": "2dadfc6a4d56464a",
+      "color_signature": "838181,b1b0b0,f3f3f3,ffffff,615e5f,a2a0a1,c0bfc0,b9b7b8,8e8c8c,716e6f,636061,868485,bfbebf,999798,6c6a6a,7f7c7d",
+      "width": 265,
+      "height": 57,
+      "kind": "raster",
+      "approved_at": "2026-12-27T04:03:00+00:00",
+      "approved_by": "BashfulBits",
+      "approval_ref": "https://github.com/BashfulBits/city-meeting-podcasts/issues/3657",
+      "duotone": true,
+      "similar_search": {
+        "attempted": true,
+        "reason": "small",
+        "threshold_px": 400,
+        "seed": {
+          "source_url": "https://www.waco-texas.com/files/templates/00000000-0000-0000-0000-000000000000/b4195be7-bf9e-4ee9-a24f-89c5652fb44d/v/533/print-header-new.png",
+          "width": 265,
+          "height": 57,
+          "dhash": "2dadfc6a4d56464a"
+        },
+        "matched": null,
+        "origin": null,
+        "match_count": 0,
+        "web_results": 30,
+        "web_checked": [
+          {
+            "url": "https://www.waco-texas.com/files/sharedassets/intranet/v/1/brand-files/city-logos/logotrio.png?w=645&h=524",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.waco-texas.com/files/sharedassets/intranet/v/1/brand-files/city-logos/cityofwaco-flying-w_color.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.waco-texas.com/files/sharedassets/public/v/1/departments/1logos-seals/cmoblue.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.waco-texas.com/files/sharedassets/intranet/v/1/brand-files/city-logos/logodonts.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.waco-texas.com/files/sharedassets/public/v/1/departments/communications-amp-marketing/images/a-city-to-believe-in-web.png?w=1080",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.waco-texas.com/files/sharedassets/intranet/v/2/brand-files/city-logos/brandpagehead.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.waco-texas.com/files/templates/00000000-0000-0000-0000-000000000000/b4195be7-bf9e-4ee9-a24f-89c5652fb44d/v/502/print-header-new.png",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://bloximages.chicago2.vip.townnews.com/wacotrib.com/content/tncms/assets/v3/editorial/6/1a/61a3f080-236b-11ef-85c8-6f206206ccaa/6660b1dd220da.image.png?crop=1689%2C887%2C0%2C31&resize=1200%2C630",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.texasranger.org/files/sharedassets/texasranger/v/3/sponsors/logos/cow-logo.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://media.licdn.com/dms/image/D560BAQECfIqznMfgQA/company-logo_200_200/0/1697567117685/city_of_waco_logo?e=2147483647&v=beta&t=f-eVy7KgphOh8QJjT7aExEODiaP3M7c-MtILfJwyfKw",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://lookaside.fbsbx.com/lookaside/crawler/media/?media_id=100069151151301",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://ewscripps.brightspotcdn.com/dims4/default/3094000/2147483647/strip/true/crop/1240x698+0+71/resize/1280x720!/quality/90/?url=https:%2F%2Fmediaassets.kxxv.com%2Fimages%2F14809725_G.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://media.licdn.com/dms/image/C4E0BAQH7nYLgtdITvg/company-logo_200_200/0/1612383033895?e=2147483647&v=beta&t=bUaPeOoOOFUcq_CQuQrJeqmGdOrqwPm3Ql5ws22roLc",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://www.badges-etc.com/mm5/graphics/00000001/Blackinton/All_Products/A10828.001.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.crwflags.com/fotw/images/u/us-txwac).gif",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://ewscripps.brightspotcdn.com/dims4/default/cd29421/2147483647/strip/true/crop/1280x720+0+0/resize/1280x720!/quality/90/?url=http:%2F%2Fewscripps-brightspot.s3.amazonaws.com%2F97%2F8e%2F1e08927d",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://content.govdelivery.com/attachments/fancy_images/TXWACO/2023/10/8351819/city-of-waco-seal_original.png",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://d2p5liwq1c5kwh.cloudfront.net/Customers/WacoTx/Icon-180.png?v=2",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://i.etsystatic.com/25084408/r/il/60aaa1/4969891122/il_1588xN.4969891122_cxe2.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5f/Seal_of_Waco%2C_Texas.png/200px-Seal_of_Waco%2C_Texas.png",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://cdn11.bigcommerce.com/s-7dfz0/images/stencil/1280x1280/products/3081/4072/cityofwacomanhole__57040.1577468925.jpg?c=2",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://img.freepik.com/premium-vector/vintage-retro-waco-texas-city-name-vector-design_284881-507.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://texreporter.com/wp-content/uploads/2023/03/city-of-waco.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://content.govdelivery.com/attachments/fancy_images/TXWACO/2023/10/8434503/city-limits-banner-a-city-to-believe-in_original.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://ih1.redbubble.net/image.4423667001.6945/bg,f8f8f8-flat,750x,075,f-pad,750x1000,f8f8f8.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://gray-kwtx-prod.gtv-cdn.com/resizer/v2/DS3BYXTUH5FM5CKHW3RIG2LC64.jpg?auth=b0ca9c277d2a02478707038eef40b4e2df99958c30bcf55236674a7c94670796&width=1200&height=600&smart=true",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://lookaside.fbsbx.com/lookaside/crawler/media/?media_id=1094006229581072",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://static.vecteezy.com/system/resources/previews/024/032/937/non_2x/map-of-waco-texas-city-united-states-creative-logo-free-vector.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://img.freepik.com/premium-vector/waco-texas-flag-skyline-cityscape-silhouette-travel-souvenir-sticker-isolated-vector_669574-8196.jpg?w=2000",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://dfht7c9lgb1wh.cloudfront.net/clients/logos/000/000/040/original/waco-logo3-1-1699377152.png?1699377152",
+            "status": "not_similar"
+          }
+        ]
+      },
+      "small": true,
+      "option": 1,
+      "aspect_ratio": 4.649
+    }
+  }
 }
