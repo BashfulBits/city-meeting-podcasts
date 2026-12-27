@@ -626,6 +626,47 @@ MOMENTS_PADDING_SECONDS = 1.5
 MOMENTS_FRAMING_PROFILE = "social-vertical-opencv-mouth-motion-v1"
 
 
+# A score above 1 means the model picked its own scale; the prompt names none.
+_QUALITY_SCALES = (5.0, 10.0, 100.0)
+
+
+def _repair_moment_reply(data: Any) -> Any:
+    """Repair two slips that otherwise discard a whole moments reply.
+
+    Gemini Flash Lite scored pull quotes on a scale of its own and left ``chapter_id`` empty
+    (37 of 60 failed moments markers, 2026-12-27). Scores are divided by one scale for the whole
+    reply, so their order is kept. A summary point with no chapter describes nothing and is dropped;
+    the chapter-coverage check still rejects a reply that misses a supplied chapter.
+    """
+    if not isinstance(data, Mapping):
+        return data
+    repaired = dict(data)
+    points = repaired.get("summary_points")
+    if isinstance(points, list):
+        repaired["summary_points"] = [
+            row
+            for row in points
+            if not (isinstance(row, Mapping) and row.get("chapter_id") in ("", None))
+        ]
+    quotes = repaired.get("pull_quotes")
+    if isinstance(quotes, list):
+        scores = [
+            row["quality_score"]
+            for row in quotes
+            if isinstance(row, Mapping) and type(row.get("quality_score")) in (int, float)
+        ]
+        top = max(scores, default=0)
+        scale = next((s for s in _QUALITY_SCALES if 1 < top <= s), None)
+        if scale is not None:
+            repaired["pull_quotes"] = [
+                {**row, "quality_score": row["quality_score"] / scale}
+                if isinstance(row, Mapping) and type(row.get("quality_score")) in (int, float)
+                else row
+                for row in quotes
+            ]
+    return repaired
+
+
 def ensure_moment_contract():
     """Register the R6 structured response contract lazily and idempotently."""
     cached = getattr(ensure_moment_contract, "model", None)
@@ -641,7 +682,7 @@ def ensure_moment_contract():
 
     from typing import Literal
 
-    from pydantic import BaseModel, ConfigDict, Field
+    from pydantic import BaseModel, ConfigDict, Field, model_validator
 
     class SummaryPoint(BaseModel):
         model_config = ConfigDict(extra="forbid")
@@ -664,7 +705,9 @@ def ensure_moment_contract():
 
     class Decision(BaseModel):
         model_config = ConfigDict(extra="forbid")
-        chapter_id: str = Field(min_length=1, max_length=160)
+        # A decision is kept when its quote is in the transcript, chapter or not. The schema the
+        # model is shown still asks for one.
+        chapter_id: str = Field(max_length=160, json_schema_extra={"minLength": 1})
         decision_type: Literal["approved", "denied", "deferred", "tabled", "no_decision", "unclear"]
         quote: str = Field(min_length=3, max_length=500)
         confidence: float = Field(default=0.0, ge=0.0, le=1.0)
@@ -686,6 +729,11 @@ def ensure_moment_contract():
         summary_points: list[SummaryPoint] = Field(default_factory=list)
         pull_quotes: list[PullQuote] = Field(default_factory=list, max_length=10)
         decisions: list[Decision] = Field(default_factory=list, max_length=MOMENTS_DECISIONS_MAX)
+
+        @model_validator(mode="before")
+        @classmethod
+        def repair(cls, data: Any) -> Any:
+            return _repair_moment_reply(data)
 
     model = register_response_model(MOMENTS_CONTRACT, Response)
     ensure_moment_contract.model = model

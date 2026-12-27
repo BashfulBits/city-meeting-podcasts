@@ -630,3 +630,52 @@ def test_partial_validation_still_rejects_other_defects():
 
     with pytest.raises(ValueError, match="duplicate agenda item index"):
         validate_locator_response_partial(content, agenda_item_count=3, units=units)
+
+
+@pytest.mark.parametrize(
+    ("written", "expected"),
+    [("[u00012]", "u00012"), ("u12", "u00012"), (" U000012 ", "u00012")],
+)
+def test_locator_contract_accepts_the_same_unit_number_spelled_differently(written, expected):
+    anchor = {
+        "agenda_item_index": 0,
+        "unit_id": written,
+        "transition_quote": "next item",
+        "confidence": 0.9,
+        "rationale": "announced",
+    }
+    parsed = ensure_locator_contract().model_validate({"anchors": [anchor]})
+    assert parsed.anchors[0].unit_id == expected
+
+
+@pytest.mark.parametrize("written", ["u00012-u00014", "12:34", "00012"])
+def test_locator_contract_still_refuses_an_id_that_is_not_one_unit(written):
+    anchor = {
+        "agenda_item_index": 0,
+        "unit_id": written,
+        "transition_quote": "next item",
+        "confidence": 0.9,
+        "rationale": "announced",
+    }
+    with pytest.raises(ValueError):
+        ensure_locator_contract().model_validate({"anchors": [anchor]})
+
+
+def test_failure_diagnostic_masks_a_rejected_unit_id():
+    from citypods.compute.llm import _dispatched_failure_diagnostic
+    from citypods.compute.llm_deferred import _marker_diagnostic
+
+    model = ensure_locator_contract()
+    anchor = {
+        "agenda_item_index": 0,
+        "unit_id": "Unit 12",
+        "transition_quote": "next item",
+        "confidence": 0.9,
+        "rationale": "announced",
+    }
+    with pytest.raises(ValueError) as caught:
+        model.model_validate({"anchors": [anchor]})
+    diagnostic = _dispatched_failure_diagnostic({}, "{}", model, "schema", caught.value)
+    error = type("E", (Exception,), {"diagnostic": diagnostic})()
+
+    assert _marker_diagnostic(error)["validation_errors"][0]["shape"] == "aaaa 99"
