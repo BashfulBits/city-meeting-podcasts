@@ -1,0 +1,48 @@
+name: New feed audit
+
+# Runs the feed-health checks on feeds a pull request adds, so a new city does not open
+# feed-health issues the day after it merges (review/74). No secrets: it runs the pull request's
+# code and only reads public provider listings.
+
+on:
+  pull_request:
+    paths:
+      - config/cities/**
+      - config/feeds/**
+      - config/remedy_dispositions.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: new-feed-audit-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          # The merge base with the target branch decides which files are new.
+          fetch-depth: 0
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+
+      - name: Install
+        run: pip install -e . -c constraints/prod.txt
+
+      - name: Audit added feeds
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git diff --name-only --diff-filter=A "${BASE_SHA}...HEAD" -- config/cities config/feeds \
+            > added.txt
+          cat added.txt
+          mapfile -t added < added.txt
+          PYTHONPATH=. python scripts/check_new_feeds.py "${added[@]}"
