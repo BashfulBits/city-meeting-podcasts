@@ -75,8 +75,10 @@ def test_estimate_diarize_rss_bytes_matches_the_documented_constants():
     the shipped 350MB + 650MB/hr overestimates it at every point past 5min. Left unchanged
     deliberately: that re-validation ran on local Apple Silicon, not the GH Actions Linux runners
     production uses, and this file's own §A.1a already documents a case where Apple Silicon
-    numbers gave the wrong answer against real runner hardware -- so the formula stays exactly
-    what it was, proven conservative rather than tightened on unvalidated-platform data.
+    numbers gave the wrong answer against real runner hardware.
+
+    It did here too: production peaks ran up to 43% over 350MB + 650MB/hr, so the per-hour term
+    is now 900MB (review/31 §A.4 addendum, 2026-12-27).
     """
     from citypods.diarize import (
         DIARIZE_RSS_BASE_BYTES,
@@ -85,7 +87,7 @@ def test_estimate_diarize_rss_bytes_matches_the_documented_constants():
     )
 
     assert DIARIZE_RSS_BASE_BYTES == 350 * 1024 * 1024
-    assert DIARIZE_RSS_PER_HOUR_BYTES == 650 * 1024 * 1024
+    assert DIARIZE_RSS_PER_HOUR_BYTES == 900 * 1024 * 1024
 
     # Spot-check at the durations actually measured (review/31 §A.4 addendum), converted to MiB
     # for readable tolerances. The formula only needs to stay at or above real measured usage.

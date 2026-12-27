@@ -1048,12 +1048,11 @@ speakers:
   # N-wide -- because thread-coordination overhead on a model this small outweighs the sharing.
   # Throughput is what matters here (clearing a backlog), not one meeting's latency.
   workers: 4
-  # Predicted-peak-RSS budget for those workers, in MB. Each worker is ~350MB + ~650MB per hour
-  # of audio (measured, near-identical across CPU vendors). The standard 4-vCPU runner has 16GB;
-  # this leaves ~2GB for the OS/runner/other steps. 0 disables the reservation entirely.
-  # At 4 workers this only binds for unusually long meetings running simultaneously -- vCPU
-  # count is the effective ceiling the rest of the time.
-  memory_budget_mb: 14000
+  # Predicted-peak-RSS budget for those workers, in MB. Each worker is ~350MB + ~900MB per hour
+  # of audio (production peaks). The standard 4-vCPU runner has 16GB and the parent process
+  # holds ~3.6GB of it, so this budget (less the 1GB spike margin) is what is left for workers.
+  # 0 disables the reservation entirely. Long meetings bind on memory before the vCPU count.
+  memory_budget_mb: 12000
   minimum_match_score: 0.75
   registry_path: "r7_speaker_registry.json"
   evaluation_state_path: "r7_speaker_evaluation.json"
