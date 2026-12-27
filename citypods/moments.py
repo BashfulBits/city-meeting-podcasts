@@ -630,6 +630,17 @@ MOMENTS_FRAMING_PROFILE = "social-vertical-opencv-mouth-motion-v1"
 _QUALITY_SCALES = (5.0, 10.0, 100.0)
 
 
+def _score(row: Any) -> float | None:
+    """A quote row's score as the contract would read it, numeric strings included."""
+    value = row.get("quality_score") if isinstance(row, Mapping) else None
+    if type(value) not in (int, float, str):
+        return None
+    try:
+        return float(value)
+    except ValueError:
+        return None
+
+
 def _repair_moment_reply(data: Any) -> Any:
     """Repair two slips that otherwise discard a whole moments reply.
 
@@ -650,17 +661,12 @@ def _repair_moment_reply(data: Any) -> Any:
         ]
     quotes = repaired.get("pull_quotes")
     if isinstance(quotes, list):
-        scores = [
-            row["quality_score"]
-            for row in quotes
-            if isinstance(row, Mapping) and type(row.get("quality_score")) in (int, float)
-        ]
-        top = max(scores, default=0)
+        top = max((score for row in quotes if (score := _score(row)) is not None), default=0)
         scale = next((s for s in _QUALITY_SCALES if 1 < top <= s), None)
         if scale is not None:
             repaired["pull_quotes"] = [
-                {**row, "quality_score": row["quality_score"] / scale}
-                if isinstance(row, Mapping) and type(row.get("quality_score")) in (int, float)
+                {**row, "quality_score": score / scale}
+                if (score := _score(row)) is not None
                 else row
                 for row in quotes
             ]

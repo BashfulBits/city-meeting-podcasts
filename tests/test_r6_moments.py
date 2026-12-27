@@ -803,7 +803,7 @@ def test_moment_reply_repairs_score_scale_and_blank_chapters():
         ],
         "pull_quotes": [
             {"quote": "We need this road", "quality_score": 8},
-            {"quote": "Fix the pipes now", "quality_score": 0.5},
+            {"quote": "Fix the pipes now", "quality_score": "0.5"},
         ],
         "decisions": [{"chapter_id": "", "decision_type": "approved", "quote": "Motion carries"}],
     }
