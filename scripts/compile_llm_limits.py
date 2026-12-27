@@ -255,13 +255,22 @@ def _validate_ai_gateway_max_attempts(value: Any, provider: str) -> int | None:
 def _direct_model(provider: str, upstream_model: str) -> str:
     """Return the LiteLLM model selector for a compiled provider route.
 
-    Airforce, Kilo, OpenCode, SiliconFlow, and NVIDIA (build.nvidia.com) expose
-    OpenAI-compatible gateways
+    Airforce, BeatAPI (both account blocks), Kilo, OpenCode, SiliconFlow, and NVIDIA
+    (build.nvidia.com) expose OpenAI-compatible gateways
     rather than stable LiteLLM provider adapters. Selecting the OpenAI adapter and supplying the
     compiled ``api_base`` keeps those routes usable directly without teaching the scheduler
     provider-specific URL logic.
     """
-    if provider in {"airforce", "kilo", "opencode", "siliconflow", "nvidia", "orcarouter"}:
+    if provider in {
+        "airforce",
+        "beatapi",
+        "beatapi_secondary",
+        "kilo",
+        "nvidia",
+        "opencode",
+        "orcarouter",
+        "siliconflow",
+    }:
         return f"openai/{upstream_model}"
     return f"{provider}/{upstream_model}"
 

@@ -6,6 +6,9 @@ from pathlib import Path
 import pytest
 import yaml as pyyaml
 
+from citypods.compute.base import InferenceJob
+from citypods.compute.llm import LiteLLMBackend, LLMBackendConfig
+from citypods.compute.llm_policy import ROUTE_REGISTRY
 from scripts import compile_llm_limits
 
 
@@ -665,7 +668,7 @@ def test_python_catalog_rejects_an_unknown_route_account():
 
 
 def test_openai_compatible_provider_selectors_use_litellms_openai_adapter():
-    for provider in ("airforce", "kilo", "opencode", "siliconflow", "orcarouter"):
+    for provider in ("airforce", "beatapi", "beatapi_secondary", "kilo", "opencode", "orcarouter"):
         assert compile_llm_limits._direct_model(provider, "vendor/model") == "openai/vendor/model"
 
 
@@ -1558,3 +1561,34 @@ def test_slow_route_reasoning_controls_match_what_the_worker_sends():
     assert route_reasoning_controls(glm, "low") == {"reasoning_effort": "low"}
     assert route_reasoning_controls(glm, None) == {}
     assert route_reasoning_controls(glm, "off") == {}  # thinking cannot be disabled on GLM
+
+
+def test_every_openai_compatible_direct_model_is_one_litellm_can_call():
+    """A prefix LiteLLM has no adapter for fails a direct call before it reaches the provider."""
+    litellm = pytest.importorskip("litellm")
+    compiled = compile_llm_limits.compile_limits()
+    for route in compile_llm_limits._python_routes(compiled)["routes"]:
+        if route["direct_model"]:
+            litellm.get_llm_provider(route["direct_model"])
+
+
+@pytest.mark.parametrize(
+    ("route_id", "key_env"),
+    [
+        ("beatapi_glm_5_3_flash_free", "BEATAPI_API_KEY"),
+        ("beatapi_secondary_glm_5_3_flash_free", "BEATAPI_API_KEY_SECONDARY"),
+    ],
+)
+def test_direct_beatapi_call_sends_its_own_key_to_beatapi(monkeypatch, route_id, key_env):
+    """The `openai/` selector would default to OpenAI's endpoint without an explicit api_base."""
+    monkeypatch.setenv(key_env, "account-key")
+    monkeypatch.delenv("AI_GATEWAY_ENABLED", raising=False)
+    route = ROUTE_REGISTRY[route_id]
+    backend = LiteLLMBackend(LLMBackendConfig(model=route.model))
+    job = InferenceJob(task="tag", inputs={"content": "x"}, recipe_hash="r")
+
+    options = backend._provider_options(job, route.direct_model, route=route, direct=True)
+
+    assert options["model"].startswith("openai/")
+    assert options["api_base"] == "https://api.beatapi.io/v1"
+    assert options["api_key"] == "account-key"
