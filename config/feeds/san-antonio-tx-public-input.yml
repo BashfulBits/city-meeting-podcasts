@@ -24,6 +24,9 @@ source:
     - "Budget Town Hall"
   body_exact:
     - "2nd Public Hearing – FY 2021 HUD Action Plan and Budget"
+lifecycle:
+  status: dormant
+  reason: "No newer matching meetings in the city video listing"
 podcast_title: "San Antonio: Public Input"
 podcast_author: City of San Antonio, TX
 podcast_email: ""

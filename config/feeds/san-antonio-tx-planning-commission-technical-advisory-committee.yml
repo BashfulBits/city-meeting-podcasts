@@ -22,6 +22,9 @@ source:
   body_any:
     - "Planning Commission Technical Advisory Committee"
     - "Planning Commission Tech Advisory Committee"
+lifecycle:
+  status: dormant
+  reason: "No newer matching meetings in the city video listing"
 podcast_title: "San Antonio: Planning Commission Technical Advisory Committee"
 podcast_author: City of San Antonio, TX
 podcast_email: ""

@@ -24,6 +24,9 @@ source:
     - "Office of Historic Preservation Public Information Meeting"
   body_exact:
     - "CPS Energy Utility Briefing"
+lifecycle:
+  status: dormant
+  reason: "No newer matching meetings in the city video listing"
 podcast_title: "San Antonio: Public Briefings"
 podcast_author: City of San Antonio, TX
 podcast_email: ""
