@@ -541,6 +541,9 @@ const DOWN_ROUTE_RUNG = 3;
 const DOWN_ROUTE_STATUSES = new Set([403, 404, 410]);
 const DOWN_PRIMARY_SCAN_LIMIT = 50;
 const DOWN_PRIMARY_SWEEP_MS = 300_000;
+// Once a whole pass over every down model's queue switches nothing on, only new arrivals can need
+// backups. Each sweep reads 50 queued jobs per down model, so it then waits longer.
+const DOWN_PRIMARY_IDLE_SWEEP_MS = 1_800_000;
 // Rows billed to re-index one job.
 const BACKUP_ACTIVATION_BASE_ROWS = 5; // plus two per old and per new model in the queue index
 
@@ -7113,8 +7116,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
    * keyset page per down model, and only what the row budget affords.
    */
   _activateBackupsForDownPrimaries(sql, now, claimLimits, rowStop = this._enqueueRowStop()) {
-    if (this._downPrimarySweepAt && now - this._downPrimarySweepAt < DOWN_PRIMARY_SWEEP_MS) return 0;
-    this._downPrimarySweepAt = now;
+    if (this._downPrimaryCheckAt && now - this._downPrimaryCheckAt < DOWN_PRIMARY_SWEEP_MS) return 0;
+    this._downPrimaryCheckAt = now;
     const catalog = this._dispatchLimits();
     const health = this._routeHealth();
     const isDown = (routeId) => {
@@ -7133,7 +7136,13 @@ export class LLMSchedulerDO extends DurableObjectBase {
     for (const model of [...this._downPrimaryCursors.keys()]) {
       if (!downModels.includes(model)) this._downPrimaryCursors.delete(model);
     }
+    // A model that goes down ends the longer wait: its queue has not been read.
+    const downKey = downModels.join("\n");
+    if (this._downPrimaryIdle?.key === downKey &&
+        now - this._downPrimaryIdle.since < DOWN_PRIMARY_IDLE_SWEEP_MS) return 0;
+    this._downPrimaryIdle = null;
     if (downModels.length === 0) return 0;
+    this._downPrimaryPass ||= { read: new Set(), activated: false };
     const reservations = this._ingressPurposeReservations();
     // Earlier maintenance in this transaction may hold writes the total does not include yet.
     this._drainRowCount();
@@ -7202,9 +7211,15 @@ export class LLMSchedulerDO extends DurableObjectBase {
       // Start over once the end of the queue is reached.
       if (!last || (rows.length < DOWN_PRIMARY_SCAN_LIMIT && last[2] === rows.at(-1).id)) {
         this._downPrimaryCursors.delete(downed);
+        this._downPrimaryPass.read.add(downed);
       } else {
         this._downPrimaryCursors.set(downed, last);
       }
+    }
+    this._downPrimaryPass.activated ||= done.size > 0;
+    if (downModels.every((model) => this._downPrimaryPass.read.has(model))) {
+      if (!this._downPrimaryPass.activated) this._downPrimaryIdle = { key: downKey, since: now };
+      this._downPrimaryPass = null;
     }
     if (done.size > 0) {
       console.warn(JSON.stringify({
@@ -8699,8 +8714,52 @@ export class LLMSchedulerDO extends DurableObjectBase {
         }
         return false;
       };
+      // Why a route cannot take any further call this tick, whatever the job; null when it can.
+      const closedReason = (routeId) => {
+        const route = dispatchLimits.routes_by_id?.[routeId];
+        if (!route) return null;
+        if (!seenRoutes.has(routeId) && seenRoutes.size >= maxConcurrentLanes) {
+          return "route_lane_limit";
+        }
+        const inBundle = chosen.filter((entry) => entry.route.route_id === routeId).length;
+        if (inBundle >= (route.max_jobs_per_bundle || maxJobsPerRoutePerBundle)) {
+          return "route_bundle_limit";
+        }
+        const concurrency = Number(route.concurrency);
+        if (concurrency > 0 && (inFlightByRoute.get(routeId) || 0) + inBundle >= concurrency) {
+          return "route_concurrency";
+        }
+        const providerConcurrency = Number(
+          dispatchLimits.providers?.[route.provider]?.concurrency ?? route.provider_concurrency
+        );
+        if (providerConcurrency > 0 && (inFlightByProvider.get(route.provider) || 0) +
+            chosen.filter((entry) => entry.route.provider === route.provider).length >=
+            providerConcurrency) {
+          return "provider_concurrency";
+        }
+        return null;
+      };
       for (const modelPlan of modelPlans) {
         if (chosen.length >= bundleJobLimit) break;
+        // A model none of whose routes can take a call is not read at all: its queued jobs are
+        // indexed under every model they may use, so any that can go elsewhere are read there.
+        // Reading them every tick was most of the day's row reads (2026-12-27). Health cooldowns
+        // are not treated as closed: the stranded check below needs those jobs read.
+        const closed = [...modelPlan.routeScores]
+          .filter(([, score]) => score > 0)
+          .map(([routeId]) => [routeId, closedReason(routeId)]);
+        if (closed.length > 0 && closed.every(([, reason]) => reason)) {
+          for (const [routeId, reason] of closed) {
+            diagnostics.rejections[reason] += 1;
+            const byName = reason === "route_concurrency" ? diagnostics.routes.route_concurrency
+              : reason === "provider_concurrency" ? diagnostics.routes.provider_concurrency : null;
+            const name = reason === "provider_concurrency"
+              ? dispatchLimits.routes_by_id[routeId].provider : routeId;
+            if (byName) byName[name] = (byName[name] || 0) + 1;
+          }
+          diagnostics.models_skipped_busy = (diagnostics.models_skipped_busy || 0) + 1;
+          continue;
+        }
         // Head-of-line guard. Reading only the oldest maxJobsPerModelClaim entries let a few jobs
         // too large for every route that currently has capacity (e.g. 10-14k-token Gemma batches
         // while the 10k-ceiling AI Studio routes were the only Gemma legs with headroom) block
@@ -9152,7 +9211,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         const reason =
           queuedCount === 0
             ? "no_queued_work"
-            : diagnostics.candidate_jobs === 0
+            : diagnostics.candidate_jobs === 0 && concurrencyRejected + otherRejected === 0
               ? "no_ranked_candidates"
               : concurrencyRejected > 0 && otherRejected === 0
                 ? "concurrency_limit"

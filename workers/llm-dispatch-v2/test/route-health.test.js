@@ -704,3 +704,41 @@ test("a backup the lane removed is not switched on", async (t) => {
   await coordinator.claimDispatchWindow(f.clock.value, 25);
   assert.deepEqual(policyOf(f.sql, "j1").backup_models, ["solo/one"]);
 });
+
+test("the backup sweep waits longer once a whole pass switches nothing on", async (t) => {
+  const f = await downFixture(t, { "acme-a": down(4), "beta-a": down(3) });
+  const claimAfter = async (minutes) => {
+    f.clock.value += minutes * 60_000;
+    await f.coordinator.claimDispatchWindow(f.clock.value, 25);
+  };
+  await claimAfter(0); // switches j1's backups on
+  await claimAfter(6); // nothing left to switch on
+  await f.coordinator.enqueueBatch([laneJob("j2")]);
+  await claimAfter(6);
+  assert.equal(policyOf(f.sql, "j2").primaries_down, undefined);
+  await claimAfter(25);
+  assert.equal(policyOf(f.sql, "j2").primaries_down, true);
+});
+
+test("a model whose routes are all busy is skipped, not read", async (t) => {
+  const catalog = {
+    ...CATALOG,
+    routes_by_id: Object.fromEntries(Object.entries(CATALOG.routes_by_id)
+      .map(([id, route]) => [id, { ...route, concurrency: 1 }])),
+  };
+  const f = make(t, { DISPATCH_LIMITS_OVERRIDE: catalog });
+  await f.coordinator.enqueueBatch([job("a1", "acme/pair"), job("a2", "acme/pair")]);
+  await f.coordinator.claimDispatchWindow(f.clock.value, 25);
+  await f.coordinator.enqueueBatch([job("a3", "acme/pair"), job("s1", "solo/one")]);
+  f.clock.value += 60_000;
+  const busy = await f.coordinator.claimDispatchWindow(f.clock.value, 25);
+  assert.deepEqual(busy.jobs.map((claimed) => claimed.id), ["s1"]);
+  f.clock.value += 60_000;
+  const full = await f.coordinator.claimDispatchWindow(f.clock.value, 25);
+  assert.equal(full.jobs.length, 0);
+  const [row] = [...f.sql.exec("SELECT * FROM scheduler WHERE id = 1")];
+  assert.equal(row.last_claim_reason, "concurrency_limit");
+  const diagnostics = JSON.parse(row.last_empty_claim_diagnostics_json);
+  assert.equal(diagnostics.models_skipped_busy, 2);
+  assert.equal(diagnostics.candidate_jobs, 0);
+});
