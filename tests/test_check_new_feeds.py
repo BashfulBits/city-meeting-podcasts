@@ -64,3 +64,32 @@ def test_no_added_feeds_is_a_pass_without_fetching(monkeypatch, capsys):
     monkeypatch.setattr(subject, "audit_all", fail)
     assert subject.main([]) == 0
     assert "No new feeds" in capsys.readouterr().out
+
+
+def test_a_new_selector_that_matches_nothing_blocks(monkeypatch, tmp_path):
+    """The real audit, offline: recent meetings exist, but no feed's body claims them."""
+    from datetime import UTC, datetime
+
+    from citypods import providers
+    from citypods.models import Episode
+
+    class Listing:
+        def fetch_episodes(self, source):
+            return [
+                Episode(
+                    guid="1",
+                    title="City Council",
+                    published=datetime.now(UTC),
+                    video_url="https://example.com/1.mp4",
+                    body="City Council",
+                )
+            ]
+
+    monkeypatch.setattr(providers, "get_provider", lambda name: Listing())
+    site = load_site_config("config/site_config.yml")
+    cities = load_city_configs("config", site.get("defaults", {}))
+    slug = "san-antonio-tx-board-of-adjustment"
+    feed = next(c for c in cities if c.slug == slug)
+    findings = subject.audit_all([feed], site_config=site, output_dir=tmp_path / "docs")
+    blocking, _ = subject.split_findings(findings, [feed], {slug})
+    assert "drift" in {f.check for f in blocking}
