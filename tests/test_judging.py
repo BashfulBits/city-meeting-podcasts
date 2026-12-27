@@ -3319,7 +3319,8 @@ def test_the_report_pairs_each_anchor_with_its_own_independent_sibling():
 
 QWEN = "qwen/qwen3.8-27b"
 DECIDER_SIBLING = "perplexity/pplx-decider-v1.3"
-SECOND_POOL = (DECIDER_SIBLING, QWEN)
+KIMI = "kimi-k3.2-flash"
+SECOND_POOL = (DECIDER_SIBLING, QWEN, KIMI)
 
 
 def _repo_sibling_ctx(dispatch, **extra):
@@ -3426,7 +3427,7 @@ def test_a_per_model_limit_caps_one_siblings_room_only():
     )
     ctx.sibling_recipes[QWEN] = {f"r{i}" for i in range(30)}
     runner._apply_backpressure(ctx, runner.JudgingStats())
-    assert ctx.sibling_room == {NEMOTRON: 800, DECIDER_SIBLING: 800, QWEN: 10}
+    assert ctx.sibling_room == {NEMOTRON: 800, DECIDER_SIBLING: 800, QWEN: 10, KIMI: 800}
 
 
 def test_queued_packets_of_a_removed_sibling_are_let_go_and_its_answers_stay():

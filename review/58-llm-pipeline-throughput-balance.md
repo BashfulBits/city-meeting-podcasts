@@ -1866,3 +1866,26 @@ takes a bounded wait; with the share at its limit it spends the day). **Deploy.*
 the Worker; a route already pinned at 800 stays pinned until the next reset, so the rows blocked
 by the 2026-12-02 event clear at 00:00 UTC. **Revert.** Revert the commit; no schema changed and
 the ledger values written by the old rule are ordinary rows.
+
+**Update 2026-12-27: Kimi K3.2 Flash joins the `secondary` sibling pool.** Qwen's daily token cap
+(179,755 of 180,000 used when checked, 101 Qwen jobs queued) left queued judge questions waiting for
+days. Candidates were asked the 158 labelled questions of the second #3246 set directly, with the
+stack's own prompt and schema; stored answers served for the current judges. Stratum-weighted
+accuracy, lenient / strict label cut:
+
+| Judge | Accuracy | Bad items caught | Differs from Gemini |
+|---|---|---|---|
+| Kimi K3.2 Flash | 0.86 / 0.82 | 0.98 / 0.78 | 0.18 |
+| Nemotron (primary sibling) | 0.82 / 0.81 | 0.89 / 0.75 | 0.17 |
+| Qwen3.8 (137 answered) | 0.75 / 0.70 | 0.70 / 0.58 | 0.24 |
+
+Kimi against Qwen: +0.10 lenient (95% interval -0.01 to +0.23) and +0.11 strict (0.00 to +0.24);
+against Nemotron about even. Limits of the test: only the 60 tag questions separate judges much
+(nearly all moment items are good), the calls did not go through the dispatcher, and the route had
+no production history. Kimi left 21 of 160 questions unanswered on the first pass and answered all
+on one re-ask. Qwen stays in the pool. The pool still judges only what Nemotron cannot, and subjects
+that already have a recorded or pending sibling keep it, so queued Qwen packets are not moved.
+Also tried, and not added: Reflection Beam (strict 0.69, daily limit used by chapter locator),
+Intellect-4 (rate-limited); DeepSeek V4.1 Flash and GLM 5.3 Flash are the adjudicators. MiniMax M3.1
+Flash and Step 5 timed out, and Mistral Large 4, Ling 3.2 Flash, ERNIE 5.5 Flash and Hy4 Flash were
+refused as retired or not free.

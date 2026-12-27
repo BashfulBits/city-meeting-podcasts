@@ -625,15 +625,20 @@ class TestJudgePools:
         # The anchor is Google, so a non-Google sibling slot must exist for its subjects.
         assert load_families()["gemini/gemini-decision-1"] == "google"
         # review/58 12.6: Gemma left (a Google sibling can never judge beside a Google anchor);
-        # Nemotron is the primary sibling; the Decider and Qwen3.8 judge what Nemotron produced.
+        # Nemotron is the primary sibling; the Decider, Qwen3.8, Kimi judge what Nemotron produced.
         assert sibling.models == (
             "openrouter/nvidia/nemotron-3.5-super-vl:free",
             "perplexity/pplx-decider-v1.3",
             "qwen/qwen3.8-27b",
+            "kimi-k3.2-flash",
         )
         assert sibling.slot_models == {
             "primary": ("openrouter/nvidia/nemotron-3.5-super-vl:free",),
-            "secondary": ("perplexity/pplx-decider-v1.3", "qwen/qwen3.8-27b"),
+            "secondary": (
+                "perplexity/pplx-decider-v1.3",
+                "qwen/qwen3.8-27b",
+                "kimi-k3.2-flash",
+            ),
         }
         assert set(lanes["judge:adjudicator"].models) == {
             "zai/glm-5.3-flash",
@@ -645,7 +650,7 @@ class TestJudgePools:
             assert lanes[purpose].backup_models == ()
         families = load_families()
         sibling_families = {families[m] for m in sibling.models}
-        assert sibling_families == {"nvidia", "qwen"}  # two families, neither Google
+        assert sibling_families == {"nvidia", "qwen", "moonshot"}  # none Google
         adjudicators = {families[m] for m in lanes["judge:adjudicator"].models}
         assert len(adjudicators) == 2 and not adjudicators & {
             families[m] for m in (*sibling.models, *sibling.eligible_models)
