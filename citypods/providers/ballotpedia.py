@@ -241,9 +241,13 @@ class BallotpediaProvider:
                 response = session.get(url, timeout=DEFAULT_TIMEOUT)
             except requests.RequestException as exc:
                 raise ProviderError(f"GET {url} failed: {exc}") from exc
-            if response.status_code >= 400:
+            # Ballotpedia's firewall answers some networks (GitHub's runners) with an empty
+            # 202 bot challenge. Only a 200 is the page; anything else is not an empty roster.
+            if response.status_code != 200:
+                challenge = response.headers.get("x-amzn-waf-action") == "challenge"
                 raise ProviderError(
-                    f"GET {url} returned {response.status_code}",
+                    f"GET {url} returned {response.status_code}"
+                    + (" (bot challenge)" if challenge else ""),
                     status_code=response.status_code,
                 )
             page_url = getattr(response, "url", None) or url
