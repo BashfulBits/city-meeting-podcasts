@@ -2,10 +2,12 @@ name: City logo reviews
 
 # Manual dispatch refreshes and publishes the selected city logos (a list, or `all`). A monthly
 # schedule checks every city in the catalog; unchanged proposals skip B2 uploads. Closing a
-# `city-logo` review issue reads its checked boxes and opens a PR with the approved manifest
-# change. Both paths run with least privilege and verify the maintainer permission first. A
-# dispatch with `issue_number` retries apply for a closed review issue; if the retry still fails,
-# the workflow comments the error and reopens the issue so the reviewer sees it.
+# `city-logo` review issue reads its checked boxes and adds the approval to the single open
+# approval PR (`feat/city-logo-approvals`), creating it when none is open. Apply runs share one
+# concurrency group so they never push the branch at the same time. Both paths run with least
+# privilege and verify the maintainer permission first. A dispatch with `issue_number` retries
+# apply for a closed review issue; if the retry still fails, the workflow comments the error and
+# reopens the issue so the reviewer sees it.
 
 on:
   schedule:
@@ -29,8 +31,8 @@ permissions: {}
 
 concurrency:
   group: >-
-    city-logo-${{ github.event_name == 'issues' && github.event.issue.number ||
-    github.event_name == 'workflow_dispatch' && (inputs.city || inputs.issue_number) || 'monthly' }}
+    city-logo-${{ github.event_name == 'workflow_dispatch' && inputs.city ||
+    github.event_name == 'schedule' && 'monthly' || 'approvals' }}
   cancel-in-progress: false
 
 jobs:
@@ -112,6 +114,7 @@ jobs:
           ISSUE_NUMBER: ${{ github.event_name == 'workflow_dispatch' && inputs.issue_number || github.event.issue.number }}
           ISSUE_URL: ${{ github.event_name == 'workflow_dispatch' && format('https://github.com/{0}/issues/{1}', github.repository, inputs.issue_number) || github.event.issue.html_url }}
           REPOSITORY: ${{ github.repository }}
+          APPROVAL_BRANCH: feat/city-logo-approvals
           B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
@@ -128,9 +131,44 @@ jobs:
               exit 0
               ;;
           esac
+          BRANCH="$APPROVAL_BRANCH"
+          git fetch origin main:refs/remotes/origin/main --quiet
+          git show origin/main:citypods/assets/logos/manifest.json > base-manifest.json
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            git fetch origin "$BRANCH:refs/remotes/origin/$BRANCH" --quiet
+            git switch --force-create "$BRANCH" "origin/$BRANCH"
+            python - base-manifest.json <<'PY'
+          import json
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          path = Path("citypods/assets/logos/manifest.json")
+          manifest = json.loads(path.read_text(encoding="utf-8"))
+          base = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          changed = False
+          for key, entry in (base.get("logos") or {}).items():
+              if not isinstance(entry, dict):
+                  continue
+              if key not in manifest.setdefault("logos", {}):
+                  manifest["logos"][key] = entry
+                  changed = True
+              image = str(entry.get("image") or "")
+              if image and not Path(image).exists():
+                  Path(image).parent.mkdir(parents=True, exist_ok=True)
+                  raw = subprocess.check_output(["git", "show", f"origin/main:{image}"])
+                  Path(image).write_bytes(raw)
+                  changed = True
+          if changed:
+              path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          PY
+          else
+            git switch --force-create "$BRANCH"
+          fi
           gh api "repos/$REPOSITORY/issues/$ISSUE_NUMBER" --jq .body > issue-body.md
           if ! PYTHONPATH=. python scripts/refresh_city_logos.py apply-review \
             --body-file issue-body.md --actor "$ACTOR" --issue-url "$ISSUE_URL" \
+            --base-manifest base-manifest.json \
             --result-file apply-result.json --pr-body-file pr-body.md > apply.log 2>&1; then
             cat apply.log
             FAILURE=$(tail -c 1200 apply.log)
@@ -145,10 +183,9 @@ jobs:
           ENTITY=$(jq -r .entity apply-result.json)
           OPTION=$(jq -r .option apply-result.json)
           DUOTONE=$(jq -r .duotone apply-result.json)
-          BRANCH=$(jq -r .branch apply-result.json)
+          TITLE=$(jq -r .title apply-result.json)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch --force-create "$BRANCH"
           git add citypods/assets/logos
           if git diff --cached --quiet; then
             gh issue comment "$ISSUE_NUMBER" --body \
@@ -159,19 +196,12 @@ jobs:
           git diff --cached --check
           git commit -m "feat: approve city logo for ${ENTITY}"
           gh auth setup-git
-          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
-            git fetch origin "$BRANCH:refs/remotes/origin/$BRANCH"
-            LEASE="refs/heads/$BRANCH:$(git rev-parse "refs/remotes/origin/$BRANCH")"
-            git push --force-with-lease="$LEASE" origin "HEAD:refs/heads/$BRANCH"
-          else
-            git push origin "HEAD:refs/heads/$BRANCH"
-          fi
-          PR_TITLE="Update city logo: ${ENTITY}"
+          git push origin "HEAD:refs/heads/$BRANCH"
           PR_URL=$(gh pr list --head "$BRANCH" --state open --json url --jq '.[0].url' 2>/dev/null || true)
           if [ -z "$PR_URL" ] || [ "$PR_URL" = "null" ]; then
-            PR_URL=$(gh pr create --base main --head "$BRANCH" --title "$PR_TITLE" --body-file pr-body.md)
+            PR_URL=$(gh pr create --base main --head "$BRANCH" --title "$TITLE" --body-file pr-body.md)
           else
-            gh pr edit "$PR_URL" --title "$PR_TITLE" --body-file pr-body.md >/dev/null
+            gh pr edit "$PR_URL" --title "$TITLE" --body-file pr-body.md >/dev/null
           fi
           gh issue edit "$ISSUE_NUMBER" --remove-label "needs:logo-review" || true
           gh issue comment "$ISSUE_NUMBER" --body \

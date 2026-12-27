@@ -38,13 +38,18 @@ Flow:
    their `needs:logo-review` label.
 3. **Approve.** The maintainer ticks one logo option and optionally the duotone box, then
    closes the review issue. The **City logo reviews** workflow then runs
-   `apply-review --body-file <issue-body.md>`, opens or updates the
-   `feat/city-logo-<entity>` PR with the manifest and logo change, and comments the PR link on
-   the issue. The approval PR body embeds normal and duotone covers rendered from the approved
-   logo (`pr-cover-normal.jpg`, `pr-cover-duotone.jpg`) so the reviewer sees the result before
-   merge. After the PR opens, the workflow removes the `needs:logo-review` label from the
-   review issue. Locally, `apply-review <key> --body-file <issue-body.md>` does the same
-   without opening a PR. Until then, the active logo or legacy seal stays unchanged.
+   `apply-review --body-file <issue-body.md> --base-manifest <main manifest>`, adds the logo
+   and manifest entry to the single shared approval branch `feat/city-logo-approvals`, and
+   creates or updates its one open PR, then comments the PR link on the issue. Apply runs
+   share one concurrency group, so they never push the branch at the same time. If the branch
+   exists, the workflow starts from it and also brings in logo entries already merged on
+   `main`, so later approvals do not conflict with earlier merges. The PR title and body list
+   every pending or changed approval, and the body embeds normal and duotone covers rendered
+   from the approved logo for each of them (`pr-cover-normal.jpg`, `pr-cover-duotone.jpg`) so
+   the reviewer sees the result before merge. After the PR opens or updates, the workflow
+   removes the `needs:logo-review` label from the review issue. Locally, `apply-review <key>
+   --body-file <issue-body.md>` does the same without opening a PR. Until then, the active logo
+   or legacy seal stays unchanged.
 
    To retry a failed apply on a closed review issue, run the **City logo reviews** workflow
    with `issue_number` set to that issue and leave `city` empty. If the retry still fails, the

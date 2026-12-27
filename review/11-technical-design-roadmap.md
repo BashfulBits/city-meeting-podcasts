@@ -1342,7 +1342,10 @@ colors, seals, and logos (for example official site metadata, OpenGraph icons, m
 Wikipedia/Commons, and operator-provided overrides), while keeping the committed entity config as the
 source of truth for published branding. The review-first logo tool (`citypods/city_logos.py`,
 `citypods/logo_review_issues.py`, `scripts/refresh_city_logos.py`) now covers the onboarding and
-source-change logo pass with three method options, cover previews, and linked GitHub sub-issues.
+source-change logo pass with four method options (including Wikipedia/Commons seal search),
+cover previews, and linked GitHub sub-issues. Pending approvals collect on one shared
+`feat/city-logo-approvals` PR with review links and normal/duotone covers for every pending or
+changed logo, so separate approvals do not conflict on the logo manifest.
 
 **Pluggable inference-execution backend (compute offload).** *Problem:* heavy inference — transcription,
 forced alignment, diarization, and (Phase R) text inference for summaries, topic tags, and soundbite

@@ -2876,6 +2876,8 @@ def test_llm_worker_health_report_runs_once_daily():
 
 
 def test_city_logo_workflow_publishes_selected_city_and_applies_closed_review():
+    from citypods.logo_review_issues import approval_branch
+
     wf = yaml.safe_load((WORKFLOWS / "city-logos.yml").read_text())
     triggers = _on(wf)
     assert set(triggers) == {"schedule", "workflow_dispatch", "issues"}
@@ -2889,6 +2891,8 @@ def test_city_logo_workflow_publishes_selected_city_and_applies_closed_review():
     assert inputs["city"]["required"] is False
     assert inputs["issue_number"]["required"] is False
     assert "'monthly'" in wf["concurrency"]["group"]
+    assert "'approvals'" in wf["concurrency"]["group"]
+    assert "inputs.issue_number" not in wf["concurrency"]["group"]
 
     publish = wf["jobs"]["publish"]
     assert publish["permissions"] == {"contents": "read", "issues": "write"}
@@ -2929,16 +2933,25 @@ def test_city_logo_workflow_publishes_selected_city_and_applies_closed_review():
     assert env["EVENT_NAME"] == "${{ github.event_name }}"
     assert "inputs.issue_number" in env["ISSUE_NUMBER"]
     assert "inputs.issue_number" in env["ISSUE_URL"]
+    assert env["APPROVAL_BRANCH"] == approval_branch()
     run = apply_step["run"]
     assert "collaborators/$ACTOR/permission" in run
     assert "apply-review" in run
+    assert "--base-manifest base-manifest.json" in run
     assert "--result-file apply-result.json" in run
     assert "--pr-body-file pr-body.md" in run
     assert "apply.log" in run and "tail -c 1200 apply.log" in run
     assert "gh issue comment" in run and '"$FAILURE"' in run
     assert 'if [ "$EVENT_NAME" = "workflow_dispatch" ]; then' in run
     assert 'gh issue reopen "$ISSUE_NUMBER"' in run
+    assert "git fetch origin main:refs/remotes/origin/main" in run
+    assert "git show origin/main:citypods/assets/logos/manifest.json" in run
+    assert 'if git ls-remote --exit-code --heads origin "$BRANCH"' in run
+    assert 'git switch --force-create "$BRANCH" "origin/$BRANCH"' in run
     assert "gh auth setup-git" in run
-    assert "jq -r .branch apply-result.json" in run
+    assert "jq -r .title apply-result.json" in run
+    assert 'git push origin "HEAD:refs/heads/$BRANCH"' in run
+    assert 'gh pr list --head "$BRANCH"' in run
     assert '--remove-label "needs:logo-review"' in run
     assert "gh pr create" in run and "--body-file pr-body.md" in run
+    assert "gh pr edit" in run and '--title "$TITLE"' in run

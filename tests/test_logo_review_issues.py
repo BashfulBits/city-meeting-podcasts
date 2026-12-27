@@ -11,14 +11,18 @@ from PIL import Image, ImageDraw
 
 from citypods.city_logos import LogoStore, LogoSubject, decode_image
 from citypods.logo_review_issues import (
+    APPROVAL_BRANCH,
     GitHubClient,
     apply_review_body,
     approval_branch,
     approval_pr_body,
+    approval_pr_title,
     close_superseded_review_issues,
+    entry_cover_stamp,
     find_review_marker,
     hydrate_proposal_from_storage,
     parse_issue_body,
+    pending_approval_entries,
     proposal_digest,
     publish_proposal,
     render_approval_previews,
@@ -574,17 +578,18 @@ def test_apply_review_cli_builds_pr_body_with_approved_cover_previews(tmp_path, 
     assert code == 0
     result = json.loads(result_file.read_text())
     assert result["entity"] == "fort-worth-tx"
-    assert result["branch"] == approval_branch("fort-worth-tx")
+    assert result["branch"] == approval_branch()
     assert result["duotone"] is True
-    assert set(result["covers"]) == {"normal", "duotone"}
-    assert result["covers"]["normal"].endswith(
-        "/logo-reviews/fort-worth-tx/20261226T120000/pr-cover-normal.jpg"
-    )
-    assert result["covers"]["duotone"].endswith(
-        "/logo-reviews/fort-worth-tx/20261226T120000/pr-cover-duotone.jpg"
-    )
     manifest = json.loads(fresh_store.manifest_path.read_text())
     entry = manifest["logos"]["city-of-fort-worth-tx"]
+    stamp = entry_cover_stamp(entry)
+    assert set(result["covers"]) == {"normal", "duotone"}
+    assert result["covers"]["normal"].endswith(
+        f"/logo-reviews/fort-worth-tx/{stamp}/pr-cover-normal.jpg"
+    )
+    assert result["covers"]["duotone"].endswith(
+        f"/logo-reviews/fort-worth-tx/{stamp}/pr-cover-duotone.jpg"
+    )
     assert entry["duotone"] is True
     assert fresh_store.image_path(entry).exists()
 
@@ -599,6 +604,101 @@ def test_apply_review_cli_builds_pr_body_with_approved_cover_previews(tmp_path, 
         duotone=True,
         cover_urls=result["covers"],
     )
+
+
+def test_approval_branch_is_shared_for_every_city():
+    assert approval_branch() == APPROVAL_BRANCH == "feat/city-logo-approvals"
+
+
+def test_pending_approval_entries_and_title_cover_added_and_changed_entries():
+    base = {
+        "logos": {
+            "a": {"entity": "a-tx", "duotone": False},
+            "b": {"entity": "b-tx", "duotone": False},
+        }
+    }
+    head = {
+        "logos": {
+            "a": {"entity": "a-tx", "duotone": False},
+            "b": {"entity": "b-tx", "duotone": True},
+            "c": {"entity": "c-tx", "duotone": False},
+        }
+    }
+    entries = pending_approval_entries(base, head)
+    assert [entry["entity"] for entry in entries] == ["b-tx", "c-tx"]
+    assert approval_pr_title(entries) == "Update city logos: b-tx, c-tx"
+    assert approval_pr_title(entries[1:]) == "Update city logo: c-tx"
+    assert approval_pr_title([]) == "Update city logo"
+
+
+def test_apply_review_cli_lists_all_pending_approvals_with_base_manifest(tmp_path, monkeypatch):
+    store, _subj, proposal, _pdir = make_proposal(tmp_path)
+    storage = FakeStorage()
+    github = FakeGitHub()
+    publish_proposal(store, proposal["entity"], storage=storage, github=github, now=NOW)
+    checked = github.created[0]["body"].replace(
+        "- [ ] Option 2 \u2014 site_metadata", "- [x] Option 2 \u2014 site_metadata"
+    )
+    body_file = tmp_path / "issue-body.md"
+    body_file.write_text(checked, encoding="utf-8")
+    result_file = tmp_path / "apply-result.json"
+    pr_body_file = tmp_path / "pr-body.md"
+    existing = {
+        "key": "city-of-austin-tx",
+        "entity": "austin-tx",
+        "image": "citypods/assets/logos/city-of-austin-tx.png",
+        "method": "site_crawl",
+        "approval_ref": "https://github.com/example/repo/issues/8",
+        "approved_at": "2026-12-26T11:00:00+00:00",
+        "option": 1,
+        "duotone": False,
+    }
+    base_manifest = tmp_path / "base-manifest.json"
+    base_manifest.write_text(json.dumps({"version": 1, "logos": {}}), encoding="utf-8")
+
+    fresh_root = tmp_path / "fresh"
+    fresh_store = LogoStore(fresh_root)
+    fresh_store.logo_dir.mkdir(parents=True, exist_ok=True)
+    fresh_store.image_path(existing).write_bytes(logo_png(300, "#123456"))
+    fresh_store.manifest_path.write_text(
+        json.dumps({"version": 1, "logos": {existing["key"]: existing}}), encoding="utf-8"
+    )
+    monkeypatch.setattr(cli, "LogoStore", lambda *args, **kwargs: fresh_store)
+    monkeypatch.setattr(cli, "b2_from_env", lambda: storage)
+    issue_url = "https://github.com/example/repo/issues/10"
+    code = cli.main(
+        [
+            "apply-review",
+            "--body-file",
+            str(body_file),
+            "--actor",
+            "reviewer",
+            "--issue-url",
+            issue_url,
+            "--base-manifest",
+            str(base_manifest),
+            "--result-file",
+            str(result_file),
+            "--pr-body-file",
+            str(pr_body_file),
+        ]
+    )
+    assert code == 0
+    result = json.loads(result_file.read_text())
+    assert result["branch"] == APPROVAL_BRANCH
+    assert result["title"] == "Update city logos: austin-tx, fort-worth-tx"
+    manifest = json.loads(fresh_store.manifest_path.read_text())
+    assert set(manifest["logos"]) == {"city-of-austin-tx", "city-of-fort-worth-tx"}
+    pr_body = pr_body_file.read_text()
+    assert existing["approval_ref"] in pr_body
+    assert issue_url in pr_body
+    assert result["covers"]["normal"] in pr_body
+    assert result["covers"]["duotone"] in pr_body
+    austin_stamp = entry_cover_stamp(existing)
+    assert austin_stamp == "20261226T110000"
+    assert f"logo-reviews/austin-tx/{austin_stamp}/pr-cover-normal.jpg" in pr_body
+    assert f"logo-reviews/austin-tx/{austin_stamp}/pr-cover-duotone.jpg" in pr_body
+    assert "### austin-tx" in pr_body and "### fort-worth-tx" in pr_body
 
 
 def test_approval_previews_use_city_duotone_scheme(tmp_path):
