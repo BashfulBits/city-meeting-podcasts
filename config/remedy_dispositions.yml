@@ -10,6 +10,14 @@ rules:
   decided_at: '2026-12-26'
   rationale: Spanish-language copies are kept out of the English feeds by maintainer decision.
   approval_ref: review/san-antonio-coverage-2026-12.md
+# The coverage review's other confirmed exclusions: ceremonies, test rows and two non-meeting
+# programs. Recorded only in prose, they stayed audit findings (GH#3582).
+- source_key: 9a896aa4d045
+  pattern: '^ceremonial\b|\b(swearing[- ]in|inauguration)\b|^test$|^san antonio 311\b|^special live q ?&? ?a$'
+  disposition: excluded
+  decided_at: '2026-12-26'
+  rationale: Ceremonies, test recordings and non-meeting programs are not meetings.
+  approval_ref: review/san-antonio-coverage-2026-12.md
 dispositions:
 - source_key: 3b7588310856
   body: Animal Shelter Advisory Committee on 2020-07-23 2:00 PM
