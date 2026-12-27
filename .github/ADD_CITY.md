@@ -67,9 +67,12 @@ The review issue has one checkbox per logo option and one `Convert logo to duoto
 The banner always shows the city name and the feed-title part without it; light logos are shown
 on a brand-color tile so they stay visible. Duotone turns the logo into a two-color logo with
 the city's palette, while the normal banner uses detected logo colors. Tick one option and close the review issue
-to let the workflow apply it and open an approval PR. The PR body shows normal and duotone
-cover previews rendered from the approved logo, and the workflow removes the
-`needs:logo-review` label from the review issue. If apply fails, dispatch the **City logo
+to let the workflow add it to the single open logo approval PR (branch
+`feat/city-logo-approvals`). A new approval updates that same PR instead of opening a
+conflicting one. The PR title and body list every pending or changed approval, and the body
+shows normal and duotone cover previews rendered from the approved logo for each one. The
+workflow removes the `needs:logo-review`
+label from the review issue. If apply fails, dispatch the **City logo
 reviews** workflow with the review issue number in `issue_number` to retry; a retry that still
 fails comments the error and reopens the issue. You can also approve from the issue body
 with `apply-review`, or approve locally with `--option <number|method>` and optional

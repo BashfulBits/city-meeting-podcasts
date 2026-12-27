@@ -33,9 +33,12 @@ from citypods.http import make_session
 from citypods.logo_review_issues import (
     GitHubClient,
     apply_review_body,
+    approval_batch_pr_body,
     approval_branch,
     approval_pr_body,
-    find_review_marker,
+    approval_pr_title,
+    entry_cover_stamp,
+    pending_approval_entries,
     publish_proposal,
     render_approval_previews,
 )
@@ -237,6 +240,9 @@ def _cmd_publish(args) -> int:
 
 def _cmd_apply_review(args) -> int:
     body = Path(args.body_file).read_text(encoding="utf-8")
+    base_manifest = None
+    if getattr(args, "base_manifest", None):
+        base_manifest = json.loads(Path(args.base_manifest).read_text(encoding="utf-8"))
     store = LogoStore(work_dir=args.work_dir) if args.work_dir else LogoStore()
     storage = b2_from_env()
     result = apply_review_body(
@@ -249,16 +255,27 @@ def _cmd_apply_review(args) -> int:
     )
     entry = result["entry"]
     decision = result["decision"]
-    covers: dict[str, str] = {}
+    if base_manifest is not None:
+        entries = pending_approval_entries(base_manifest, store.load_manifest())
+    else:
+        entries = [entry]
+    title = approval_pr_title(entries)
+    covers_by_key: dict[str, dict[str, str]] = {}
     if storage is not None:
-        marker = find_review_marker(body) or {}
-        stamp = str(marker.get("stamp") or "approval")
-        try:
-            subject = _find_subject(str(entry.get("entity") or entry.get("key") or ""))
-            covers = render_approval_previews(store, subject, entry, storage, stamp=stamp)
-        except Exception as exc:
-            print(f"warning: could not render approval covers: {exc}", file=sys.stderr)
-    entity = str(entry.get("entity") or "")
+        for pending in entries:
+            pending_key = str(pending.get("key") or pending.get("entity") or "")
+            try:
+                subject = _find_subject(str(pending.get("entity") or pending_key))
+                pending_covers = render_approval_previews(
+                    store, subject, pending, storage, stamp=entry_cover_stamp(pending)
+                )
+            except Exception as exc:
+                print(f"warning: could not render approval covers: {exc}", file=sys.stderr)
+                continue
+            if pending_covers:
+                covers_by_key[pending_key] = pending_covers
+    current_key = str(entry.get("key") or entry.get("entity") or "")
+    covers = covers_by_key.get(current_key, {})
     if args.result_file:
         payload = {
             "entity": entry.get("entity"),
@@ -268,19 +285,23 @@ def _cmd_apply_review(args) -> int:
             "source_url": entry.get("source_url"),
             "option": decision["option"],
             "duotone": bool(decision["duotone"]),
-            "branch": approval_branch(entity),
+            "branch": approval_branch(),
+            "title": title,
             "covers": covers,
         }
         Path(args.result_file).write_text(
             json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
     if args.pr_body_file:
-        text = approval_pr_body(
-            args.issue_url or "",
-            option=decision["option"],
-            duotone=bool(decision["duotone"]),
-            cover_urls=covers,
-        )
+        if base_manifest is not None:
+            text = approval_batch_pr_body(entries, covers_by_key=covers_by_key)
+        else:
+            text = approval_pr_body(
+                args.issue_url or "",
+                option=decision["option"],
+                duotone=bool(decision["duotone"]),
+                cover_urls=covers,
+            )
         Path(args.pr_body_file).write_text(text, encoding="utf-8")
     print(f"approved {entry['entity']} [{entry['key']}]: {entry['image']}")
     print(f"method: {entry.get('method', '')}")
@@ -364,6 +385,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--actor", default="operator")
     p.add_argument("--result-file", help="write the approved result as JSON")
     p.add_argument("--pr-body-file", help="write the approval PR body markdown")
+    p.add_argument(
+        "--base-manifest",
+        help="main-branch logo manifest JSON; lists every pending approval and its covers",
+    )
     p.set_defaults(func=_cmd_apply_review)
     return ap
 
