@@ -1,4 +1,172 @@
 {
   "version": 1,
-  "logos": {}
+  "logos": {
+    "city-of-denton-tx": {
+      "key": "city-of-denton-tx",
+      "entity": "denton-tx",
+      "image": "citypods/assets/logos/city-of-denton-tx.png",
+      "method": "logo_cdn",
+      "source_url": "https://res.cloudinary.com/micronetonline/image/upload/c_crop,h_1203,w_2458,x_0,y_0/v1647965003/tenants/36e01631-88ff-499f-96a0-2b26d0d14323/af6d54f3458943d78ba88f26f102d800/DentonTX.png",
+      "source_page_url": "https://members.3cma.org/directory/Details/city-of-denton-885818",
+      "source_sha256": "6a348b333532154a1a2c8d55ded0cf2d31ea7ce7a8de85466d2faadbc9d0a4ac",
+      "sha256": "54439323aaa7551d8e711d605afed1d5b3f21afa153ac00dbabcd87583ecba4e",
+      "dhash": "1136565949572c2a",
+      "color_signature": "b2c4e0,87a5d1,fcffff,f5fdff,91add5,90a2cb,f9edf0,fee8ea,c9e0f3,c4a2ba,e46272,e66171,c2d0e6,a6bcdd,b6c7e2,acc2e0",
+      "width": 2458,
+      "height": 1201,
+      "kind": "raster",
+      "approved_at": "2026-12-27T04:01:58+00:00",
+      "approved_by": "BashfulBits",
+      "approval_ref": "https://github.com/BashfulBits/city-meeting-podcasts/issues/3651",
+      "duotone": false,
+      "similar_search": {
+        "attempted": true,
+        "reason": "small",
+        "threshold_px": 400,
+        "seed": {
+          "source_url": "https://cdn.brandfetch.io/idGosSn4YH/w/512/h/512/fallback/lettermark/icon.webp?c=1ax1798426504528bfumLaCV7mzz6P22kC",
+          "width": 200,
+          "height": 200,
+          "dhash": "3089365949351008"
+        },
+        "matched": {
+          "source_url": "https://res.cloudinary.com/micronetonline/image/upload/c_crop,h_1203,w_2458,x_0,y_0/v1647965003/tenants/36e01631-88ff-499f-96a0-2b26d0d14323/af6d54f3458943d78ba88f26f102d800/DentonTX.png",
+          "width": 2458,
+          "height": 1201,
+          "dhash": "1136565949572c2a",
+          "kind": "raster"
+        },
+        "origin": "web_image_search",
+        "match_count": 2,
+        "web_results": 30,
+        "web_checked": [
+          {
+            "url": "https://www.cityofdenton.com/ImageRepository/Document?documentId=7598",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://www.cityofdenton.com/ImageRepository/Document?documentID=5904",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://assets.simpleviewinc.com/simpleview/image/upload/c_pad,f_png,h_587,q_60,w_877/v1/clients/denton/City_of_Denton_Logo_40b3443d-2507-4420-975f-0184f5460e3b.png",
+            "status": "matched"
+          },
+          {
+            "url": "https://res.cloudinary.com/micronetonline/image/upload/c_crop,h_1203,w_2458,x_0,y_0/v1647965003/tenants/36e01631-88ff-499f-96a0-2b26d0d14323/af6d54f3458943d78ba88f26f102d800/DentonTX.png",
+            "status": "matched"
+          },
+          {
+            "url": "https://dfwbgh.org/wp-content/uploads/2018/06/city-of-denton-logo.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://pbs.twimg.com/profile_images/1158389584524447745/6H1cHQGn_400x400.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://images.seeklogo.com/logo-png/34/1/denton-tx-logo-png_seeklogo-348903.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://ilsr.org/wp-content/uploads/2013/06/cityofdentonlogo-1.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.laserfiche.com/wp-content/uploads/2014/09/CS-Government-CityofDenton.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://assets.isu.pub/document-structure/230110175233-78fdadc5d5aa5f4090f5fc52fbce7306/v1/1b95fa074c433893abd39ed9e19284c3.jpeg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://explore-denton-texas.com/wp-content/uploads/2025/01/Denton.png",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://voiceofdenton.com/images/2020/03/file-12.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://static.wixstatic.com/media/939f62_c10381e648214afaa897ea4839fd30bf~mv2.png/v1/fill/w_980,h_980,al_c,q_90,usm_0.66_1.00_0.01,enc_avif,quality_auto/City of Denton.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://linktr.ee/og/image/cityofdenton.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://mlsvc01-prod.s3.amazonaws.com/e4514739301/16f7dc61-96c1-46a7-b0f8-ec1be1c09de9.png?ver=1669837293000",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://iconape.com/wp-content/files/kb/249139/png/denton-tx-logo.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://upload.wikimedia.org/wikipedia/en/thumb/5/56/Dentontexasseal.png/252px-Dentontexasseal.png",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://dentonfire.galls.com/photos/partners/DENTONFIRE/HOME1.PNG",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.votedenton.gov/wp-content/uploads/2023/02/footer-seal.png",
+            "status": "not_larger"
+          },
+          {
+            "url": "https://media.licdn.com/dms/image/v2/D5622AQGuhMV60dpb4g/feedshare-shrink_2048_1536/feedshare-shrink_2048_1536/0/1719856187007?e=2147483647&v=beta&t=A0gOa8qfGEeaRSxgIYvPfek-9w7nyOFhF5oda9azrao",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://media.nbcdfw.com/2021/08/city-of-denton-generic.jpg?quality=85&strip=all&resize=1200%2C675",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.crwflags.com/fotw/images/u/us-txden.gif",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://ih1.redbubble.net/image.4462027344.2447/bg,f8f8f8-flat,750x,075,f-pad,750x1000,f8f8f8.u9.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://www.shutterstock.com/image-vector/flag-denton-texas-usa-realistic-600nw-2147949941.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://media.licdn.com/dms/image/C510BAQFqvy0Z6BubQA/company-logo_200_200/0/1519856997223?e=2147483647&v=beta&t=M-HuRjMqYItzHh8lB0VuXxvOn48Gju5V69C76NHGdKI",
+            "status": "download_failed"
+          },
+          {
+            "url": "https://bloximages.newyork1.vip.townnews.com/dentonrc.com/content/tncms/assets/v3/editorial/b/b2/bb2a8552-8f9f-5cf0-b496-82a8d3a5b603/658e0d317dafe.image.jpg?crop=1662%2C873%2C0%2C187&resize=1200%2C63",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://reciteme.com/us/wp-content/uploads/sites/2/2024/07/City-of-Denton-Launch-Blog-Thumbnail.png",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://bloximages.newyork1.vip.townnews.com/dentonrc.com/content/tncms/assets/v3/editorial/b/2b/b2b9f278-0691-50ea-81da-01048a9aa774/61e8adc20c30a.image.jpg?resize=751%2C500",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://merjedesign.com/wp-content/uploads/2022/11/NEW-denton2.jpg",
+            "status": "not_similar"
+          },
+          {
+            "url": "https://lookaside.fbsbx.com/lookaside/crawler/media/?media_id=326380786190522",
+            "status": "download_failed"
+          }
+        ],
+        "distance": 3,
+        "upgraded": true
+      },
+      "small": false,
+      "option": 1,
+      "aspect_ratio": 2.047
+    }
+  }
 }
