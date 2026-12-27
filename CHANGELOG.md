@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **More migrated Swagit recordings download.** The Granicus archive fallback now also covers
+  Denton's 2009-2010 recordings and San Antonio's oldest ones, whose storage keys differ in shape.
+
 - **Clarify `decision` judge rubric (`prompt_version` `1` → `2`) and include `Agenda item:` at T1.**
   Aligns `supported` with real committee actions (excluding housekeeping non-actions such as
   adjournments, speaker-limit suspensions, and agenda readings, while not rejecting votes solely
