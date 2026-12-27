@@ -465,6 +465,7 @@ def test_empty_split_part_retries_on_alternate_model_and_adopts_anchors(tmp_path
     assert len(submitted) == 1
     assert submitted[0].inputs["llm_policy"].allowed_models == (
         NEMOTRON_LOCATOR_MODEL,
+        "deepseek/deepseek-v4-flash",
         "moonshotai/kimi-k3.1-pro",
         "reflection/beam-contributor",
     )
