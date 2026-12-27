@@ -1280,8 +1280,8 @@ Runs `transcript-asr` on Spot v5e without a person. `transcript-diarize` is stil
   `tpu_vm_setup.sh` and **deletes its own VM on every exit**. A failed boot leaves the end of its log
   in Cloud Logging (`citypods-tpu-boot`).
 * `scripts/compute/tpu_vm_agent.py`: runs `gcp_tpu_app` again and again, each run with a fresh state
-  directory, until a run claims nothing, the deadline is near, or something is wrong (a failed run,
-  or two runs that complete nothing). A run refused its first claim for budget is retried three
+  directory, until a run claims nothing, the deadline is near, or something is wrong (two runs
+  that complete nothing, or failed runs that continue through waits of 5, 10 and 20 minutes). A run refused its first claim for budget is retried three
   times, a minute apart, before the VM stops: the ledger write can also lose to another writer.
 * `citypods/compute/tpu_runs.py`: the run log, `state/tpu_dispatch.json` on R2. One row per VM: zone,
   commit, created/started/ended, why it ended, and items claimed, completed and failed.
@@ -1296,7 +1296,7 @@ Runs `transcript-asr` on Spot v5e without a person. `transcript-diarize` is stil
 | Date | before 2027-01-05 18:00 UTC; every VM stops by 23:00 UTC |
 | Budget | the ledger plus the dispatcher VMs' overhead and what running VMs may still spend leave at least 30 min under `gcp-tpu`'s cap |
 | Drained | 6 h since a VM found nothing to claim |
-| Failures | three failed VMs in a row hold creation for 24 h and turn the workflow run red |
+| Failures | three failed VMs in a row hold creation for 3 h and turn the workflow run red |
 
 The ledger is charged per claim, by dispatcher and hand-launched VMs alike. The run log adds what
 the dispatcher's VMs cost on top (install, state restore, idle and interrupted runs), and each VM's
