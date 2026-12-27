@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **San Antonio's 2013–2017 recordings download again.** Swagit redirects them to a storage
+  object that does not exist, so about 170 failed and would have been marked removed. They now
+  come from Granicus's archive host, which the media proxy Worker may also relay.
+
 - **Prevent judging probe starvation.** Mix judging probes at the front of each judge's packet
   queue instead of appending them to the tail, where backpressure and run caps truncated them on
   backlogged judges (`gemini/gemini-decision-1` and `openrouter/nvidia/nemotron-3.5-super-vl:free`).
