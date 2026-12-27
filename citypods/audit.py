@@ -95,11 +95,12 @@ from citypods.membership import (
 from citypods.models import City, Episode
 from citypods.providers.base import MEDIA_DEAD, ProviderError
 from citypods.records import (
+    PUBLISHER_ARCHIVE_AGE,
     RETRY_STALLED_AFTER,
     SETTLED_PERSISTENT_ATTEMPTS,
     SETTLED_TRANSIENT_ATTEMPTS,
+    audio_failure_settled,
     audio_retry_stalled,
-    materialize_settled,
     open_audio_failure,
 )
 from citypods.remedy_dispositions import (
@@ -622,16 +623,16 @@ def count_audio_failures(records: dict) -> tuple[int, int]:
     return deferred, dead
 
 
-def count_audio_failure_codes(records: dict) -> Counter[str]:
+def count_audio_failure_codes(records: dict, now: datetime | None = None) -> Counter[str]:
     """Open audio failures per error code, for the ``deferred-audio`` breakdown.
 
     Settled records are left out, matching the backlog count the breakdown explains.
     """
+    now = now or datetime.now(UTC)
     return Counter(
         code
         for rec in records.values()
-        if (code := open_audio_failure(rec))
-        and not materialize_settled(code, int((rec.get("audio") or {}).get("attempts") or 0))
+        if (code := open_audio_failure(rec)) and not audio_failure_settled(rec, now)
     )
 
 
@@ -674,15 +675,18 @@ def unique_audio_records(records_by_source: Mapping[str, dict]) -> dict[str, dic
     }
 
 
-def open_audio_examples(records_by_source: Mapping[str, dict]) -> dict[str, list[str]]:
+def open_audio_examples(
+    records_by_source: Mapping[str, dict], now: datetime | None = None
+) -> dict[str, list[str]]:
     """Source links for the most-retried open failures of each error code, for the tracker."""
+    now = now or datetime.now(UTC)
     found: dict[str, list[tuple[int, str, str]]] = {}
     for records in records_by_source.values():
         for uid, rec in records.items():
             code = open_audio_failure(rec)
             attempts = int((rec.get("audio") or {}).get("attempts") or 0)
             url = _redact_agenda_source_url(rec.get("video_url"))
-            if code and url.startswith("http") and not materialize_settled(code, attempts):
+            if code and url.startswith("http") and not audio_failure_settled(rec, now):
                 found.setdefault(code, []).append((-attempts, uid, url))
     return {
         code: [url for _attempts, _uid, url in sorted(rows)[:_AUDIO_EXAMPLES_PER_CODE]]
@@ -770,14 +774,10 @@ DEFERRED_AUDIO_STUCK_ATTEMPTS = 8
 AUDIO_SETTLED_CHECK = "deferred-audio-settled"
 
 
-def count_settled_deferred(records: dict) -> int:
-    """Failing records that are settled (:func:`materialize_settled`): not open backlog."""
-    return sum(
-        1
-        for rec in records.values()
-        if (code := open_audio_failure(rec))
-        and materialize_settled(code, int((rec.get("audio") or {}).get("attempts") or 0))
-    )
+def count_settled_deferred(records: dict, now: datetime | None = None) -> int:
+    """Failing records that are settled (:func:`audio_failure_settled`): not open backlog."""
+    now = now or datetime.now(UTC)
+    return sum(1 for rec in records.values() if audio_failure_settled(rec, now))
 
 
 def check_settled_audio(settled: list[tuple[str, int]]) -> Finding | None:
@@ -794,9 +794,10 @@ def check_settled_audio(settled: list[tuple[str, int]]) -> Finding | None:
         "(all)",
         AUDIO_SETTLED_CHECK,
         WARN,
-        f"{total} episode(s) keep failing audio materialization "
-        f"({SETTLED_PERSISTENT_ATTEMPTS}+ attempts, or {SETTLED_TRANSIENT_ATTEMPTS}+ for "
-        "rate limits, timeouts and truncations) and are now retried monthly: "
+        f"{total} episode(s) keep failing audio materialization and are not counted as backlog "
+        f"({SETTLED_PERSISTENT_ATTEMPTS}+ attempts, {SETTLED_TRANSIENT_ATTEMPTS}+ for rate "
+        "limits, timeouts and truncations, or a publisher error on a meeting over "
+        f"{PUBLISHER_ARCHIVE_AGE.days // 365} years old). They are still retried: "
         + ", ".join(f"{slug} ({count})" for slug, count in top if count)
         + ".",
     )
@@ -3176,7 +3177,7 @@ def audit_all(
     # can hold the same recording.
     counted = unique_audio_records({key: records_by_source[key] for key in slug_by_source})
     failures_by_source = {key: count_audio_failures(records) for key, records in counted.items()}
-    settled_by_source = {key: count_settled_deferred(records) for key, records in counted.items()}
+    settled_by_source = {k: count_settled_deferred(r, now) for k, r in counted.items()}
     deferred_total = sum(d for d, _ in failures_by_source.values())
     dead_total = sum(d for _, d in failures_by_source.values())
     dead = check_dead_audio_aggregate(deferred_total, dead_total, threshold=dead_threshold)
@@ -3185,16 +3186,19 @@ def audit_all(
     # Settled episodes are reported on their own and are not open backlog.
     open_by_source = {k: d - settled_by_source[k] for k, (d, _) in failures_by_source.items()}
     deferred_examples = [(slug_by_source[k], n) for k, n in open_by_source.items() if n > 0]
-    deferred_stuck = sum(count_stuck_deferred(r) for r in counted.values()) - sum(
-        settled_by_source.values()
+    deferred_stuck = sum(
+        count_stuck_deferred(
+            {uid: rec for uid, rec in r.items() if not audio_failure_settled(rec, now)}
+        )
+        for r in counted.values()
     )
     deferred = check_deferred_audio_aggregate(
         sum(open_by_source.values()),
         examples=deferred_examples,
         stuck=deferred_stuck,
         stalled=sum(audio_retry_stalled(rec, now) for r in counted.values() for rec in r.values()),
-        codes=sum((count_audio_failure_codes(r) for r in counted.values()), Counter()),
-        links=open_audio_examples(counted),
+        codes=sum((count_audio_failure_codes(r, now) for r in counted.values()), Counter()),
+        links=open_audio_examples(counted, now),
     )
     if deferred:
         findings.append(deferred)

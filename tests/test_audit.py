@@ -1858,3 +1858,33 @@ def test_audit_all_parses_a_shared_record_store_once(monkeypatch, tmp_path):
 
     audit_all(feeds, site_config={}, output_dir=tmp_path, now=NOW)
     assert len(loads) == 1
+
+
+def test_old_publisher_failures_stop_counting_as_backlog():
+    """Decided 2026-12-27 (#2781): nothing here can fix an old file the publisher will not serve."""
+    from citypods.audit import count_settled_deferred
+    from citypods.records import audio_failure_settled
+
+    now = datetime(2026, 12, 27, tzinfo=UTC)
+
+    def record(code, attempts, published):
+        return {"published": published, "audio": {"error": code, "attempts": attempts}}
+
+    settled = {
+        "old-500": record("source-http-500", 3, "2009-05-01T00:00:00+00:00"),
+        "old-403": record("rate_limited", 7, "2020-08-20T00:00:00+00:00"),
+    }
+    backlog = {
+        "brief-throttle": record("rate_limited", 2, "2009-05-01T00:00:00+00:00"),
+        "recent-500": record("source-http-500", 7, "2026-05-01T00:00:00+00:00"),
+        "old-but-ours": record("ffmpeg-error", 3, "2009-05-01T00:00:00+00:00"),
+        "undated": {"audio": {"error": "source-http-500", "attempts": 3}},
+    }
+    assert all(audio_failure_settled(rec, now) for rec in settled.values())
+    assert not any(audio_failure_settled(rec, now) for rec in backlog.values())
+    assert count_settled_deferred({**settled, **backlog}, now) == 2
+    assert count_audio_failure_codes({**settled, **backlog}, now) == {
+        "rate_limited": 1,
+        "source-http-500": 2,
+        "ffmpeg-error": 1,
+    }
