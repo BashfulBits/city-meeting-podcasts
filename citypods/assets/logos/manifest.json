@@ -1,4 +1,28 @@
 {
   "version": 1,
-  "logos": {}
+  "logos": {
+    "city-of-gainesville-tx": {
+      "key": "city-of-gainesville-tx",
+      "entity": "gainesville-tx",
+      "image": "citypods/assets/logos/city-of-gainesville-tx.png",
+      "method": "site_crawl",
+      "source_url": "https://www.gainesville.tx.us/ImageRepository/Document?documentID=12406",
+      "source_page_url": "https://www.gainesville.tx.us/",
+      "source_sha256": "850ac0e962fd3e71ac3e1d55173dd7663570d2fbdf3c8a36613192fa336db72f",
+      "sha256": "f9b22646b4e9c258efb7d5b4fc475e54df59c2b4534872ee68e58351c07b9994",
+      "dhash": "3169467c39347069",
+      "color_signature": "d6e1ef,d6dfec,e4e8f1,d5ddea,87a2cd,b0b9d0,bcc7d8,bfc9da,907ba6,eea5a4,f2f4e4,f1ebde,6f7baf,f3d0d6,ffffff,fffeff",
+      "width": 902,
+      "height": 232,
+      "kind": "raster",
+      "approved_at": "2026-12-27T04:02:16+00:00",
+      "approved_by": "BashfulBits",
+      "approval_ref": "https://github.com/BashfulBits/city-meeting-podcasts/issues/3653",
+      "duotone": false,
+      "similar_search": {},
+      "small": false,
+      "option": 1,
+      "aspect_ratio": 3.888
+    }
+  }
 }
