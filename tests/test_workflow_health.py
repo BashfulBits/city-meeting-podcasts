@@ -188,6 +188,37 @@ def test_paging_stops_at_the_first_short_page():
     assert len(calls) == 2
 
 
+def test_a_busy_day_is_read_again_by_the_hour_and_stays_complete():
+    def fake_run(args):
+        window = args[-1].split("created=")[1].split("&")[0]
+        if "T" not in window:
+            return json.dumps({"workflow_runs": [{"id": 0}] * health.PER_PAGE})
+        return json.dumps({"workflow_runs": [{"id": window}]})
+
+    runs, truncated = health.fetch_day("owner/repo", "2026-12-01", run_fn=fake_run)
+
+    assert len(runs) == 24
+    assert truncated is False
+
+
+def test_pull_request_check_failures_are_not_filed_but_the_same_check_on_main_is():
+    runs = [
+        {**_run(1, "CI", "failure", branch="fix/x"), "event": "pull_request"},
+        {**_run(2, "CI", "failure"), "event": "push"},
+        {
+            **_run(3, "R12 merged batch reconciliation", "failure", branch="b"),
+            "event": "pull_request",
+        },
+    ]
+    findings, tally = health.build_findings(runs, jobs_for=lambda _id: _jobs("x"))
+
+    assert [(f.workflow, f.branch) for f in findings] == [
+        ("CI", "main"),
+        ("R12 merged batch reconciliation", "b"),
+    ]
+    assert tally.ignored == 1
+
+
 def test_the_window_is_read_one_day_at_a_time():
     """A create-filtered search caps at 1,000 results, so one wide query can silently truncate."""
     days: list[str] = []
@@ -371,7 +402,7 @@ def test_merged_or_closed_pull_request_branch_failures_are_counted_but_excluded(
     assert tally.failed == 2
     assert tally.ignored == 1
     body = health.render(findings, tally=tally, since="2026-12-01")
-    assert "**1** on merged/closed pull request branches, excluded" in body
+    assert "**1** on pull requests or merged/closed branches, excluded" in body
 
 
 def test_closed_pr_branch_lookup_ignores_merged_branches_but_keeps_open_ones():

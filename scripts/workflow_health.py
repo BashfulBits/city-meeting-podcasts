@@ -14,9 +14,9 @@ marked unchecked instead of showing a bare dash. Everything else is counted by o
 
 Two constraints shape the fetching. A create-filtered search returns at most 1,000 results, so one
 wide query per window can silently truncate and report a clean result for data it never saw; the
-window is therefore read one day at a time, and a day that hits the cap marks coverage incomplete
-rather than guessing. And an incomplete window never closes the issue, because "no failures in the
-part I looked at" is not "no failures".
+window is therefore read one day at a time, a day that hits the cap is re-read one hour at a time,
+and only an hour that still hits it marks coverage incomplete. And an incomplete window never closes
+the issue, because "no failures in the part I looked at" is not "no failures".
 
 Every subprocess goes through an injected ``run_fn``, so grouping and rendering are testable
 offline.
@@ -50,9 +50,22 @@ STARTUP_HINT = (
     "2026-12-02 -- or a ref that was deleted before the run started."
 )
 
-# A create-filtered search is capped at 1,000 results, so one day is read at a time. A day that
-# reaches the cap is reported as incomplete instead of silently dropped. `MAX_DAYS` is one day of
-# headroom over `MAX_WINDOW_DAYS` because the window includes both endpoints.
+# Checks that report on the pull request that ran them. Their failures on a pull request are already
+# in front of its author; the same workflow failing on `main` is still reported.
+PR_CHECKS = frozenset(
+    {
+        "CI",
+        "CodeQL",
+        "Dependency bump smoke",
+        "PR Preview",
+        "Python compatibility",
+        "Worker package smoke",
+    }
+)
+
+# A create-filtered search is capped at 1,000 results, so a day is read at a time, and a day that
+# reaches the cap (this repository passes 1,000 runs on busy days) is re-read by the hour. `MAX_DAYS`
+# is one day of headroom over `MAX_WINDOW_DAYS` because the window includes both endpoints.
 RESULT_CAP = 1_000
 PER_PAGE = 100
 MAX_WINDOW_DAYS = 30
@@ -60,7 +73,7 @@ MAX_DAYS = MAX_WINDOW_DAYS + 2
 
 # Only failures pay for a jobs lookup (one API call each). A week's distinct failures are few; a
 # window that is somehow all failures must not turn into hundreds of requests.
-MAX_JOB_LOOKUPS = 40
+MAX_JOB_LOOKUPS = 100
 
 # Failures past the lookup cap keep this label so a missing step is never mistaken for
 # "no failing step".
@@ -95,9 +108,22 @@ def day_windows(since: datetime, until: datetime) -> list[str]:
 
 
 def fetch_day(repository, day, *, run_fn=run, per_page: int = PER_PAGE):
-    """One day's runs and whether the API's 1,000-result cap cut that day short."""
+    """One day's runs and whether the API's 1,000-result cap cut some of that day short."""
+    runs = _fetch_created(repository, day, run_fn=run_fn, per_page=per_page)
+    if len(runs) < RESULT_CAP:
+        return runs, False
+    runs, truncated = [], False
+    for hour in range(24):
+        window = f"{day}T{hour:02d}:00:00Z..{day}T{hour:02d}:59:59Z"
+        batch = _fetch_created(repository, window, run_fn=run_fn, per_page=per_page)
+        runs.extend(batch)
+        truncated = truncated or len(batch) >= RESULT_CAP
+    return runs, truncated
+
+
+def _fetch_created(repository, created, *, run_fn, per_page: int) -> list[dict]:
     runs: list[dict] = []
-    query = f"created={day}&per_page={per_page}"
+    query = f"created={created}&per_page={per_page}"
     for page in range(1, RESULT_CAP // per_page + 1):
         batch = _workflow_runs(
             run_fn(["gh", "api", f"repos/{repository}/actions/runs?{query}&page={page}"])
@@ -105,7 +131,7 @@ def fetch_day(repository, day, *, run_fn=run, per_page: int = PER_PAGE):
         runs.extend(batch)
         if len(batch) < per_page:
             break
-    return runs, len(runs) >= RESULT_CAP
+    return runs
 
 
 def fetch_runs(repository, since: datetime, until: datetime, *, run_fn=run):
@@ -227,7 +253,8 @@ def build_findings(
 ):
     """Group reported runs by (workflow, branch) and count everything else.
 
-    Failures on already-merged/closed pull request branches are counted as ignored.
+    Failures of pull request checks, and on already-merged/closed pull request branches, are
+    counted as ignored.
     Job lookups go to the workflows with the most failures first, then the newest run within
     them; runs past the cap are marked unchecked rather than shown with a fake dash.
     """
@@ -258,7 +285,7 @@ def build_findings(
             continue
         workflow = _workflow_name(item)
         branch = str(item.get("head_branch") or "-")
-        if branch in closed:
+        if branch in closed or (item.get("event") == "pull_request" and workflow in PR_CHECKS):
             tally.ignored += 1
             continue
         reported.append((item, workflow, branch))
@@ -311,7 +338,8 @@ def build_findings(
         finding.recovered = (
             latest_success.get((finding.workflow, finding.branch), "") > finding.latest
         )
-    findings.sort(key=lambda f: (-f.count, f.workflow, f.branch))
+    # Still-failing rows first: recovered ones are history.
+    findings.sort(key=lambda f: (f.recovered, -f.count, f.workflow, f.branch))
     return findings, tally
 
 
@@ -363,7 +391,7 @@ def render(findings, *, tally: Tally, since: str, truncated: bool = False) -> st
         "failed"
     )
     if tally.ignored:
-        summary += f" (**{tally.ignored}** on merged/closed pull request branches, excluded)"
+        summary += f" (**{tally.ignored}** on pull requests or merged/closed branches, excluded)"
     summary += (
         f", **{tally.succeeded}** succeeded, **{tally.not_executed}** did not execute "
         f"(skipped/cancelled/neutral), **{tally.pending}** still pending."
@@ -378,7 +406,7 @@ def render(findings, *, tally: Tally, since: str, truncated: bool = False) -> st
         lines.append("")
     if not findings:
         lines.append(
-            "No workflow executed and failed outside merged/closed pull request branches "
+            "No workflow executed and failed outside pull requests and merged/closed branches "
             "in this window."
         )
         lines.append("")
