@@ -1500,7 +1500,7 @@ def _run_asr_audit(args, storage, state_dir, cities) -> int:
     if args.report:
         Path(args.report).write_text(json.dumps(report, indent=1) + "\n")
     # After the ledger and report are written, so an error never loses the rest of the run's work.
-    # An errored episode is not recorded in the ledger, so a later run retries it: a few are a
+    # An errored episode is retried after the ones not yet attempted, so a few are a
     # warning. A nonzero exit, which reaches the workflow-health issue, means errors are widespread.
     if summary.errors > 10 or summary.errors * 10 > summary.scanned:
         return 1
