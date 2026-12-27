@@ -778,3 +778,24 @@ test("a route ruled out only by a learned ceiling still gets its first try befor
   });
   assert.deepEqual(routesEligibleFor(job, catalog, catalog, sizingFor), []);
 });
+
+test("an untried route that is too small does not hold back a timed-out route's second try", () => {
+  const catalog = {
+    model_aliases: {},
+    model_routes_map: { "acme/big": ["big-a"], "acme/small": ["small-a"] },
+    routes_by_id: {
+      "big-a": { model: "acme/big", provider: "acme", free: true, rpm: 1, input_context_limit: 1000000,
+        output_context_limit: 8192 },
+      "small-a": { model: "acme/small", provider: "acme", free: true, rpm: 1, input_context_limit: 1000000,
+        hard_input_ceiling: 100000, output_context_limit: 8192 },
+    },
+  };
+  const job = { input_token_estimate: 300000, max_output_token_estimate: 4096,
+    response_timeout_routes: JSON.stringify({ "big-a": 1 }),
+    policy_json: JSON.stringify({ allowed_models: ["acme/big", "acme/small"] }) };
+  // The claim's oversize check asks by context window alone, then applies the sizes itself.
+  const eligible = routesEligibleFor(job, catalog, catalog,
+    (route) => ({ route, skipSizeGate: true }));
+  assert.ok(eligible.some((route) => route.route_id === "big-a"),
+    "the only route the job fits must stay eligible");
+});
