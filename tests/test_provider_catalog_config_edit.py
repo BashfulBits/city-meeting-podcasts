@@ -6,7 +6,13 @@ from pathlib import Path
 import pytest
 
 from citypods.provider_catalog.apply import SOURCE_PATHS, EditPlan
-from citypods.provider_catalog.config_edit import apply_config_edits, load_config
+from citypods.provider_catalog.config_edit import (
+    SIBLING_LIMIT_FIELDS,
+    align_sibling_limits,
+    apply_config_edits,
+    load_config,
+    sibling_route_groups,
+)
 from citypods.provider_catalog.evidence import digest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -265,3 +271,93 @@ def test_rate_edit_preserves_comments_and_all_protected_fields():
         apply_config_edits(texts, replace(plan, rate_changes=(*changes, changes[0])))
     with pytest.raises(ValueError, match="changed or invalid"):
         apply_config_edits(texts, replace(plan, rate_changes=(replace(changes[0], old=99),)))
+
+
+_SIBLING_LIMITS = """providers:
+  one: {api_base: https://same.example/v1}
+  two: {api_base: https://same.example/v1}
+  other: {api_base: https://other.example/v1}
+routes:
+  - route_id: primary
+    provider: one
+    upstream_model: m
+    input_context_limit: 1000
+    hard_input_ceiling: 900
+    output_context_limit: 10
+  - route_id: secondary
+    provider: two
+    upstream_model: m
+    input_context_limit: 500
+    output_context_limit: 20
+  - route_id: elsewhere
+    provider: other
+    upstream_model: m
+    input_context_limit: 1
+"""
+
+
+def test_sibling_routes_take_the_largest_limits_of_either():
+    limits = load_config(_SIBLING_LIMITS)
+    text = align_sibling_limits(_SIBLING_LIMITS, limits)
+
+    assert load_config(text) == limits
+    routes = {r["route_id"]: r for r in limits["routes"]}
+    for rid in ("primary", "secondary"):
+        assert routes[rid]["input_context_limit"] == 1000
+        assert routes[rid]["hard_input_ceiling"] == 900
+        assert routes[rid]["output_context_limit"] == 20
+    assert routes["elsewhere"]["input_context_limit"] == 1
+
+
+def test_a_changed_sibling_limit_is_not_undone_by_the_unchanged_one():
+    limits = load_config(_SIBLING_LIMITS)
+    limits["routes"][1]["hard_input_ceiling"] = 400
+    text = _SIBLING_LIMITS.replace(
+        "    input_context_limit: 500\n",
+        "    input_context_limit: 500\n    hard_input_ceiling: 400\n",
+    )
+
+    align_sibling_limits(text, limits, edited={("secondary", "hard_input_ceiling")})
+
+    assert [r["hard_input_ceiling"] for r in limits["routes"][:2]] == [400, 400]
+
+
+def test_configured_sibling_routes_have_equal_token_limits():
+    limits = load_config((ROOT / "config/provider_limits.yml").read_text(encoding="utf-8"))
+    for group in sibling_route_groups(limits):
+        for field in SIBLING_LIMIT_FIELDS:
+            assert len({r.get(field) for r in group}) == 1, (
+                f"{[r['route_id'] for r in group]} disagree on {field}; use the largest value"
+            )
+
+
+def test_a_cap_copied_to_a_sibling_must_still_fit_its_window():
+    values = source()
+    values[SOURCE_PATHS[0]] = """providers:
+  one: {api_base: https://same.example/v1}
+routes:
+  - route_id: primary
+    provider: one
+    upstream_model: m
+    free: true
+    input_context_limit: 1000
+    hard_input_ceiling: 900
+    output_context_limit: 20
+  - route_id: secondary
+    provider: one
+    upstream_model: m
+    free: true
+    input_context_limit: 1000
+    hard_input_ceiling: 900
+    output_context_limit: 20
+"""
+    changes = (
+        ("primary", "hard_input_ceiling", 900, 950, "a" * 64),
+        ("secondary", "output_context_limit", 20, 100, "a" * 64),
+    )
+    selected = replace(edit_plan(values), routes=(), backups=(), ignored=())
+
+    with pytest.raises(ValueError, match="exceed retained window"):
+        apply_config_edits(
+            values, replace(selected, proposal_kind="context", context_changes=changes)
+        )
