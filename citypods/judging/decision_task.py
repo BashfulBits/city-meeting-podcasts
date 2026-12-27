@@ -10,7 +10,7 @@ explanation. The questions are two gates on one reading, never a ranking:
   prominently without hiding them.
 
 Evidence is the transcript around the vote: the motion comes before the quote and the result after
-it, so the window is wider than a pull quote's and a T2 reading adds the agenda item.
+it, so the window is wider than a pull quote's and both T1 and T2 include the agenda item.
 """
 
 from __future__ import annotations
@@ -37,19 +37,25 @@ CONTEXT_WORDS = {"T1": 500, "T2": 1_200}
 SUPPORTED = QuestionSpec(
     id="supported",
     kind="validate",
+    prompt_version="2",
     instruction=(
-        "Does the transcript show that this vote had the recorded outcome and explanation? "
-        "Answer from the transcript only. An outcome for a different motion, or one the "
-        "transcript does not show, is unsupported."
+        "Is this a real committee action (motion, formal vote, or acted-upon deferral) "
+        "whose recorded outcome matches the transcript and agenda item? Mark false for "
+        "non-actions (adjournments, speaker-limit suspensions, agenda readings, or "
+        "informal direction requests) or wrong outcomes. Do not mark false solely "
+        "because extra details in the explanation (project names, file numbers, dollar "
+        "amounts) are absent from the short excerpt."
     ),
 )
 FINAL = QuestionSpec(
     id="final",
     kind="validate",
+    prompt_version="2",
     instruction=(
-        "Does this vote finally decide the item or motion the explanation describes, as opposed "
-        "to a procedural vote about how it is handled, such as separating an item, amending a "
-        "motion, or setting the order of business?"
+        "Is this the board's final approval or denial of the agenda item itself? Mark "
+        "false for any procedural vote (dividing/separating, amending, order of "
+        "business, executive session) and for any withdrawal, postponement, "
+        "continuation, tabling, or deferral where the item may return to the same board."
     ),
 )
 
@@ -94,10 +100,9 @@ def _evidence(subject: Subject, tier: ContextTier, texts: EpisodeTexts) -> Evide
         f"Vote quote: {candidate.get('quote')}",
         f"Transcript around the vote: {body}",
     ]
-    if tier == "T2":
-        span = chapter_span(texts, candidate.get("chapter_id"))
-        if span:
-            lines.insert(0, f"Agenda item: {span[0]}")
+    span = chapter_span(texts, candidate.get("chapter_id"))
+    if span:
+        lines.insert(0, f"Agenda item: {span[0]}")
     return make_evidence(tier, "\n".join(lines))
 
 
