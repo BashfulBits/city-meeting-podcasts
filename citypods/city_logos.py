@@ -7,9 +7,9 @@ This module makes that chain review-first:
 
 * Discovery never edits ``citypods/assets/seals/`` and never installs a logo by itself.
   It writes proposals under ``.citypods-state/city-logos/`` for a reviewer, with one image
-  option per method (``site_crawl``, ``site_metadata``, ``logo_cdn``) so the reviewer can
-  compare them. When a legacy committed seal exists, it is added as a final ``existing_seal``
-  option. The first method that finds a logo is marked recommended.
+  option per method (``site_crawl``, ``site_metadata``, ``logo_cdn``, ``seal_search``) so the
+  reviewer can compare them. ``seal_search`` looks for the city seal on Wikipedia/Commons, so
+  new cities get a seal option too. The first method that finds a logo is marked recommended.
 * Refresh re-fetches an approved/override source URL. When that URL serves a different
   image, the fallback chain runs again and writes a new proposal. The active logo stays
   in place until a reviewer approves the proposal.
@@ -58,6 +58,24 @@ SMALL_LOGO_MAX_DIM = 400
 SIMILAR_HASH_MAX_DISTANCE = 10
 
 STATES = {"TX": "Texas"}
+WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
+COMMONS_API = "https://commons.wikimedia.org/w/api.php"
+# Wikimedia API policy requires a descriptive User-Agent (the browser UA gets 429).
+WIKIMEDIA_USER_AGENT = "citypods/0.1 (https://github.com/BashfulBits/city-meeting-podcasts)"
+SEAL_DENY_WORDS = (
+    "school",
+    "university",
+    "academy",
+    "company",
+    " co.",
+    "press",
+    "lock",
+    "crown",
+    "cork",
+    "marker",
+    "railway",
+    "railroad",
+)
 IMAGE_EXT = (".png", ".svg", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".avif", ".bmp")
 
 LOGO_RE = re.compile(r"\b(?:logos?|seals?|brand(?:ing)?|crests?|emblems?|wordmark)\b", re.I)
@@ -226,7 +244,10 @@ class GuardedFetcher:
         return (urlparse(url).hostname or "").lower()
 
     def _headers(self, url: str) -> dict[str, str] | None:
-        if self._host(url) in self._library_ua_hosts:
+        host = self._host(url)
+        if host.endswith((".wikipedia.org", ".wikimedia.org")):
+            return {"User-Agent": WIKIMEDIA_USER_AGENT}
+        if host in self._library_ua_hosts:
             return {"User-Agent": LIBRARY_USER_AGENT}
         return None
 
@@ -1108,6 +1129,144 @@ def discover_logo_cdn(subject: LogoSubject, fetcher: Fetcher) -> MethodResult:
     return MethodResult(method, None, attempts=attempts)
 
 
+def _api_json(fetcher: Fetcher, base: str, params: dict) -> dict:
+    url = base + "?" + urlencode(params)
+    resp = _safe_get(fetcher, url, max_bytes=2_000_000)
+    if resp is None or resp.status != 200 or not resp.body:
+        return {}
+    try:
+        data = json.loads(resp.body)
+    except Exception:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _seal_search_title(subject: LogoSubject, fetcher: Fetcher) -> str | None:
+    """Find a city seal title on the city's Wikipedia article or Wikimedia Commons."""
+    name, state = subject.name, subject.state
+    state_name = STATES.get(state.upper(), state)
+    state_abbr = state.lower() if len(state) == 2 else ""
+    # 1. images on the city's own Wikipedia article
+    for art in (f"{name}, {state_name}".strip(", "), name):
+        if not art:
+            continue
+        data = _api_json(
+            fetcher,
+            WIKIPEDIA_API,
+            {
+                "action": "query",
+                "titles": art,
+                "prop": "images",
+                "imlimit": "500",
+                "redirects": "1",
+                "format": "json",
+            },
+        )
+        for page in (data.get("query") or {}).get("pages", {}).values():
+            for img in page.get("images", []) or []:
+                title = str(img.get("title") or "")
+                if "seal" in title.lower() and "flag" not in title.lower():
+                    return title
+    # 2. Commons exact-title guesses
+    for title in (
+        f"File:Seal of {name}, {state_name}.svg",
+        f"File:Seal of {name}.svg",
+        f"File:Seal of {name}, {state_name}.png",
+    ):
+        data = _api_json(
+            fetcher,
+            COMMONS_API,
+            {
+                "action": "query",
+                "titles": title,
+                "prop": "imageinfo",
+                "iiprop": "url",
+                "format": "json",
+            },
+        )
+        pages = (data.get("query") or {}).get("pages", {})
+        if pages and "-1" not in pages:
+            return title
+    # 3. broadened Commons file search, filtered to plausible municipal seals
+    data = _api_json(
+        fetcher,
+        COMMONS_API,
+        {
+            "action": "query",
+            "generator": "search",
+            "gsrsearch": f'"{name}" seal',
+            "gsrnamespace": "6",
+            "gsrlimit": "20",
+            "format": "json",
+        },
+    )
+    norm = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())  # noqa: E731
+    name_n = norm(name)
+    best, best_score = None, 0
+    for page in (data.get("query") or {}).get("pages", {}).values():
+        title = str(page.get("title") or "")
+        tl = title.lower()
+        if "seal" not in tl or name_n not in norm(title):
+            continue
+        if not tl.endswith((".svg", ".png", ".jpg")):
+            continue
+        if any(word in tl for word in SEAL_DENY_WORDS):
+            continue
+        # State guard: must clearly be the right state (avoids e.g. Arlington County, VA).
+        state_ok = bool(state_name) and state_name.lower() in tl
+        if state_abbr:
+            state_ok = state_ok or bool(
+                re.search(rf"(?<![a-z]){re.escape(state_abbr)}(?![a-z])", tl)
+            )
+        if not state_ok:
+            continue
+        score = 2 if f"seal of {name.lower()}" in tl else 1
+        if score > best_score:
+            best, best_score = title, score
+    return best
+
+
+def discover_seal_search(subject: LogoSubject, fetcher: Fetcher) -> MethodResult:
+    method = "seal_search"
+    attempts: list[dict] = []
+    if not subject.name:
+        return MethodResult(method, None, attempts=[{"method": method, "status": "no_name"}])
+    title = _seal_search_title(subject, fetcher)
+    if not title:
+        attempts.append({"method": method, "status": "not_found"})
+        return MethodResult(method, None, attempts=attempts)
+    data = _api_json(
+        fetcher,
+        WIKIPEDIA_API,
+        {
+            "action": "query",
+            "titles": title,
+            "prop": "imageinfo",
+            "iiprop": "url",
+            "iiurlwidth": "1000",
+            "format": "json",
+        },
+    )
+    page = next(iter((data.get("query") or {}).get("pages", {}).values()), {})
+    info = (page.get("imageinfo") or [{}])[0]
+    url = str(info.get("thumburl") or info.get("url") or "")
+    if not url:
+        attempts.append({"method": method, "status": "no_imageinfo", "title": title})
+        return MethodResult(method, None, attempts=attempts)
+    cand = _download_candidate(
+        fetcher,
+        url,
+        method=method,
+        source_page_url=str(info.get("descriptionurl") or ""),
+        context=f"Wikipedia/Commons seal: {title}",
+    )
+    if cand is None:
+        attempts.append({"method": method, "status": "download_failed", "title": title, "url": url})
+        return MethodResult(method, None, attempts=attempts)
+    attempts.append({"method": method, "status": "found", "title": title, "url": cand.source_url})
+    return MethodResult(method, cand, pool=[cand], attempts=attempts)
+
+
 # ---------------------------------------------------------------------------
 # Similar-image search for small logos
 # ---------------------------------------------------------------------------
@@ -1319,11 +1478,11 @@ class DiscoveryResult:
     option_similar: dict[str, dict] = field(default_factory=dict)
 
 
-CHAIN = (discover_site_crawl, discover_site_metadata, discover_logo_cdn)
+CHAIN = (discover_site_crawl, discover_site_metadata, discover_logo_cdn, discover_seal_search)
 
 
 def discover_logo(subject: LogoSubject, fetcher: Fetcher) -> DiscoveryResult:
-    """Run all three methods for review options; the first found is recommended."""
+    """Run every method for review options; the first found is recommended."""
     attempts: list[dict] = []
     options: list[ImageCandidate] = []
     chosen: ImageCandidate | None = None
@@ -2025,25 +2184,14 @@ def run_refresh(
             results.append(RefreshResult(subject.entity, subject.key, "not_found"))
             continue
         seal = store.seal_dir / f"{subject.key}.png"
-        seal_exists = seal.exists()
-        reason = "existing_seal_review" if seal_exists else "no_approved_logo"
-        options = list(discovery.options)
-        if seal_exists:
-            seal_candidate = decode_image(
-                seal.read_bytes(),
-                source_url="",
-                method="existing_seal",
-                context="current committed seal",
-            )
-            if seal_candidate is not None:
-                options.append(seal_candidate)
+        reason = "existing_seal_review" if seal.exists() else "no_approved_logo"
         proposal = store.save_proposal(
             subject,
             discovery.chosen,
             reason=reason,
             similar=discovery.similar,
             attempts=discovery.attempts,
-            options=options,
+            options=discovery.options,
             option_similar=discovery.option_similar,
             now=now,
         )
