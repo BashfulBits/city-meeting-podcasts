@@ -739,7 +739,7 @@ Five of seven runs ended with the hosted runner losing communication, which leav
 `dmesg`, so memory exhaustion is inferred rather than proven. A successful run from the same period
 showed peaks of 1.16-1.43 times the `350MB + 650MB/hr` prediction (worst: 7.3GiB predicted,
 10.2GiB measured) and a parent process holding 3.6GiB that no budget counted. The per-hour term is
-now 900MB and `speakers.memory_budget_mb` is 12000. One meeting long enough to exceed the ceiling
+now 950MB, which covers that worst case, and `speakers.memory_budget_mb` is 12000. One meeting long enough to exceed the ceiling
 alone (about 12 hours) still runs by itself and can still exhaust the runner.
 
 ### A.5 ProviderTranscriptDiarizeStage retired, 2026-09-08 — its label format never once matched

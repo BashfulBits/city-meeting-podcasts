@@ -112,12 +112,12 @@ DEFAULT_WINDOW_SHIFT_RATIO = 0.3
 # real runner hardware -- tightening a memory-safety budget on unvalidated-platform data would
 # repeat exactly that mistake. The genuinely untested point is real GH Actions data past 60min.
 #
-# Raised 650 -> 900MiB/hr, 2026-12-27: the untested point now has real runner data, and it is
+# Raised 650 -> 950MiB/hr, 2026-12-27: the untested point now has real runner data, and it is
 # hotter than the model. Production peaks on `ubuntu-24.04` were 16-43% over the 650MiB/hr
 # prediction (7.3GiB predicted, 10.2GiB measured), and runs were lost to the runner running out
 # of memory (review/31 §A.4 addendum).
 DIARIZE_RSS_BASE_BYTES = 350 * 1024 * 1024
-DIARIZE_RSS_PER_HOUR_BYTES = 900 * 1024 * 1024
+DIARIZE_RSS_PER_HOUR_BYTES = 950 * 1024 * 1024
 
 # A single onnxruntime kernel failure can attempt a large, transient allocation before it fails
 # or logs an error -- on top of whatever steady-state RSS the job already holds at that moment,
