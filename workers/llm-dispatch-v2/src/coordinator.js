@@ -2712,7 +2712,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
    * now so the route takes its single half-open probe and its first success resets the ladder
    * and every backoff signal. No job or config changes. `clearDailyCount` also zeroes the route's
    * daily request count, for a day marked spent that the provider did not spend; if it was spent,
-   * the next 429 marks it again.
+   * the next 429 marks it again. Use it on a blocked route: a call still in flight may later refund
+   * one request from the cleared count.
    */
   async unblockRoute(routeId, now = Date.now(), { clearInputLimit = false, clearDailyCount = false } = {}) {
     const invalid = this._validatePauseTarget("route", routeId);
