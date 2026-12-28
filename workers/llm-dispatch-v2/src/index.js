@@ -894,7 +894,8 @@ export async function handleRequest(request, env) {
   // Operator route repair: clear one route's stored cooldown after a dead upstream or a corrected
   // route. The explicit confirm guards against a stray request; the route health ladder stays, so
   // a laddered route still takes its single half-open probe first. `clear_input_limit: true` also
-  // drops the route's learned input-size refusal.
+  // drops the route's learned input-size refusal; `clear_daily_count: true` zeroes its daily
+  // request count.
   if (request.method === "POST" && path === "/v2/routes:unblock") {
     let body;
     try {
@@ -910,6 +911,7 @@ export async function handleRequest(request, env) {
     try {
       const result = await coordinator.unblockRoute(body.route_id, Date.now(), {
         clearInputLimit: body.clear_input_limit === true,
+        clearDailyCount: body.clear_daily_count === true,
       });
       return result.ok ? jsonResponse(result, 200)
         : errorResponse(400, result.error, result.detail);

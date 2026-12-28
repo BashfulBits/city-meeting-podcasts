@@ -1997,11 +1997,38 @@ test("authorizeRetry with own_rpd refuses in-window retry and sets midnight bloc
   assert.equal(row.last_failure_class, "own_rpd");
 });
 
+test("own_rpd on a Gemini route spends the Pacific day and ends at Pacific midnight", async () => {
+  const { coordinator, sql } = makeCoordinator();
+  // 01:14 UTC is still the previous day for Google, whose quota resets at 08:00 UTC (PST). Booked
+  // on the UTC day, this 429 kept the route shut for the whole of the next Pacific day.
+  const now = Date.UTC(2026, 11, 28, 1, 14, 0);
+  insertActiveBundle(sql, "b1", "tok", now + 60_000, now + 60_000, now);
+  sql.exec(
+    `INSERT INTO jobs (
+      id, idempotency_key, request_digest, policy_json, state, bundle_id, lease_route_id,
+      lease_token, prompt_family, input_token_estimate, max_output_token_estimate,
+      payload_key, created_at, updated_at
+    ) VALUES (
+      'j-pt', 'idem-pt', 'digest-pt', '{}', 'leased', 'b1', 'gemini_3_6_flash_primary',
+      'ltok', 'tags', 100, 50, 'payloads/j-pt/request.json', ?, ?
+    )`,
+    now, now
+  );
+
+  await coordinator.authorizeRetry("j-pt", "ltok", "att-pt", now, 43_200, "own_rpd");
+
+  const row = [...sql.exec("SELECT rpd_day_key, blocked_until FROM routes WHERE route_id = 'gemini_3_6_flash_primary'")][0];
+  assert.equal(row.rpd_day_key, "2026-12-27");
+  const pacificMidnight = Date.UTC(2026, 11, 28, 8, 0, 0);
+  assert.ok(row.blocked_until >= pacificMidnight && row.blocked_until < pacificMidnight + 120_000);
+});
+
 test("own_rpd just after a reset is the previous window's 429, not this day's pool spent", async () => {
   const { coordinator, sql } = makeCoordinator();
-  // 00:00:01 UTC: a request already in flight when the day rolled answers with retry-after ~ the
-  // whole day, computed against the window it just left (2026-11-30 OrcaRouter incident).
-  const now = Date.UTC(2026, 10, 30, 0, 0, 1);
+  // One second past Gemini's reset (Pacific midnight): a request already in flight when the day
+  // rolled answers with retry-after ~ the whole day, computed against the window it just left
+  // (2026-11-30 OrcaRouter incident, at its 00:00 UTC reset).
+  const now = Date.UTC(2026, 10, 30, 8, 0, 1);
   const bundleDeadline = now + 60_000;
   insertActiveBundle(sql, "b1", "tok", bundleDeadline, bundleDeadline, now);
   sql.exec(

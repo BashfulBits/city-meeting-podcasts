@@ -1529,7 +1529,9 @@ variable of that name) switches it off without a rollback. An authenticated oper
 `POST /v2/routes:unblock` (`{route_id, confirm: "unblock-<route_id>"}`) clears that route's
 stored `blocked_until` cooldown after a dead upstream or a corrected route; the ladder entry is
 left in place, so a laddered route still takes its single half-open probe before it runs freely.
-With `clear_input_limit: true` it also drops the route's learned input-size refusal.
+With `clear_input_limit: true` it also drops the route's learned input-size refusal. With
+`clear_daily_count: true` it zeroes the route's daily request count. That count and its reset follow
+the provider's calendar day (`reset_timezone`, compiled onto every Worker route; Gemini is Pacific).
 
 | Canonical Model Name (`model`) | Quality Tier & Architecture | Providers in Pool | Representative Context Window* | Combined Free Capacity (RPM / Daily Quota) | Current Wired Task in Citypods | Recommended Civic Tasks & Future Verbs |
 |---|---|---|---|---|---|---|
