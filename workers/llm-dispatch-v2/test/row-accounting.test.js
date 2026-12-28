@@ -475,3 +475,18 @@ test("WP4 projection at 6,000 results/day: review/58's 20 s / 3 commits passes 8
   // A uniformly heavy day sits on the pace line, so it stays at the 85,000 target.
   assert.ok(days.cap_uniform.rows <= 85_000);
 });
+
+test("a call that only reads a lot is logged with its rows read", async (t) => {
+  const f = fixture();
+  await f.coordinator.stats(Date.now()); // Flush constructor telemetry before measuring.
+  const raw = f.sql.exec;
+  f.sql.exec = (...args) => Object.assign(raw(...args), { rowsRead: 500 });
+  const coordinator = f.make();
+  const logs = [];
+  t.mock.method(console, "log", (line) => {
+    if (typeof line === "string" && line.includes('"do_row_write_budget"')) logs.push(JSON.parse(line));
+  });
+  await coordinator.stats(Date.now());
+  const [event] = logs.filter((entry) => entry.rpc_method === "stats");
+  assert.ok(event.rows_read >= 1000, `rows_read ${event?.rows_read}`);
+});

@@ -143,26 +143,41 @@ export function readCompactCandidates(sql, model, limit, after = null, observe =
   const groupCursor = sql.exec(groupQuery, model);
   const compare = (a, b) => a.jm_priority - b.jm_priority || a.jm_created_at - b.jm_created_at ||
     sqliteBinaryCompare(a.id, b.id);
-  let candidates = [];
-  for (const group of groupCursor) {
-    const next = collect(
+  // A k-way merge that reads each group only as far as the merge consumes it. Reading `limit`
+  // rows from every group and keeping `limit` in all cost one full read per group, and a model
+  // is named by many groups (2026-12-28: most of the day's row reads).
+  const modelSets = [...groupCursor].map((group) => group.model_set);
+  const chunk = Math.max(1, Math.ceil(limit / Math.max(1, modelSets.length)));
+  const readPage = (group) => {
+    const rows = collect(
       `SELECT jobs.*, compact_queue.priority AS jm_priority, compact_queue.created_at AS jm_created_at
        FROM compact_queue JOIN jobs ON jobs.id = compact_queue.job_id
        WHERE compact_queue.model_set = ? AND jobs.state = 'queued'
-       ${after ? "AND (compact_queue.priority, compact_queue.created_at, compact_queue.job_id) > (?, ?, ?)" : ""}
+       ${group.after ? "AND (compact_queue.priority, compact_queue.created_at, compact_queue.job_id) > (?, ?, ?)" : ""}
        ORDER BY compact_queue.priority, compact_queue.created_at, compact_queue.job_id LIMIT ?`,
-      group.model_set, ...(after || []), limit
+      group.modelSet, ...(group.after || []), chunk
     );
-    const merged = [];
-    let left = 0, right = 0;
-    while (merged.length < limit && (left < candidates.length || right < next.length)) {
-      if (right >= next.length || (left < candidates.length && compare(candidates[left], next[right]) <= 0)) {
-        merged.push(candidates[left++]);
-      } else {
-        merged.push(next[right++]);
+    group.rows = rows;
+    group.next = 0;
+    group.done = rows.length < chunk;
+    const last = rows.at(-1);
+    if (last) group.after = [last.jm_priority, last.jm_created_at, last.id];
+  };
+  const groups = modelSets.map((modelSet) => ({ modelSet, after }));
+  for (const group of groups) readPage(group);
+  const candidates = [];
+  while (candidates.length < limit) {
+    let best = null;
+    for (const group of groups) {
+      if (group.next >= group.rows.length) {
+        if (group.done) continue;
+        readPage(group);
+        if (group.rows.length === 0) continue;
       }
+      if (!best || compare(group.rows[group.next], best.rows[best.next]) < 0) best = group;
     }
-    candidates = merged;
+    if (!best) break;
+    candidates.push(best.rows[best.next++]);
   }
   observe(groupCursor, groupQuery);
   return candidates;

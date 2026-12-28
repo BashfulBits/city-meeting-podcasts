@@ -32,6 +32,7 @@ CONFIRM_CHECKS = frozenset(
         "view-cap",
         "media-too-large",
         "roster-quality",
+        "roster-mismatch",
         "meetings-url-dead",
     }
 )

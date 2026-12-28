@@ -1665,12 +1665,12 @@ def test_roster_quality_skips_joint_meetings():
     assert check_roster_quality("council", records, body="City Council") is None
 
 
-def test_roster_surname_key_skips_generational_suffixes():
-    from citypods.audit import _roster_surname_key
+def test_surname_key_skips_generational_suffixes():
+    from citypods.membership import surname_key
 
-    assert _roster_surname_key("Alice Adams Jr.") == "adams"
-    assert _roster_surname_key("Bob Baker III") == "baker"
-    assert _roster_surname_key("Robert Baker") == "baker"
+    assert surname_key("Alice Adams Jr.") == "adams"
+    assert surname_key("Bob Baker III") == "baker"
+    assert surname_key("Robert Baker") == "baker"
 
 
 def test_roster_quality_does_not_judge_a_presider_only_roster():
@@ -1940,3 +1940,68 @@ def test_audio_examples_keep_the_query_that_names_a_player_page():
     assert open_audio_examples({"k": {"a": record}}) == {
         "truncated": ["https://x.granicus.com/MediaPlayer.php?view_id=1&clip_id=7"]
     }
+
+
+def test_roster_mismatch_reports_attendees_missing_from_current_listed_members():
+    from citypods.audit import check_roster_mismatch
+    from citypods.models import MembershipRecord
+
+    listed = [
+        MembershipRecord(body="City Council", full_name="Ann Lee"),
+        MembershipRecord(body="City Council", full_name="Dee Park", end_date=date(2025, 1, 1)),
+        MembershipRecord(body="Library Board", full_name="Eve Stone"),
+    ]
+    records = {
+        f"uid{month}": {
+            "published": f"2026-{month:02d}-01T18:00:00+00:00",
+            "body": "City Council",
+            "minutes_roster": {
+                "members": [{"name": name, "status": "present"} for name in ("Ann Lee", "Dee Park")]
+            },
+        }
+        for month in (6, 7, 8, 9)
+    }
+    now = datetime(2026, 9, 15, tzinfo=UTC)
+
+    finding = check_roster_mismatch(
+        "demo-tx-city-council", records, listed, body="City Council", now=now
+    )
+
+    assert finding is not None
+    assert finding.check == "roster-mismatch"
+    assert "not on the configured roster: Dee Park," in finding.message
+    current = [*listed, MembershipRecord(body="City Council", full_name="Dee Park")]
+    assert (
+        check_roster_mismatch(
+            "demo-tx-city-council", records, current, body="City Council", now=now
+        )
+        is None
+    )
+
+
+def test_roster_mismatch_skips_undated_records_and_other_bodies_on_unfiltered_feeds():
+    from citypods.audit import check_roster_mismatch
+    from citypods.models import MembershipRecord
+
+    listed = [MembershipRecord(body="City Council", full_name="Ann Lee")]
+    roster = {"members": [{"name": name, "status": "present"} for name in ("Ann Lee", "Dee Park")]}
+    records = {
+        f"uid{month}": {
+            "published": f"2026-{month:02d}-01T18:00:00+00:00",
+            "body": "Library Board",
+            "minutes_roster": roster,
+        }
+        for month in (6, 7, 8, 9)
+    }
+    records["undated"] = {"body": "City Council", "minutes_roster": roster}
+
+    assert (
+        check_roster_mismatch(
+            "demo-tx-city-council",
+            records,
+            listed,
+            body=None,
+            now=datetime(2026, 9, 15, tzinfo=UTC),
+        )
+        is None
+    )
