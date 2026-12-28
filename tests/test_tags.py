@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -898,8 +899,8 @@ def test_tag_batch_target_is_a_fraction_of_the_primary_routes_measured_capacity(
     assert target == int(capacity * TAG_BATCH_CAPACITY_FRACTION)
     assert 0 < target < capacity
     # No measured primary route: no target, so the splitter falls back to the provable routes.
-    unmeasured = ROUTE_CANDIDATES["tencent/hy3"]  # no measured hard ceiling
-    assert unmeasured and all(route.hard_input_ceiling is None for route in unmeasured)
+    # Built here rather than read from the catalog, which retires and measures routes daily.
+    unmeasured = tuple(replace(route, hard_input_ceiling=None) for route in primary)
     assert tag_batch_target(unmeasured) is None
 
 

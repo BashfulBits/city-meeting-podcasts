@@ -133,7 +133,7 @@ from citypods.statesync import (
     push_records_merged,
     unsaved_record_sources,
 )
-from citypods.storage import StorageReadUnavailable, make_storage
+from citypods.storage import CASConflict, StorageReadUnavailable, make_storage
 from citypods.timeline import timeline_digest
 
 SUPPORTED_WORK_CLASSES = frozenset(
@@ -2587,16 +2587,24 @@ class InternalTranscribeWorker(ExternalTranscribeWorker):
         audio_seconds = self._audio_seconds(claim.item, claim.metadata)
         if audio_seconds <= 0 or claim.actual_runtime_seconds <= 0:
             return
-        observe_runtime_estimate(
-            self.storage,
-            self._runtime_estimate_key(claim.item, claim.metadata),
-            audio_seconds=audio_seconds,
-            actual_runtime_seconds=claim.actual_runtime_seconds,
-            estimated_runtime_seconds=claim.estimated_runtime_seconds,
-            default_seconds_per_audio_second=max(
-                0.0, self.config.estimated_runtime_seconds_per_audio_second
-            ),
-        )
+        try:
+            observe_runtime_estimate(
+                self.storage,
+                self._runtime_estimate_key(claim.item, claim.metadata),
+                audio_seconds=audio_seconds,
+                actual_runtime_seconds=claim.actual_runtime_seconds,
+                estimated_runtime_seconds=claim.estimated_runtime_seconds,
+                default_seconds_per_audio_second=max(
+                    0.0, self.config.estimated_runtime_seconds_per_audio_second
+                ),
+            )
+        except (CASConflict, StorageReadUnavailable) as exc:
+            # A learned estimate only: the claim's output is already stored, so losing one
+            # observation must not fail the run and strand the claims still queued.
+            print(
+                f"::warning::[{self.config.backend}-worker] runtime estimate not recorded: {exc}",
+                flush=True,
+            )
 
     def _run_with_retry(self, item: WorkItem, tracker: ResourceTracker, *, owner: str) -> bool:
         try:
