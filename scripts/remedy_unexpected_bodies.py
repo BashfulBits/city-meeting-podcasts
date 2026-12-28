@@ -27,6 +27,7 @@ import json
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -122,6 +123,9 @@ def _run(command: list[str], *, cwd: Path, check: bool = True) -> subprocess.Com
 
 # Commit identity for an unattended runner, passed per-invocation so global git config is never
 # mutated (a bare `git commit` on a fresh runner fails outright with no identity configured).
+# Classification calls in flight at once. Each is a queued job that usually takes a few minutes.
+CLASSIFY_WORKERS = 4
+
 GIT_IDENTITY = [
     "-c",
     "user.name=citypods-audit-remedy[bot]",
@@ -182,6 +186,7 @@ def main(argv: list[str] | None = None) -> int:
         _log("Error: --max-batches must be at least 1")
         return 1
     processed_batches = deferred_batches = 0
+    pool = ThreadPoolExecutor(max_workers=CLASSIFY_WORKERS)
     for source in bundles:
         source_key = source.get("source_key", "")
         city_slug = source.get("city", {}).get("slug", source_key)
@@ -203,23 +208,36 @@ def main(argv: list[str] | None = None) -> int:
         if not open_findings:
             continue
         source = {**source, "unexpected_findings": open_findings}
-        for batch_number, bundle in enumerate(remedy_batches(source), 1):
+        selected = []
+        for batch in enumerate(remedy_batches(source), 1):
             if processed_batches >= args.max_batches:
                 deferred_batches += 1
                 continue
             processed_batches += 1
-            source_key = bundle.get("source_key", "")
-            city = bundle.get("city", {}).get("slug", source_key)
-            labels = [f["unexpected_body"] for f in bundle.get("unexpected_findings", [])]
-            _log(f"Classifying {city} batch {batch_number} ({len(labels)} labels; queued)…")
+            selected.append(batch)
+
+        def classify(batch: tuple[int, dict[str, Any]], city: str = city_slug) -> Any:
+            number, bundle = batch
+            count = len(bundle.get("unexpected_findings", []))
+            _log(f"Classifying {city} batch {number} ({count} labels; queued)…")
             try:
                 if datetime.now(UTC) >= deadline:
                     raise TimeoutError("Run classification deadline reached")
-                remedy = classify_unexpected_bodies(bundle, storage=storage, deadline_at=deadline)
-            except Exception as exc:
+                return classify_unexpected_bodies(bundle, storage=storage, deadline_at=deadline)
+            except Exception as exc:  # noqa: BLE001 - reported with the batch below
+                return exc
+
+        # Waits overlap, so one stalled job no longer spends the whole run's deadline.
+        for (batch_number, bundle), remedy in zip(
+            selected, pool.map(classify, selected), strict=True
+        ):
+            source_key = bundle.get("source_key", "")
+            city = bundle.get("city", {}).get("slug", source_key)
+            labels = [f["unexpected_body"] for f in bundle.get("unexpected_findings", [])]
+            if isinstance(remedy, Exception):
                 failed_total += len(labels)
                 unclassified_total += len(labels)
-                reason = safe_classification_error(exc)
+                reason = safe_classification_error(remedy)
                 _log(f"  classification failed for {source_key}: {reason}")
                 reports.append(
                     f"#### `{city}` — batch {batch_number}\n\n"
@@ -274,6 +292,8 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 # New slugs become reserved immediately, preventing collisions across batches.
                 feed_paths = feed_paths_by_slug(repo_root)
+
+    pool.shutdown()
 
     # Batches are classified independently, so a respelling of an accepted body can sit in manual
     # review. Route it onto the same target now rather than leave the audit to flag it again.

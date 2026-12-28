@@ -63,19 +63,24 @@ jobs:
           python-version-file: .python-version
           cache: pip
 
+      # A run saves a new ~1.7 GB entry whenever its key is new. One per run filled the 10 GB
+      # cache and evicted everything else, so the key changes only every six hours.
+      - name: Build state cache window
+        id: state_window
+        run: echo "key=$(date -u +%F)-$(( 10#$(date -u +%H) / 6 ))" >> "$GITHUB_OUTPUT"
+
       # Latency optimization only: the object bucket is the source of truth for build state
       # (citypods/statesync.py restores it at build start), so an evicted or missing cache
       # self-heals from the bucket. This cache just avoids re-downloading that snapshot and lets
-      # unchanged cities skip re-rendering. The unique key forces a fresh save each run;
-      # restore-keys pulls the most recent previous cache. Render never pushes records back to the
-      # bucket (H11b) — the enrich workflow is the sole record writer.
+      # unchanged cities skip re-rendering. restore-keys pulls the most recent previous cache. Render
+      # never pushes records back to the bucket (H11b) — the enrich workflow is the sole record writer.
       - name: Restore build state
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             .citypods-state
             docs
-          key: build-state-${{ github.run_id }}
+          key: build-state-${{ steps.state_window.outputs.key }}
           restore-keys: |
             build-state-
 
