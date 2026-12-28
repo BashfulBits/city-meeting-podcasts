@@ -707,8 +707,13 @@ test("a backup the lane removed is not switched on", async (t) => {
 
 test("the backup sweep waits longer once a whole pass switches nothing on", async (t) => {
   const f = await downFixture(t, { "acme-a": down(4), "beta-a": down(3) });
+  // Timers only run while something is queued; the counter is what says so.
+  const somethingQueued = () => f.sql.exec("UPDATE scheduler SET queued_job_count = 1 WHERE id = 1");
   const claimAfter = async (minutes) => {
     f.clock.value += minutes * 60_000;
+    // Production hibernates the object between ticks: nothing held in memory survives.
+    f.coordinator = f.remake();
+    somethingQueued();
     await f.coordinator.claimDispatchWindow(f.clock.value, 25);
   };
   await claimAfter(0); // switches j1's backups on
@@ -732,12 +737,16 @@ test("a model whose routes are all busy is skipped, not read", async (t) => {
   await f.coordinator.enqueueBatch([job("a3", "acme/pair"), job("s1", "solo/one")]);
   // An old stranding timer on a job that is now only waiting for a busy route.
   f.sql.exec("UPDATE jobs SET stranded_since = 1 WHERE id = 'a3'");
+  // As if a claim had just read the busy models.
+  f.sql.exec("UPDATE scheduler SET maintenance_json = ? WHERE id = 1",
+    JSON.stringify({ busy_read_at: f.clock.value }));
   const timer = () => [...f.sql.exec("SELECT stranded_since FROM jobs WHERE id = 'a3'")][0]
     .stranded_since;
   f.clock.value += 60_000;
   const busy = await f.coordinator.claimDispatchWindow(f.clock.value, 25);
   assert.deepEqual(busy.jobs.map((claimed) => claimed.id), ["s1"]);
   f.clock.value += 60_000;
+  f.coordinator = f.remake();
   const full = await f.coordinator.claimDispatchWindow(f.clock.value, 25);
   assert.equal(full.jobs.length, 0);
   const [row] = [...f.sql.exec("SELECT * FROM scheduler WHERE id = 1")];
@@ -753,6 +762,37 @@ test("a model whose routes are all busy is skipped, not read", async (t) => {
   f.sql.exec("UPDATE jobs SET stranded_since = 1 WHERE id = 'a3'");
   // The periodic full read sees the job is only waiting.
   f.clock.value += 600_000;
+  f.coordinator = f.remake();
   await f.coordinator.claimDispatchWindow(f.clock.value, 25);
   assert.equal(timer(), null);
+});
+
+test("hourly and five-minute work does not repeat on a fresh instance", async (t) => {
+  const f = await downFixture(t, { "acme-a": down(4), "beta-a": down(3) });
+  const somethingQueued = () => f.sql.exec("UPDATE scheduler SET queued_job_count = 1 WHERE id = 1");
+  const state = () => JSON.parse(
+    [...f.sql.exec("SELECT maintenance_json FROM scheduler WHERE id = 1")][0].maintenance_json
+  );
+  somethingQueued();
+  await f.coordinator.claimDispatchWindow(f.clock.value, 25);
+  const first = state();
+  assert.ok(first.retired_lane_at && first.down_sweep_at && first.strand_probe_at);
+  f.clock.value += 60_000;
+  somethingQueued();
+  await f.remake().claimDispatchWindow(f.clock.value, 25);
+  for (const key of ["retired_lane_at", "down_sweep_at", "strand_probe_at"]) {
+    assert.equal(state()[key], first[key], key);
+  }
+});
+
+test("stats keeps its pending breakdown across a fresh instance", async (t) => {
+  const f = make(t);
+  await f.coordinator.enqueueBatch([job("j1", "acme/pair")]);
+  const pending = (stats) => stats.ingress.by_purpose.reduce((sum, lane) => sum + lane.pending, 0);
+  assert.equal(pending(await f.coordinator.stats(f.clock.value)), 1);
+  await f.coordinator.enqueueBatch([job("j2", "acme/pair")]);
+  f.clock.value += 60_000;
+  const cached = await f.remake().stats(f.clock.value);
+  assert.equal(pending(cached), 1);
+  assert.equal(cached.jobs.by_state.queued, 2);
 });

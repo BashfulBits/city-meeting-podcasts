@@ -405,6 +405,16 @@ const EARLY_RELEASE_SCHEDULER_COLUMNS = {
   early_release_json: "TEXT NOT NULL DEFAULT '{}'",
 };
 
+/** Timers and cursors that must outlive the instance. An idle Durable Object hibernates within
+ * seconds and loses its fields, so between one cron tick and the next nothing held in memory
+ * survives (2026-12-28: "hourly" and "every five minutes" work ran on every claim).
+ * `maintenance_json` is claim state; `stats_pending_json` is stats()'s pending breakdown, kept
+ * apart so a claim never parses it. Additive: an older Worker never reads them. */
+const MAINTENANCE_SCHEDULER_COLUMNS = {
+  maintenance_json: "TEXT NOT NULL DEFAULT '{}'",
+  stats_pending_json: "TEXT NOT NULL DEFAULT '{}'",
+};
+
 const CONTEXT_PROBE_SCHEMA = `
   CREATE TABLE IF NOT EXISTS context_probe_weeks (
     week_start TEXT PRIMARY KEY, run_id TEXT NOT NULL, catalog_digest TEXT NOT NULL,
@@ -513,6 +523,8 @@ const CURRENT_SCHEMA_ADDED_COLUMNS = {
     "packed_leases_json",
     "route_health_json",
     "early_release_json",
+    "maintenance_json",
+    "stats_pending_json",
     "catalog_digest",
     "catalog_rescue_cursor",
     "catalog_rescue_complete",
@@ -652,7 +664,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
         (item.startsWith("column:scheduler.") &&
           (Object.hasOwn(PACKED_STATE_SCHEDULER_COLUMNS, item.slice("column:scheduler.".length)) ||
             Object.hasOwn(ROUTE_HEALTH_SCHEDULER_COLUMNS, item.slice("column:scheduler.".length)) ||
-            Object.hasOwn(EARLY_RELEASE_SCHEDULER_COLUMNS, item.slice("column:scheduler.".length)))) ||
+            Object.hasOwn(EARLY_RELEASE_SCHEDULER_COLUMNS, item.slice("column:scheduler.".length)) ||
+            Object.hasOwn(MAINTENANCE_SCHEDULER_COLUMNS, item.slice("column:scheduler.".length)))) ||
         (item.startsWith("column:routes.") &&
           Object.hasOwn(ROUTE_QUOTA_COLUMNS, item.slice("column:routes.".length))));
       if ((readiness.compactActive || readiness.packedActive) && !additiveOnly) {
@@ -694,7 +707,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         }
         for (const [column, definition] of Object.entries({
           ...PACKED_STATE_SCHEDULER_COLUMNS, ...ROUTE_HEALTH_SCHEDULER_COLUMNS,
-          ...EARLY_RELEASE_SCHEDULER_COLUMNS,
+          ...EARLY_RELEASE_SCHEDULER_COLUMNS, ...MAINTENANCE_SCHEDULER_COLUMNS,
         })) {
           if (readiness.missing.includes(`column:scheduler.${column}`)) {
             this._ensureColumn("scheduler", column, definition);
@@ -1547,7 +1560,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
         -- Route health ladder (route_health.js): failing routes only, rides the accounting UPDATE.
         route_health_json                   TEXT NOT NULL DEFAULT '{}',
         -- Early slot release day ledger (early_release.js): rides the accounting UPDATE.
-        early_release_json                  TEXT NOT NULL DEFAULT '{}'
+        early_release_json                  TEXT NOT NULL DEFAULT '{}',
+        maintenance_json                    TEXT NOT NULL DEFAULT '{}',
+        stats_pending_json                  TEXT NOT NULL DEFAULT '{}'
       );
 
       -- One small row per purpose/day makes ingress reservations durable without turning a
@@ -1769,6 +1784,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
     }
     for (const [column, definition] of Object.entries({
       ...ROUTE_HEALTH_SCHEDULER_COLUMNS, ...EARLY_RELEASE_SCHEDULER_COLUMNS,
+      ...MAINTENANCE_SCHEDULER_COLUMNS,
     })) {
       this._ensureColumn("scheduler", column, definition);
     }
@@ -1955,6 +1971,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       ["packed_leases_json", "TEXT NOT NULL DEFAULT '{}'"],
       ["route_health_json", "TEXT NOT NULL DEFAULT '{}'"],
       ["early_release_json", "TEXT NOT NULL DEFAULT '{}'"],
+      ...Object.entries(MAINTENANCE_SCHEDULER_COLUMNS),
       ["last_max_tokens_sent", "INTEGER"],
       ["last_output_tokens", "INTEGER"],
       ["max_output_tokens", "INTEGER"],
@@ -2590,15 +2607,41 @@ export class LLMSchedulerDO extends DurableObjectBase {
       return 0;
     }
     // A claim that skipped one of this job's models as busy saw it waiting, not stranded.
-    const interrupted = since && this._busySkippedAt &&
+    const skippedAt = since ? this._maintenanceState().busy_skipped_at : null;
+    const interrupted = skippedAt &&
       (parseQueueModels(job.queue_models) ?? this._modelsForQueuedJob(job))
-        .some((model) => this._busySkippedAt.get(model) >= since);
+        .some((model) => skippedAt[model] >= since);
     if (since && !interrupted) return now - since;
     this._getSql().exec(
       "UPDATE jobs SET stranded_since = ? WHERE id = ?", now, job.id
     );
     job.stranded_since = now;
     return 0;
+  }
+
+  _maintenanceState() {
+    const [row] = [...this._getSql().exec("SELECT maintenance_json FROM scheduler WHERE id = 1")];
+    return parseJsonObject(row?.maintenance_json);
+  }
+
+  _saveMaintenance(patch) {
+    this._getSql().exec(
+      "UPDATE scheduler SET maintenance_json = ? WHERE id = 1",
+      JSON.stringify({ ...this._maintenanceState(), ...patch })
+    );
+  }
+
+  /** Whether `period` has passed since `key` last ran, recording this run if so. With `queuedOnly`
+   * the work concerns queued jobs, so an empty queue is never due: an idle claim writes nothing. */
+  _maintenanceDue(key, now, period, { queuedOnly = true } = {}) {
+    const [row] = [...this._getSql().exec(
+      "SELECT queued_job_count, maintenance_json FROM scheduler WHERE id = 1"
+    )];
+    if (queuedOnly && !(Number(row?.queued_job_count) > 0)) return false;
+    const last = Number(parseJsonObject(row?.maintenance_json)[key]);
+    if (last && now - last < period) return false;
+    this._saveMaintenance({ [key]: now });
+    return true;
   }
 
   /** Return an exponential route cooldown with randomized jitter for a final Gateway 5xx. */
@@ -4760,26 +4803,17 @@ export class LLMSchedulerDO extends DurableObjectBase {
       const unknownModelsByPurpose = new Map();
       const unroutableByPurpose = new Map();
       let pendingComplete = false;
+      let cachedCount = queuedCount;
       if (queuedCount > 0) {
-        if (
-          this._cachedPendingByPurpose &&
-          now - (this._lastPendingAt || 0) < PENDING_BREAKDOWN_MS
-        ) {
-          for (const [p, c] of this._cachedPendingByPurpose.entries()) {
-            pendingByPurpose.set(p, c);
-          }
-          for (const [p, at] of (this._cachedOldestByPurpose || new Map()).entries()) {
-            oldestByPurpose.set(p, at);
-          }
-          for (const [p, models] of (this._cachedModelsByPurpose || new Map()).entries()) {
-            modelsByPurpose.set(p, new Map(models));
-          }
-          for (const [p, count] of (this._cachedUnknownModelsByPurpose || new Map()).entries()) {
-            unknownModelsByPurpose.set(p, count);
-          }
-          for (const [p, count] of (this._cachedUnroutableByPurpose || new Map()).entries()) {
-            unroutableByPurpose.set(p, count);
-          }
+        const [cacheRow] = [...sql.exec("SELECT stats_pending_json FROM scheduler WHERE id = 1")];
+        const cached = parseJsonObject(cacheRow?.stats_pending_json);
+        if (cached.at && now - cached.at < PENDING_BREAKDOWN_MS) {
+          for (const [p, c] of cached.pending) pendingByPurpose.set(p, c);
+          for (const [p, at] of cached.oldest) oldestByPurpose.set(p, at);
+          for (const [p, models] of cached.models) modelsByPurpose.set(p, new Map(models));
+          for (const [p, count] of cached.unknown) unknownModelsByPurpose.set(p, count);
+          for (const [p, count] of cached.unroutable) unroutableByPurpose.set(p, count);
+          cachedCount = cached.count;
           pendingComplete = true;
         } else {
           try {
@@ -4817,15 +4851,18 @@ export class LLMSchedulerDO extends DurableObjectBase {
                 for (const model of models) counts.set(model, (counts.get(model) || 0) + count);
               }
             }
-            this._cachedPendingByPurpose = new Map(pendingByPurpose);
-            this._cachedOldestByPurpose = new Map(oldestByPurpose);
-            this._cachedModelsByPurpose = new Map(
-              [...modelsByPurpose.entries()].map(([p, counts]) => [p, new Map(counts)])
-            );
-            this._cachedUnknownModelsByPurpose = new Map(unknownModelsByPurpose);
-            this._cachedUnroutableByPurpose = new Map(unroutableByPurpose);
-            this._cachedPendingCount = queuedCount;
-            this._lastPendingAt = now;
+            // One row per PENDING_BREAKDOWN_MS; skipped once optional writes are stopped.
+            if ((Number(scheduler.rows_written_today) || 0) < this._optionalRowStop()) sql.exec(
+              "UPDATE scheduler SET stats_pending_json = ? WHERE id = 1", JSON.stringify({
+              at: now,
+              count: queuedCount,
+              pending: [...pendingByPurpose],
+              oldest: [...oldestByPurpose],
+              models: [...modelsByPurpose].map(([p, counts]) => [p, [...counts]]),
+              unknown: [...unknownModelsByPurpose],
+              unroutable: [...unroutableByPurpose],
+            }));
+            cachedCount = queuedCount;
             pendingComplete = true;
           } catch {
             // Table or index may be missing in lightweight mock storage
@@ -4835,7 +4872,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       // A drifted counter never overrides the rows read: only its change since then is added.
       const queuedRows = pendingComplete
         ? Math.max(0, [...pendingByPurpose.values()].reduce((sum, count) => sum + count, 0) +
-          queuedCount - this._cachedPendingCount)
+          queuedCount - cachedCount)
         : queuedCount;
 
       const allPurposes = new Set([
@@ -7058,20 +7095,19 @@ export class LLMSchedulerDO extends DurableObjectBase {
    * stops instead of spending capacity reserved for in-flight completions; and by a keyset page
    * over `(updated_at, id)` that advances past rows which stay queued -- an unordered or
    * fixed-prefix page would re-read the same rows forever and never reach the ones behind them.
-   * The cursor resets when a page comes back short (and on eviction). The row is read whole
+   * The cursor resets when a page comes back short. The row is read whole
    * (`SELECT *`) because `modelsForJob` decides backup models from `attempts`/`schema_retry_count`
    * and excludes routes by size, so a projection would judge a job admission would dispatch.
    */
   _reconcileRetiredLaneModels(sql, now, digest, rowStop = this._enqueueRowStop()) {
-    if (this._retiredLaneSweepAt && now - this._retiredLaneSweepAt < 3_600_000) return 0;
-    this._retiredLaneSweepAt = now;
+    if (!this._maintenanceDue("retired_lane_at", now, 3_600_000)) return 0;
     const page = Math.min(RETIRED_LANE_SCAN_LIMIT, Math.max(0, Math.floor(
       (rowStop - this._readRowsWrittenToday()) / RETIREMENT_ROWS_PER_JOB
     )));
     if (page === 0) return 0;
     const reservations = this._ingressPurposeReservations();
     const dispatchLimits = this._dispatchLimits();
-    const after = this._retiredLaneCursor;
+    const after = this._maintenanceState().retired_lane_cursor || null;
     const rows = [...sql.exec(
       `SELECT * FROM jobs WHERE state = 'queued'
         ${after ? "AND (updated_at, id) > (?, ?)" : ""}
@@ -7080,9 +7116,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
       page
     )];
     const last = rows[rows.length - 1];
-    this._retiredLaneCursor = !last || rows.length < page
+    this._saveMaintenance({ retired_lane_cursor: !last || rows.length < page
       ? null
-      : { updated_at: last.updated_at, id: last.id };
+      : { updated_at: last.updated_at, id: last.id } });
     let failed = 0;
     for (const job of rows) {
       // Decision-batch jobs are routed by claimDecisionBatch, not by a lane's model list, and
@@ -7128,8 +7164,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
    * keyset page per down model, and only what the row budget affords.
    */
   _activateBackupsForDownPrimaries(sql, now, claimLimits, rowStop = this._enqueueRowStop()) {
-    if (this._downPrimaryCheckAt && now - this._downPrimaryCheckAt < DOWN_PRIMARY_SWEEP_MS) return 0;
-    this._downPrimaryCheckAt = now;
+    if (!this._maintenanceDue("down_sweep_at", now, DOWN_PRIMARY_SWEEP_MS)) return 0;
     const catalog = this._dispatchLimits();
     const health = this._routeHealth();
     const isDown = (routeId) => {
@@ -7144,19 +7179,18 @@ export class LLMSchedulerDO extends DurableObjectBase {
         routesOf(claimLimits, model).length === routeIds.length;
     };
     const downModels = Object.keys(catalog.model_routes_map || {}).filter(downModel);
-    this._downPrimaryCursors ||= new Map();
-    for (const model of [...this._downPrimaryCursors.keys()]) {
-      if (!downModels.includes(model)) this._downPrimaryCursors.delete(model);
-    }
+    const saved = this._maintenanceState();
+    const cursors = new Map(
+      Object.entries(saved.down_cursors || {}).filter(([model]) => downModels.includes(model))
+    );
     // A model that goes down ends the longer wait: its queue has not been read.
     const downKey = downModels.join("\n");
-    if (this._downPrimaryIdle?.key === downKey &&
-        now - this._downPrimaryIdle.since < DOWN_PRIMARY_IDLE_SWEEP_MS) return 0;
-    this._downPrimaryIdle = null;
+    if (saved.down_idle?.key === downKey &&
+        now - saved.down_idle.since < DOWN_PRIMARY_IDLE_SWEEP_MS) return 0;
     if (downModels.length === 0) return 0;
-    if (this._downPrimaryPass?.key !== downKey) {
-      this._downPrimaryPass = { key: downKey, read: new Set(), activated: false };
-    }
+    const pass = saved.down_pass?.key === downKey
+      ? { ...saved.down_pass, read: new Set(saved.down_pass.read) }
+      : { key: downKey, read: new Set(), activated: false };
     const reservations = this._ingressPurposeReservations();
     // Earlier maintenance in this transaction may hold writes the total does not include yet.
     this._drainRowCount();
@@ -7164,7 +7198,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
     const done = new Set();
     for (const downed of downModels) {
       if (rowsLeft <= BACKUP_ACTIVATION_BASE_ROWS) break;
-      const after = this._downPrimaryCursors.get(downed) || null;
+      const after = cursors.get(downed) || null;
       const rows = this._queuedJobsForModel(sql, downed, DOWN_PRIMARY_SCAN_LIMIT, after);
       let last = null;
       for (const { jm_priority, jm_created_at, ...job } of rows) {
@@ -7224,17 +7258,19 @@ export class LLMSchedulerDO extends DurableObjectBase {
       }
       // Start over once the end of the queue is reached.
       if (!last || (rows.length < DOWN_PRIMARY_SCAN_LIMIT && last[2] === rows.at(-1).id)) {
-        this._downPrimaryCursors.delete(downed);
-        this._downPrimaryPass.read.add(downed);
+        cursors.delete(downed);
+        pass.read.add(downed);
       } else {
-        this._downPrimaryCursors.set(downed, last);
+        cursors.set(downed, last);
       }
     }
-    this._downPrimaryPass.activated ||= done.size > 0;
-    if (downModels.every((model) => this._downPrimaryPass.read.has(model))) {
-      if (!this._downPrimaryPass.activated) this._downPrimaryIdle = { key: downKey, since: now };
-      this._downPrimaryPass = null;
-    }
+    pass.activated ||= done.size > 0;
+    const complete = downModels.every((model) => pass.read.has(model));
+    this._saveMaintenance({
+      down_cursors: Object.fromEntries(cursors),
+      down_pass: complete ? null : { ...pass, read: [...pass.read] },
+      down_idle: complete && !pass.activated ? { key: downKey, since: now } : null,
+    });
     if (done.size > 0) {
       console.warn(JSON.stringify({
         event: "backups_activated_primaries_down", jobs: done.size, models: downModels,
@@ -7371,9 +7407,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
       const packed = this._packed();
       if (packed) {
         // Reading every shard costs a row each, and nothing ages out faster than a day: look at most
-        // every ten minutes per instance (a fresh instance looks on its first claim).
-        if (now - (this._lastPackedPruneAt ?? -Infinity) < 600_000) return { attemptUsageDeleted, routeFailuresDeleted };
-        this._lastPackedPruneAt = now;
+        // every ten minutes.
+        if (!this._maintenanceDue("packed_prune_at", now, 600_000, { queuedOnly: false })) {
+          return { attemptUsageDeleted, routeFailuresDeleted };
+        }
         // Both counters are pruned against one shared budget, oldest day first within each shard.
         let remaining = attemptLimit;
         for (let index = 0; index < TELEMETRY_SHARDS && remaining > 0; index++) {
@@ -8759,8 +8796,12 @@ export class LLMSchedulerDO extends DurableObjectBase {
         }
         return null;
       };
-      const readBusy = !this._busyReadAt || now - this._busyReadAt >= BUSY_MODEL_READ_MS;
-      if (readBusy) this._busyReadAt = now;
+      // The time is saved only once a busy model is actually met, so a claim with none writes
+      // nothing for it.
+      const lastBusyRead = Number(this._maintenanceState().busy_read_at);
+      const readBusy = !lastBusyRead || now - lastBusyRead >= BUSY_MODEL_READ_MS;
+      let busyReadSaved = false;
+      const skippedBusy = {};
       for (const modelPlan of modelPlans) {
         if (chosen.length >= bundleJobLimit) break;
         // A model none of whose routes can take a call is not read at all: its queued jobs are
@@ -8772,10 +8813,15 @@ export class LLMSchedulerDO extends DurableObjectBase {
         const closed = [...modelPlan.routeScores]
           .filter(([, score]) => score > 0)
           .map(([routeId]) => [routeId, closedReason(routeId)]);
-        if (!readBusy && closed.length > 0 && closed.every(([, reason]) => reason)) {
+        const allClosed = closed.length > 0 && closed.every(([, reason]) => reason);
+        if (allClosed && readBusy && !busyReadSaved) {
+          this._saveMaintenance({ busy_read_at: now });
+          busyReadSaved = true;
+        }
+        if (allClosed && !readBusy) {
           if (!hasQueued(modelPlan.model)) continue;
           // Read again, a job ends any stranding timer older than this (_strandInterval).
-          (this._busySkippedAt ||= new Map()).set(modelPlan.model, now);
+          skippedBusy[modelPlan.model] = now;
           for (const [routeId, reason] of closed) {
             diagnostics.rejections[reason] += 1;
             const byName = reason === "route_concurrency" ? diagnostics.routes.route_concurrency
@@ -9152,6 +9198,12 @@ export class LLMSchedulerDO extends DurableObjectBase {
         );
       }
 
+      if (Object.keys(skippedBusy).length > 0) {
+        this._saveMaintenance({
+          busy_skipped_at: { ...this._maintenanceState().busy_skipped_at, ...skippedBusy },
+        });
+      }
+
       // A model whose every route has no capacity is filtered out of the ranking above
       // (`score > 0`), so its jobs are never read and the check inside the loop can never see them.
       // That is the other half of the 2026-11-30 stranding: a stood-down leg (`rpd: 0`) plus a
@@ -9162,9 +9214,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
       if (
         strandAfterMs > 0 &&
         strandedJobIds.size < maxBundleJobs &&
-        (!this._strandProbeAt || now - this._strandProbeAt >= 3_600_000)
+        this._maintenanceDue("strand_probe_at", now, 3_600_000)
       ) {
-        this._strandProbeAt = now;
         const rankedModels = new Set(modelPlans.map((plan) => plan.model));
         const cappedModels = Object.keys(dispatchLimits.model_routes_map || {})
           .filter((model) => !rankedModels.has(model))
@@ -10904,7 +10955,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
       )][0] || {};
       // The cached pending breakdown adds the counter's change since it was read, so a repair of
       // the counter must not read as a change in the queue.
-      if (Number(scheduler.queued_job_count) !== Number(actual)) this._cachedPendingByPurpose = null;
+      if (Number(scheduler.queued_job_count) !== Number(actual)) {
+        sql.exec("UPDATE scheduler SET stats_pending_json = '{}' WHERE id = 1");
+      }
       const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000;
       let history = [];
       try {
