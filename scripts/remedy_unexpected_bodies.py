@@ -177,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
     bundle_by_source: dict[str, dict[str, Any]] = {}
     accepted_total = rejected_total = deferred_total = blocked_total = 0
 
-    failed_total = unresolved_total = 0
+    failed_total = unresolved_total = unclassified_total = 0
     if args.max_batches < 1:
         _log("Error: --max-batches must be at least 1")
         return 1
@@ -218,6 +218,7 @@ def main(argv: list[str] | None = None) -> int:
                 remedy = classify_unexpected_bodies(bundle, storage=storage, deadline_at=deadline)
             except Exception as exc:
                 failed_total += len(labels)
+                unclassified_total += len(labels)
                 reason = safe_classification_error(exc)
                 _log(f"  classification failed for {source_key}: {reason}")
                 reports.append(
@@ -365,7 +366,7 @@ def main(argv: list[str] | None = None) -> int:
             failed_total=failed_total,
             cwd=repo_root,
         )
-        return int(bool(failed_total))
+        return _exit_code(failed_total, unclassified_total, accepted_total)
     if not modified:
         _log("No files needed modification.")
         _post_final_comment(
@@ -377,7 +378,7 @@ def main(argv: list[str] | None = None) -> int:
             failed_total=failed_total,
             cwd=repo_root,
         )
-        return int(bool(failed_total))
+        return _exit_code(failed_total, unclassified_total, accepted_total)
 
     # Re-run the audit's own matcher on the evidence against the edited config: the PR is only
     # "ready" if the labels it claims to fix no longer show up as unexpected.
@@ -470,7 +471,20 @@ def main(argv: list[str] | None = None) -> int:
     )
     if not args.issue:
         _log("Changes applied and verified. Pass --issue N to open a pull request.")
-    return int(bool(failed_total))
+    return _exit_code(failed_total, unclassified_total, accepted_total)
+
+
+def _exit_code(failed: int, unclassified: int, accepted: int) -> int:
+    """Red when a label failed to apply, or nothing was classified; otherwise a warning.
+
+    A batch the model did not answer in time stays unmatched and is picked up by a later run, so
+    it does not mark a run that produced proposals as failed.
+    """
+    if failed > unclassified or (failed and not accepted):
+        return 1
+    if failed:
+        print(f"::warning::{failed} label(s) were not classified; a later run retries them")
+    return 0
 
 
 ROUTING_REGRESSIONS = Path("tests") / "data" / "remedy_routed_labels.jsonl"

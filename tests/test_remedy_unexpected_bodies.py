@@ -107,7 +107,7 @@ def test_main_handles_classification_failure_gracefully(tmp_path, monkeypatch):
     assert "API Gateway returned" not in content
 
 
-def test_partial_failure_still_verifies_opens_pr_and_reports_failure(tmp_path, monkeypatch):
+def test_partial_classification_failure_opens_pr_and_only_warns(tmp_path, monkeypatch):
     import json
     from types import SimpleNamespace
 
@@ -164,7 +164,7 @@ def test_partial_failure_still_verifies_opens_pr_and_reports_failure(tmp_path, m
                 "--apply",
             ]
         )
-        == 1
+        == 0
     )
     assert comments[0]["pr_url"] == "https://example.test/pr/1"
     assert comments[0]["failed_total"] == 1
