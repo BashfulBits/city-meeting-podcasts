@@ -3765,7 +3765,7 @@ def _build_impl(
         else None
     )
     # Same predicted-peak-RSS admission for the diarize worker pool (review/31 §A.4). Several
-    # concurrent workers each grow with their own meeting's length (~350MB + ~650MB/hour,
+    # concurrent workers each grow with their own meeting's length (~350MB + ~950MB/hour,
     # measured), and the runner is OOM-killed as a whole, so concurrency has to be bounded by
     # predicted memory as well as by vCPU count. 0/blank disables it (a one-worker run has
     # nothing to contend with).
