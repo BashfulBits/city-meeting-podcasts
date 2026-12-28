@@ -248,6 +248,11 @@ non-empty), using persisted records even when no live audio probe is available.
   look back 730 days, compare within the same body (combined feeds compare per body), skip joint
   meetings, and quarantine suspect rosters until a later roster corroborates turnover. Guidance
   includes affected uids and resolution steps.
+- **`roster-mismatch` (warn, #3735).** A member the feed body's recent roll calls mark present is
+  not among the current members its `membership_sources` list. A name counts when present in 2 of
+  the newest 8 meetings, one of them among the newest 2, with at least 4 meetings in the last 180
+  days; a roster naming nobody listed is ignored. Skipped when any source for the city returns no
+  rows. Listed members named in no roll call are shown in the message but never file on their own.
 - **`embedded-chapter-sync`** is covered in §3.3 because it is also an artifact-consistency check.
 
 ### 3.5 City meetings-page checks
@@ -345,7 +350,8 @@ provider-migration identity contract.
 ### 4.3 Confirm-before-open gate
 
 `citypods/audit_confirm.py` holds **new** issues for transient-prone checks:
-`dead-enclosure`, `drift`, `view-cap`, `media-too-large`, `roster-quality`, and `meetings-url-dead`.
+`dead-enclosure`, `drift`, `view-cap`, `media-too-large`, `roster-quality`, `roster-mismatch`, and
+`meetings-url-dead`.
 With #3470 `dead-enclosure` leaves this list: the rotation confirms each link itself.
 
 - Enabled by `--confirm-findings`. State is `feed-health/pending_confirmations.json` in the bucket.
@@ -471,6 +477,15 @@ them in the update log.
 
 What recurring tickets traced back to, so the next pass can start from here. Newest first.
 
+### 2026-12-28: roll-call cross-check
+
+The membership ledger ranks sources, but minutes had only been recorded into it since 2026-12-26,
+so there was nothing to rank against. Stored roll calls are now copied in. A name counts when it is
+marked present in 2 of the newest 8 meetings, one of them among the newest 2, with at least 4
+meetings in the last 180 days, and a roster naming nobody listed is ignored. Removing members on
+silence was rejected: one sworn in since the last minutes is in none of them (Denton, December 2026).
+Denton reads Legistar and its Granicus boards page; Pflugerville reads Legistar only.
+
 ### 2026-12-27 (#3581, #3582, #2781)
 
 The PRs in this section were open when written.
@@ -537,8 +552,8 @@ of source to maintain), Ballotpedia's and Cicero's paid APIs, CivicPatch (Texas 
 2026), Open States and Wikidata (mayors only), OpenCity Record (terms forbid caching), county
 election offices (no council lists). Five of the 12 configured sites are Granicus OpenCities with
 three card layouts. `expected_seats` makes a wrong count an error; a vacancy therefore needs the
-number edited. Denton (403) and Pflugerville (401) refuse their council pages. Not yet done: a
-check of rosters against recent roll calls.
+number edited. Denton (403) and Pflugerville (401) refuse their council pages. #3735 adds a
+check of rosters against recent roll calls (see the 2026-12-28 entry).
 
 **Lesson for onboarding:** an exclusion only counts when it is in `config/remedy_dispositions.yml`.
 A coverage doc that lists exclusions should add the matching entries in the same pull request.
@@ -677,7 +692,7 @@ PR numbers marked "open" in this section and in the update log were not merged w
 
 | Finding | Root cause | Outcome |
 |---|---|---|
-| 515 Pflugerville recordings failing as `timeline-cache` for months, in no ticket | The publisher deleted them (404; Legistar says "Unable to get URL for archive"). A permanent 404 shared a code with transient fetch failures, so it retried forever and the dead URL stayed in the feed (283 of 448 City Council enclosures) | #3409 (open): `missing` verdict, withheld, 30-day recheck |
+| 515 Pflugerville recordings failing as `timeline-cache` for months, in no ticket | The publisher deleted them (404; Legistar says "Unable to get URL for archive"). A permanent 404 shared a code with transient fetch failures, so it retried forever and the dead URL stayed in the feed (283 of 448 City Council enclosures) | #3409: `missing` verdict, withheld, 30-day recheck |
 | The same failures reached no ticket | `deferred-audio` counted an allow-list of codes | #3410 (open, on #3404): every retried code counts |
 | #3406, #3407 (`a94cc20d5cd0e5bb`, `7bf73314d5f7927b`; one clip under two views) | The recording holds 79s of audio for a 4h video. The source cache rejects a copy under 50% of the declared duration, so it cannot be replanned | Decided 2026-12-22: keep short audio from a size-verified download and judge it against the declared duration (#3417, open) |
 | 35 hosted episodes marked `available` with decoded audio under 90% of the declared duration (20 under 50%) | The planner's partial-source check (GH#851) takes `min(container, declared)`. On the audio-only cached copy the container length is the audio length, so the check compares the audio with itself and cannot fire | Decided 2026-12-22: recheck them. Source files then showed: 18 of 36 were our own cut-off copies, 17 (Fort Worth) have a short audio track at source, and one only looked short because its source has timestamp gaps. Flagging repairs the first and marks the second |
@@ -710,7 +725,7 @@ Operational notes:
   flagged, so their question stays open.
 - Fort Worth holds duplicate records from clips listed under several views, which also
   double-count some record-based findings. The 2026-12-22 prune dry run planned 1,744 removals;
-  135 of the removed copies hold the only transcript of their meeting. #3439 (open) moves such
+  135 of the removed copies hold the only transcript of their meeting. #3439 moves such
   work to the kept record and archives every removed record; apply has not been run.
 - Fort Worth's archive repeats each name in a hidden link, so stored titles and bodies read "A A"
   until refreshed (#3416, open). Match them with `bodies.undoubled` / `body_key`, never raw strings.
@@ -752,11 +767,11 @@ Rules for entries:
 | 2026-12-22 | Audio failing 16+ times is `deferred-audio-settled` (report only) and retried monthly | Check, backoff | #3404 | Settled episodes no longer hold `deferred-audio` open. No stored data change |
 | 2026-12-22 | Stored-data checks run for unreachable feeds, and their rows can update and close | Audit, reconcile, gate | #3405 | Agenda, roster, timeline and embedded-chapter checks continue through outages. No stored data change |
 | 2026-12-22 | Holiday notices ("No Bid Reading Scheduled") are accepted short notices; extractor revision 3 | Agenda extraction | #3408 | Stops a recurring `agenda-quality` rejection. Stored placeholder rejections reassess once |
-| 2026-12-22 | A source answering 404/410 on a repeat attempt, with no hosted audio, is `missing` | Audio materialization, availability | #3409 (open) | Removed recordings leave the feeds and the failing population. No version bump; stuck records reclassify when their backoff expires or is reset |
-| 2026-12-22 | `deferred-audio` counts every retried error code (except `dead`, `media-too-large`, withheld) and lists them | Check | #3410 (open) | More failures reported, including `timeline-cache` and `corrupt-segment`. Thresholds unchanged. No stored data change |
-| 2026-12-22 | Granicus hidden-link copies of meeting names are skipped; Fort Worth selectors use single names | Provider fetch, feed selection, UID pinning | #3416 (open) | Body labels in findings stop doubling. IDs and audio unchanged; stored labels refresh on the next discovery |
-| 2026-12-22 | A size-verified Granicus download keeps short audio, judged against the declared duration | Source cache, silence planner | #3417 (open) | Replaces a permanent `timeline-cache` retry with a confirmed-partial verdict after two runs. No version bump |
-| 2026-12-22 | The duplicate prune moves a duplicate's work to the kept record before removing it and archives the record | Prune script, orphan GC live set | #3439 (open) | Record-based findings stop counting copies once applied. Archived non-audio files stay referenced; no version bump |
+| 2026-12-22 | A source answering 404/410 on a repeat attempt, with no hosted audio, is `missing` | Audio materialization, availability | #3409 | Removed recordings leave the feeds and the failing population. No version bump; stuck records reclassify when their backoff expires or is reset |
+| 2026-12-22 | `deferred-audio` counts every retried error code (except `dead`, `media-too-large`, withheld) and lists them | Check | #3410 | More failures reported, including `timeline-cache` and `corrupt-segment`. Thresholds unchanged. No stored data change |
+| 2026-12-22 | Granicus hidden-link copies of meeting names are skipped; Fort Worth selectors use single names | Provider fetch, feed selection, UID pinning | #3416 | Body labels in findings stop doubling. IDs and audio unchanged; stored labels refresh on the next discovery |
+| 2026-12-22 | A size-verified Granicus download keeps short audio, judged against the declared duration | Source cache, silence planner | #3417 | Replaces a permanent `timeline-cache` retry with a confirmed-partial verdict after two runs. No version bump |
+| 2026-12-22 | The duplicate prune moves a duplicate's work to the kept record before removing it and archives the record | Prune script, orphan GC live set | #3439 | Record-based findings stop counting copies once applied. Archived non-audio files stay referenced; no version bump |
 | 2026-12-22 | Each stale batch is one issue with a line per feed; `/stale` names feeds or `all` and makes one PR | Audit reconciliation, `/stale` command and workflow | this PR | The sub-issue layout filed one issue per feed, so a shared cause (GH#3418) arrived as 18 issues |
 | 2026-12-22 | Granicus copies under 90% of the declared length are size-verified, and hosted short recordings can be flagged for a replan | Source cache, repair flags | this PR | Short recordings gain the partial notice after two runs; silence inside the audio track does not count against them. No version bump |
 | 2026-12-23 | A direct Granicus copy shorter than the source file's audio track is fetched again through the Worker | Source cache | this PR | Stops publishing cut-off downloads. Of 13 copies 1-10% under the listed length, 9 looked cut off against the source header. A later re-read showed 2 were; 7 have gaps in the source (the header counts timestamps, the planner counts samples; one confirmed by frame count, six inferred). No version bump |
@@ -785,7 +800,8 @@ Rules for entries:
 | 2026-12-27 | Pull requests that add feeds run `stale`, `drift` and new-source `unexpected-body` on them | New workflow and script | #3681 | Onboarding faults fail the PR instead of filing issues. No stored data change |
 | 2026-12-27 | San Antonio's ceremonies, test rows and non-meeting programs are excluded by a standing rule | `remedy_dispositions`, `unexpected-body` | #3680 | #3582 closes on the next audit after merge. No stored data change |
 | 2026-12-27 | State restores include record files the manifest does not list; the audit names any source it could not restore | State restore, audit run | #3689 | A new city is audited with its records and no longer blocks closing. No stored data change |
-| 2026-12-27 | Publisher errors on meetings over two years old are settled after three attempts | `deferred-audio` count, `records` | #3698 (open) | #2781 can close; settled ones are listed in the report-only finding. Retry timing and stored data unchanged |
-| 2026-12-27 | A Granicus recording whose Swagit object is missing resolves to Granicus's archive copy | Swagit resolver, media proxy Worker, `AUDIO_HANDLING_REVISION` 5 | #3707 (open) | About 167 San Antonio recordings can host instead of becoming `missing`. Stored failures retry once; hosted audio is not re-encoded |
-| 2026-12-27 | The archive fallback also covers Denton's keys and San Antonio's 32-digit ones | Swagit resolver, media proxy Worker, `AUDIO_HANDLING_REVISION` 6 | #3713 (open) | More migrated recordings can host. Stored failures retry once; `missing` ones wait for their 30-day recheck |
-\n| 2026-12-27 | Arlington, Fort Worth and San Antonio council rosters come from city pages; a wrong seat count is an error; a page snapshot replaces Ballotpedia | `citycouncil` provider, `query_members`, `membership-source-empty` | #3723 (open) | #3702 closes on merge. Stored claims are kept; earlier dates answer as before |\n
+| 2026-12-27 | Publisher errors on meetings over two years old are settled after three attempts | `deferred-audio` count, `records` | #3698 | #2781 can close; settled ones are listed in the report-only finding. Retry timing and stored data unchanged |
+| 2026-12-27 | A Granicus recording whose Swagit object is missing resolves to Granicus's archive copy | Swagit resolver, media proxy Worker, `AUDIO_HANDLING_REVISION` 5 | #3707 | About 167 San Antonio recordings can host instead of becoming `missing`. Stored failures retry once; hosted audio is not re-encoded |
+| 2026-12-27 | The archive fallback also covers Denton's keys and San Antonio's 32-digit ones | Swagit resolver, media proxy Worker, `AUDIO_HANDLING_REVISION` 6 | #3713 | More migrated recordings can host. Stored failures retry once; `missing` ones wait for their 30-day recheck |
+| 2026-12-27 | Arlington, Fort Worth and San Antonio council rosters come from city pages; a wrong seat count is an error; a page snapshot replaces Ballotpedia | `citycouncil` provider, `query_members`, `membership-source-empty` | #3723 | #3702 closes on merge. Stored claims are kept; earlier dates answer as before |
+| 2026-12-28 | Recent roll calls are a second source for council rosters: they add attendees a roster source lacks and never remove anyone; the audit files `roster-mismatch` | `membership.py`, enrich, audit, `audit_confirm` | #3735 (open) | Stored roll calls (last 365 days) are copied into the ledger. Expected first finding: Pflugerville, whose Legistar list lacks two attending members. `query_members` has no production reader yet |
