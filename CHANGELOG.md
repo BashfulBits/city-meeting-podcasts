@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **The new-feed audit tests media.** It resolves and probes a spread of each feed's recordings,
+  oldest to newest, and fails when they are not there, so a broken media path is found before it
+  fills the `deferred-audio` tracker.
+
 - **The dispatch Worker stops over-reading its queue.** Finding a model's next jobs read a full
   page from every group naming it. It now reads about one page. The queue breakdown in
   `/v2/stats` is rebuilt every ten minutes, not on every call, and each call logs its rows read.
