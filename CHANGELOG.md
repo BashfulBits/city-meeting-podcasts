@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Quieter, clearer workflow failure signals.** The LLM deferred sweep now counts records
+  refused by the dispatch Worker's daily Durable Object allowance as deferred, not failed. The
+  Workflow health issue shows failed runs against runs that executed, so a workflow that fails half
+  the time no longer reads the same as one that failed once.
+
 - **Fewer LLM workflows.** The no-route, token-budget and dispatch-health reports are one daily
   `LLM: daily reports` workflow. Their issues and titles are unchanged; the no-route and
   token-budget reports now run at 06:17 UTC. The finished queue latency probe is removed.
