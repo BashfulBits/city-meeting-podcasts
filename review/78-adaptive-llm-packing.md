@@ -483,8 +483,10 @@ deploy.
 ### 9.4 PR 3: record answered items (built)
 
 The outcome row has the packet's `items` but not how many were answered, so this regression was
-invisible to it. Add `answered_items`: the length of the validated `answers` list, set in
-`llm.py` when the row is written. The daily session (review/79) reports answered share by lane and
+invisible to it. Add `answered_items`: how many of the packet's items the validated reply answered,
+set in `llm.py` when the row is written. Only reply ids that were asked (`q1` to `qN`, §9.2) count;
+requests sent before items were numbered have no count. Until 2026-12-28 it was the length of the
+`answers` list, which counted ids that were never asked. The daily session (review/79) reports answered share by lane and
 model, and treats a drop of more than 10 points as a finding.
 
 ### 9.5 Not in Phase 2
