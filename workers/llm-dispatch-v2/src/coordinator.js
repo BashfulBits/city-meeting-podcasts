@@ -2637,7 +2637,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
     const [row] = [...this._getSql().exec(
       "SELECT queued_job_count, maintenance_json FROM scheduler WHERE id = 1"
     )];
-    if (queuedOnly && !(Number(row?.queued_job_count) > 0)) return false;
+    const queued = (Number(row?.queued_job_count) || 0) + (this._claimRecovered || 0);
+    if (queuedOnly && !(queued > 0)) return false;
     const last = Number(parseJsonObject(row?.maintenance_json)[key]);
     if (last && now - last < period) return false;
     this._saveMaintenance({ [key]: now });
@@ -4708,8 +4709,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
    * history is large, and its cost is bounded by live queue depth rather than history.
    *
    * Per-lane pending counts come from the queued rows themselves: one grouped read over the
-   * partial covering index `idx_jobs_queued_purpose`, cached in memory (TTL 15s) so rapid polls
-   * and repeated stats probes share a single bounded index scan. The query is skipped when the
+   * partial covering index `idx_jobs_queued_purpose`, stored for PENDING_BREAKDOWN_MS so that
+   * repeated stats probes share one index scan, at the cost of one row written when it is rebuilt. The query is skipped when the
    * queue is empty. It is always computed, never gated behind a query parameter, because a null
    * `pending` makes consumers fall back to their own hard-coded tables (review/58 §12.11): that is
    * how retired lanes and a frozen "pending" floor outlived the Worker's real queue. The total
@@ -4718,7 +4719,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
    */
   async stats(now) {
     const sql = this._getSql();
-    return this._transactionSync(() => {
+    let savedBreakdown = false;
+    const snapshot = this._transactionSync(() => {
       this._ensureQueuedJobCounter();
       const one = (query, ...args) => [...sql.exec(query, ...args)][0] || {};
       const scheduler = one(
@@ -4852,7 +4854,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
               }
             }
             // One row per PENDING_BREAKDOWN_MS; skipped once optional writes are stopped.
-            if ((Number(scheduler.rows_written_today) || 0) < this._optionalRowStop()) sql.exec(
+            savedBreakdown = (Number(scheduler.rows_written_today) || 0) < this._optionalRowStop();
+            if (savedBreakdown) sql.exec(
               "UPDATE scheduler SET stats_pending_json = ? WHERE id = 1", JSON.stringify({
               at: now,
               count: queuedCount,
@@ -5002,6 +5005,13 @@ export class LLMSchedulerDO extends DurableObjectBase {
         model_aliases: this._canonicalModelAliases(),
       };
     });
+    if (savedBreakdown) {
+      // The save and its accounting row landed after the budget was read above.
+      const [row] = [...sql.exec("SELECT rows_written_today, utc_day FROM scheduler WHERE id = 1")];
+      snapshot.row_budget = this._rowBudgetSnapshot(row);
+      snapshot.ingress.enqueue_open = row.rows_written_today < this._enqueueRowStop();
+    }
+    return snapshot;
   }
 
   /**
@@ -8338,6 +8348,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
       // Expired leases this tick returns to queued (set below); folded into the claim snapshot's
       // queued_job_count delta so the counter costs no extra billed row.
       let reapedToQueued = 0;
+      // Leases this claim returns to queued, which the stored counter does not include yet.
+      this._claimRecovered = 0;
       // Jobs failed as stranded this tick. A job indexed under several models is read once per
       // model, so this also keeps the failure (and its counter bookkeeping) to one per job.
       const strandedJobIds = new Set();
@@ -8476,6 +8488,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         }
         const expiredJobs = this._expiredLeasedJobs(now);
         reapedToQueued = expiredJobs.length;
+        this._claimRecovered = expiredJobs.length;
         if (expiredJobs.length > 0) {
           // Give the route back what these dead leases were holding. completeBatch is the only
           // other place provisional_reservation is ever decremented, and by definition it never

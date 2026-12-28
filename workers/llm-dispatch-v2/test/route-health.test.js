@@ -796,3 +796,24 @@ test("stats keeps its pending breakdown across a fresh instance", async (t) => {
   assert.equal(pending(cached), 1);
   assert.equal(cached.jobs.by_state.queued, 2);
 });
+
+test("a cache-filling stats call reports the budget including its own write", async (t) => {
+  const f = make(t);
+  await f.coordinator.enqueueBatch([job("j1", "acme/pair")]);
+  const snapshot = await f.coordinator.stats(f.clock.value);
+  const [row] = [...f.sql.exec("SELECT rows_written_today FROM scheduler WHERE id = 1")];
+  assert.equal(snapshot.row_budget.rows_written_today, row.rows_written_today);
+});
+
+test("a job recovered from an expired lease counts as queued for the claim's maintenance", async (t) => {
+  const f = make(t);
+  await f.coordinator.enqueueBatch([job("j1", "acme/pair")]);
+  await f.coordinator.claimDispatchWindow(f.clock.value, 25);
+  const retiredAt = () => JSON.parse(
+    [...f.sql.exec("SELECT maintenance_json FROM scheduler WHERE id = 1")][0].maintenance_json
+  ).retired_lane_at;
+  // Nothing is queued while j1 is leased; its lease then expires.
+  f.clock.value += 2 * 3_600_000;
+  await f.remake().claimDispatchWindow(f.clock.value, 25);
+  assert.equal(retiredAt(), f.clock.value);
+});
