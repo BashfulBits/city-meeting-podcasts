@@ -1058,3 +1058,20 @@ def test_source_media_is_not_gone_when_unreachable():
     session = MagicMock()
     session.get.side_effect = requests.ConnectionError("down")
     assert source_media_is_gone("https://x.example/v.mp4", session=session) is False
+
+
+@pytest.mark.parametrize(
+    ("url", "body", "gone"),
+    [
+        ("https://archive-video.granicus.com/a/a_1.mp4", b"<Code>AccessDenied</Code>", True),
+        ("https://archive-video.granicus.com/a/a_1.mp4", b"<title>403 Forbidden</title>", False),
+        ("https://other.example/a.mp4", b"<Code>AccessDenied</Code>", False),
+    ],
+)
+def test_source_media_is_gone_when_the_public_archive_denies_a_missing_file(url, body, gone):
+    session = MagicMock()
+    response = session.get.return_value
+    response.status_code = 403
+    response.headers = {}
+    response.iter_content.return_value = iter([body])
+    assert source_media_is_gone(url, session=session) is gone

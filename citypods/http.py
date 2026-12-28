@@ -659,15 +659,27 @@ def _is_error_page(resp: requests.Response) -> bool:
     return head.startswith((b"<!doctype html", b"<html")) and b"<title>404" in head
 
 
+# A public bucket read without list permission: a missing key is AccessDenied, not 404. Throttling
+# from the same storage is a 503.
+_ARCHIVE_HOST = "archive-video.granicus.com"
+
+
+def _is_absent_archive_file(url: str, resp: requests.Response) -> bool:
+    if urlsplit(url).hostname != _ARCHIVE_HOST:
+        return False
+    return b"<Code>AccessDenied</Code>" in next(resp.iter_content(chunk_size=4096), b"")
+
+
 def probe_source_media(
     url: str, *, session: requests.Session | None = None
 ) -> Literal["ok", "gone", "unknown"]:
     """Whether the media at *url* can be fetched, is not there, or could not be told.
 
-    ``gone`` is a 404/410, or an HTML "404" page in the media's place. 403/429, 5xx and a
-    connection error are ``unknown``: a publisher answers them to throttle a caller, so they say
-    nothing about whether the media exists. Uses :func:`make_session`, so the SSRF/host gate
-    applies.
+    ``gone`` is a 404/410, an HTML "404" page in the media's place, or Granicus's public archive
+    answering 403 ``AccessDenied``, which is how its storage says a file is not there. Any other
+    403, 429, 5xx and a connection error are ``unknown``: a publisher answers them to throttle a
+    caller, so they say nothing about whether the media exists. Uses :func:`make_session`, so the
+    SSRF/host gate applies.
     """
     sess = session or make_session()
     try:
@@ -681,6 +693,8 @@ def probe_source_media(
         return "unknown"
     try:
         if resp.status_code in _GONE_STATUS:
+            return "gone"
+        if resp.status_code == 403 and _is_absent_archive_file(url, resp):
             return "gone"
         if resp.status_code not in (200, 206):
             return "unknown"
