@@ -14,6 +14,7 @@ from citypods.audit import (
     Finding,
     _SharedListing,
     aggregate_view_cap_findings,
+    audio_failure_is_backlog,
     audit_all,
     audit_city,
     check_agenda_quality,
@@ -487,6 +488,8 @@ def test_every_retried_error_code_counts_and_terminal_or_withheld_ones_do_not():
         "f": overridden,
     }
     assert count_audio_failures(records) == (4, 0)
+    for rec in records.values():
+        rec["audio"]["attempts"] = 3
     assert count_audio_failure_codes(records) == {
         "timeline-cache": 2,
         "corrupt-segment": 1,
@@ -496,7 +499,7 @@ def test_every_retried_error_code_counts_and_terminal_or_withheld_ones_do_not():
 
 def test_code_breakdown_leaves_out_settled_records():
     records = {
-        "open": {"audio": {"error": "truncated", "attempts": 2}},
+        "open": {"audio": {"error": "truncated", "attempts": 3}},
         "settled": {"audio": {"error": "timeline-cache", "attempts": 16}},
     }
     assert count_audio_failure_codes(records) == {"truncated": 1}
@@ -592,7 +595,7 @@ def test_deferred_audio_aggregate_tracks_prevalence():
     )
     assert f is not None
     assert f.slug == "(all)" and f.check == "deferred-audio" and f.severity == "warn"
-    assert "7 episode(s)" in f.message and "failing audio" in f.message
+    assert "7 episode(s)" in f.message and "failed audio" in f.message
     # examples sorted by count desc, most-affected first
     assert "dallas-tx-city-council (5)" in f.message
     assert f.message.index("dallas-tx-city-council") < f.message.index("denton-tx-council")
@@ -1885,7 +1888,6 @@ def test_old_publisher_failures_stop_counting_as_backlog():
     assert not any(audio_failure_settled(rec, now) for rec in backlog.values())
     assert count_settled_deferred({**settled, **backlog}, now) == 2
     assert count_audio_failure_codes({**settled, **backlog}, now) == {
-        "rate_limited": 1,
         "source-http-500": 2,
         "ffmpeg-error": 1,
     }
@@ -1916,14 +1918,14 @@ def test_audio_breakdown_says_when_each_group_settles():
         }
 
     records = {
-        "old-403": failing("rate_limited", 2, "2015-01-01T00:00:00+00:00"),
+        "throttled": failing("rate_limited", 3, "2026-11-01T00:00:00+00:00"),
         "new-file": failing("timeline-cache", 4, "2026-11-01T00:00:00+00:00"),
         "settled": failing("source-http-500", 3, "2009-01-01T00:00:00+00:00"),
     }
 
     table = open_audio_breakdown({"k": records}, {"k": "city-council"}, now)
 
-    assert "| `rate_limited` | `city-council` | 1 | 2 | 3 | 2026-12-29 |" in table
+    assert "| `rate_limited` | `city-council` | 1 | 3 | 16 | 2026-12-31 |" in table
     assert "| `timeline-cache` | `city-council` | 1 | 4 | 8 | 2027-01-04 |" in table
     assert "source-http-500" not in table
 
@@ -1934,7 +1936,7 @@ def test_audio_examples_keep_the_query_that_names_a_player_page():
         "links": {
             "canonical_video": "https://u:pw@x.granicus.com/MediaPlayer.php?view_id=1&clip_id=7&token=s3"
         },
-        "audio": {"error": "truncated", "attempts": 1},
+        "audio": {"error": "truncated", "attempts": 3},
     }
 
     assert open_audio_examples({"k": {"a": record}}) == {
@@ -2005,3 +2007,26 @@ def test_roster_mismatch_skips_undated_records_and_other_bodies_on_unfiltered_fe
         )
         is None
     )
+
+
+def test_a_failure_counts_as_backlog_only_from_its_third_try():
+    now = datetime(2026, 12, 28, tzinfo=UTC)
+
+    def record(attempts):
+        return {
+            "video_url": f"https://example.test/{attempts}",
+            "audio": {"error": "timeline-cache", "attempts": attempts},
+        }
+
+    records = {str(n): record(n) for n in (1, 2, 3, 4)}
+
+    assert [audio_failure_is_backlog(r, now) for r in records.values()] == [
+        False,
+        False,
+        True,
+        True,
+    ]
+    assert count_audio_failure_codes(records, now) == {"timeline-cache": 2}
+    assert open_audio_examples({"k": records}, now) == {
+        "timeline-cache": ["https://example.test/4", "https://example.test/3"]
+    }
