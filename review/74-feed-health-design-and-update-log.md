@@ -158,6 +158,9 @@ previously seen label on that source would look new.
   are left out, retried monthly, and printed as `deferred-audio-settled` (no issue). With
   #3466 the limit is 8 for every code except `rate_limited`, `timeout` and `truncated`. Ordinary below-threshold transient
   backoff stays silent.
+  With #3752 a recording counts toward the total, the error codes, the examples and the detail table
+  only from its third failed try (decided 2026-12-28); the 8-try and not-retried warnings are
+  unchanged.
   With #3488 `deferred-audio` and `dead-audio` count each recording once across sources, and the
   issue links example recordings per error code. With #3489 a failure stored under an older
   `AUDIO_HANDLING_REVISION` is retried once without waiting for its backoff.
@@ -493,7 +496,10 @@ The PRs in this section were open when written.
 | 37 Austin `source-http-500` | Publisher pages | Already settled by #3698 |
 | 1 Travis County, 1 Fort Worth | Publisher files that do not read | No change; below the threshold |
 
-The ticket should close on the first audit after the 12-30 retries, if nothing new fails.
+**Decided 2026-12-28.** A failure counts toward `deferred-audio` only from its third try (#3752).
+On that day's records this counts 2, so the ticket closes on the first audit after it merges. A
+real new fault reaches the tracker about three days later. Without the rule it would have closed
+after the 12-30 retries.
 
 Two gaps in the process, both fixed:
 
@@ -832,5 +838,6 @@ Rules for entries:
 | 2026-12-27 | The archive fallback also covers Denton's keys and San Antonio's 32-digit ones | Swagit resolver, media proxy Worker, `AUDIO_HANDLING_REVISION` 6 | #3713 | More migrated recordings can host. Stored failures retry once; `missing` ones wait for their 30-day recheck |
 | 2026-12-27 | Arlington, Fort Worth and San Antonio council rosters come from city pages; a wrong seat count is an error; a page snapshot replaces Ballotpedia | `citycouncil` provider, `query_members`, `membership-source-empty` | #3723 | #3702 closes on merge. Stored claims are kept; earlier dates answer as before |
 | 2026-12-28 | Recent roll calls are a second source for council rosters: they add attendees a roster source lacks and never remove anyone; the audit files `roster-mismatch` | `membership.py`, enrich, audit, `audit_confirm` | #3735 (open) | Stored roll calls (last 365 days) are copied into the ledger. Expected first finding: Pflugerville, whose Legistar list lacks two attending members. `query_members` has no production reader yet |
-| 2026-12-28 | `deferred-audio` leads with its warnings, adds a per-code and per-source table with settle and retry figures, and links player pages | Check message, issue body | #3740 (open) | Same findings and thresholds. The issue body updates on each audit while retry dates move; no comment. No stored data change |
-| 2026-12-28 | The new-feed pull-request check probes a spread of each feed's recordings | `check_new_feeds`, `http.probe_source_media` | #3741 (open) | Unfetchable media is reported before merge, not as `deferred-audio` after. Advisory. No stored data change |
+| 2026-12-28 | `deferred-audio` leads with its warnings, adds a per-code and per-source table with settle and retry figures, and links player pages | Check message, issue body | #3740 | Same findings and thresholds. The issue body updates on each audit while retry dates move; no comment. No stored data change |
+| 2026-12-28 | The new-feed pull-request check probes a spread of each feed's recordings | `check_new_feeds`, `http.probe_source_media` | #3741 | Unfetchable media is reported before merge, not as `deferred-audio` after. Advisory. No stored data change |
+| 2026-12-28 | `deferred-audio` counts a recording only from its third failed try | Check threshold | #3752 (open) | Ordinary retries no longer file or hold the ticket; a new fault shows about three days later. No stored data change |
