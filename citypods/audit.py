@@ -3227,6 +3227,8 @@ def audit_all(
         if finding:
             findings.append(finding)
 
+    print(f"audit timing: feed checks {time.monotonic() - started:.0f}s", flush=True)
+    started = time.monotonic()
     cross_findings, cross_touched = reconcile_cross_source_audio(
         records_by_source,
         entity_of_source,
@@ -3238,8 +3240,6 @@ def audit_all(
         save_records(state_dir, touched_key, records_by_source[touched_key])
 
     findings = aggregate_view_cap_findings(findings, view_cap_contexts)
-    print(f"audit timing: feed checks {time.monotonic() - started:.0f}s", flush=True)
-    started = time.monotonic()
 
     enclosure_findings = None
     if enclosure_budget > 0 or check_enclosures_net:
