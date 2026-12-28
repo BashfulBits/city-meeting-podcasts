@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Recordings that no longer exist are no longer retried as throttled.** Granicus's archive
+  answers 403 for a missing file; such a recording is now marked missing.
+
 - **Unexpected-body remedy batches are classified four at a time.** One at a time, two stalled
   model calls used up the run, and the remaining batches were never tried.
 
