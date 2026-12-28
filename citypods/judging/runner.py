@@ -342,6 +342,7 @@ def _marker(packet: Packet, item: Item, subject: Subject) -> dict[str, Any]:
         "task": subject.task,
         "kind": item.question.kind,
         "qid": item.qid,
+        "ref": packet.ref(item),
         "judge_role": packet.role,
         "purpose": packet.purpose,
         "recipe_hash": packet.recipe_hash,
@@ -689,11 +690,12 @@ def _collect(
     read: set[str] = set()
     collected = [*subjects, *_probe_subjects(subjects)]
     # Items, not markers: one choose item leaves a marker on each subject it compares.
-    packet_items: dict[str, set[str]] = {}
+    packet_items: dict[str, dict[str, str]] = {}
     for subject in collected:
         for marker in ledger.pending(subject):
             recipe = str(marker.get("recipe_hash") or "")
-            packet_items.setdefault(recipe, set()).add(str(marker.get("qid") or ""))
+            qids = packet_items.setdefault(recipe, {})
+            qids[str(marker.get("qid") or "")] = str(marker.get("kind") or "")
     packet_sizes = {recipe: len(qids) for recipe, qids in packet_items.items()}
     split: dict[str, bool | None] = {}
     refused: dict[str, bool | None] = {}
@@ -770,6 +772,13 @@ def _collect(
                 options=tuple(tuple(pair) for pair in marker.get("options") or ()),
                 order=question_id[len(question.id) :],
                 asked_qid=str(marker["qid"]),
+                asked_ref=str(marker.get("ref") or ""),
+                asked_peers=(
+                    tuple(packet_items[recipe].items())
+                    if len(packet_items[recipe]) == marker.get("packet_items")
+                    and all(packet_items[recipe].values())
+                    else ()
+                ),
             )
             role = str(marker.get("judge_role") or "")
             packet = Packet(

@@ -443,12 +443,33 @@ asked in a reply received (rejected and empty replies count as unanswered). Befo
 - Reply tokens per answered question, Nemotron: 682, against 1,005 by the same method from
   2026-12-26 20:12 to the merge.
 
-**Next step, proposed, not built:** the parser accepts a shortened id when exactly one question in
-the packet with that answer field has that subject. It needs no new request revision. Replayed on
-these replies it gives Nemotron validate 97.3%, gate 96.8%, grade 96.7% and choose 92.2%. `choose`
-would still miss: of its 113 misses, 70 are questions not listed at all (about half of them the
-reversed-order copy) and 40 are in rejected or empty replies. Numbering the items (`q1`, `q2`)
-in the prompt would prevent short ids, but is a new request revision.
+**Follow-up (maintainer, 2026-12-28): three changes, request revision 6, `judge-answers-v5`.**
+
+1. Items are numbered `q1`, `q2` in the packet's order, and the order is part of the packet's
+   identity.
+2. The lists are `checks`, `grades` and `picks`. The request is serialized with sorted keys, so
+   NVIDIA was sent `choices` first and wrote its lists in that order; GLM put grades there. In the
+   same window BeatAPI and OrcaRouter wrote `verdicts` first and scored 98% to 100% on `grade`.
+   The new names sort in the order yes/no, grade, choose.
+3. For requests already sent, a shortened id counts when only one question in the packet with that
+   value field can be meant.
+
+**Replays** (2026-12-28, captured packets through the gateway, numbering and new names together,
+`purpose: schema-test`). GLM replays were streamed, because non-streamed calls from outside the
+Worker ended in a gateway 504 after about 300 s; production does not stream.
+
+| Model (replies) | validate | gate | grade | choose |
+|---|---|---|---|---|
+| GLM on NVIDIA (3 packets whose grades had all been lost) | 28/29 | 4/5 | 16/16 | 10/10 |
+| Nemotron, NVIDIA and Kilo (10 replies) | 119/120 | 43/54 | 49/50 | 20/20 |
+
+Nemotron: about 674 reply tokens per answered question, against 682 before. All 11 missed `gate`
+questions are in two replies that listed no `gate` item at all. Both packets answered every `gate`
+question when sent again, production had skipped all of one packet's `gate` items under the old
+request, and the old request answered all of them on a resend. So the omission comes and goes. The
+§9.2 gate of 95% per kind is therefore **not shown for `gate`** on this sample, which was weighted
+towards packets that had failed. A dropped question is asked again. Re-measure 24 hours after
+deploy.
 
 ### 9.3 PR 2: stop asking a question a model cannot answer
 
