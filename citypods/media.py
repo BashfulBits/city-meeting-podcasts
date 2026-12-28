@@ -1094,15 +1094,18 @@ def _download_audio(
             )
             if worker_result:
                 succeeded = True
-            elif direct_rate_limit_status is not None and not (
-                # A 429 is throttling. A 403 may be a file that is not there.
-                direct_rate_limit_status == "HTTP 403" and source_media_is_gone(url)
-            ):
-                raise RateLimitedMediaFetchError(
-                    f"ffmpeg source-cache hit provider throttle ({direct_rate_limit_status})"
-                )
-            else:
-                succeeded = False
+            elif direct_rate_limit_status is not None:
+                # A 429 is throttling. A 403 may be a file that is not there, which takes one more
+                # request to tell.
+                gone = False
+                if direct_rate_limit_status == "HTTP 403":
+                    if stop is not None and stop():
+                        raise StopRequested("stopped before checking whether the source exists")
+                    gone = source_media_is_gone(url)
+                if not gone:
+                    raise RateLimitedMediaFetchError(
+                        f"ffmpeg source-cache hit provider throttle ({direct_rate_limit_status})"
+                    )
         return succeeded
     finally:
         # A failed ffmpeg write leaves a partial destination behind. It is not added to
