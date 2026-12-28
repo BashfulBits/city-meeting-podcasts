@@ -66,6 +66,7 @@ test("each enqueue survives recreation and includes its own accounting write exa
   for (let i = 0; i < 10; i++) {
     await f.make().enqueueBatch([job(`j${i}`)]);
     assert.equal(f.read(), baseline + written);
+    await f.make().stats(Date.now()); // may save the pending breakdown, its one write
     assert.equal((await f.make().stats(Date.now())).row_budget.rows_written_today, f.read());
   }
 });
@@ -160,12 +161,14 @@ test("accounting failure rolls back the business writes and restores the memory 
   assert.equal(f.coordinator._rowsUnflushed, 0);
   fail = false;
   assert.equal((await f.coordinator.enqueueBatch([job("j1")])).accepted.length, 1);
+  await f.make().stats(Date.now()); // may save the pending breakdown, its one write
   assert.equal((await f.make().stats(Date.now())).row_budget.rows_written_today, f.read());
 });
 
 test("read-only snapshots and rejected replays do not add accounting writes", async () => {
   const f = fixture();
   await f.coordinator.enqueueBatch([job("j1")]);
+  await f.make().stats(Date.now()); // saves the pending breakdown, once per ten minutes
   const before = f.read();
   await f.make().stats(Date.now());
   await f.make().ingressStatus("unspecified");

@@ -423,6 +423,7 @@ for (const binding of ["compiled", "object", "json", "legacy"]) {
     ]);
 
     const check = async (expected, day) => {
+      await coordinator.stats(now); // may save the pending breakdown, its one write
       const before = sql.exec("SELECT total_changes() AS n")[0].n;
       const snapshot = await coordinator.stats(now);
       assert.equal(sql.exec("SELECT total_changes() AS n")[0].n, before,
@@ -2206,6 +2207,8 @@ test("the retirement scan pages past the valid rows in front of a stale one", as
   insert("a-ok", "qwen/qwen3.8-27b", now - 3000);
   insert("b-ok", "qwen/qwen3.8-27b", now - 2000);
   insert("c-retired", "google/gemma-4-31b-it", now - 1000);
+  // Rows inserted directly: the queued counter is what says there is anything to maintain.
+  sql.exec("UPDATE scheduler SET queued_job_count = 3 WHERE id = 1");
   const state = (id) => [...sql.exec("SELECT state FROM jobs WHERE id = ?", id)][0].state;
 
   // Eight rows of headroom makes one page two rows, so the stale row is on the second page.
@@ -5544,6 +5547,40 @@ test("stranded_since column upgrades compact and packed authority without rebuil
       )];
       assert.equal(row.state, "queued");
       assert.equal(row.stranded_since, null);
+    });
+  }
+});
+
+test("maintenance columns upgrade compact and packed authority without rebuilding jobs", async t => {
+  for (const mode of ["compact_queue_active", "packed_state_active"]) {
+    await t.test(mode, async () => {
+      const fixture = createRecordingSqlStorage();
+      const env = { MAX_JOBS_PER_UTC_DAY: "100" };
+      const { coordinator, sql, storage } = makeCoordinator(env, fixture);
+      await coordinator.enqueueBatch([pauseJob("stranded-upgrade")]);
+      if (mode === "compact_queue_active") {
+        storage.transactionSync(() => {
+          const plan = planCompactMigration(sql, {
+            maxJobs: 10, maxModelRows: 20, maxGroups: 20, maxWrites: 30,
+          });
+          buildCompactMigration(sql, plan);
+          sql.exec("DROP TRIGGER trg_jobs_priority_sync");
+        });
+      } else {
+        sql.exec("CREATE TABLE packed_telemetry (shard INTEGER PRIMARY KEY, json TEXT NOT NULL)");
+      }
+      sql.exec(`UPDATE scheduler SET ${mode}=1 WHERE id=1`);
+      sql.exec("ALTER TABLE scheduler DROP COLUMN maintenance_json");
+      sql.exec("ALTER TABLE scheduler DROP COLUMN stats_pending_json");
+      fixture.recorder.start();
+      const upgraded = makeCoordinator(env, fixture).coordinator;
+      const writes = fixture.recorder.statements.filter(({ query }) =>
+        !/^(SELECT|PRAGMA|EXPLAIN)\b/i.test(query)).map(({ query }) => query);
+      assert.deepEqual(writes.map((query) => query.split(" ").slice(0, 6).join(" ")), [
+        "ALTER TABLE scheduler ADD COLUMN maintenance_json",
+        "ALTER TABLE scheduler ADD COLUMN stats_pending_json",
+      ]);
+      assert.deepEqual(upgraded._maintenanceState(), {});
     });
   }
 });
