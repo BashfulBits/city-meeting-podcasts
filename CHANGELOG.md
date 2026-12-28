@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **The daily audit reads chapter tags concurrently.** One storage read at a time across
+  about 18,000 recordings was nearly the whole run. The audit log now shows where time goes.
+
 - **One workflow for materialization resets.** "Maintenance: clear materialization" is now
   `mode=run` of "Maintenance: reset materialization" (`reset-backoff.yml`). Inputs that belong to
   the other mode are refused, and storage secrets are passed only to the step that uses them.
