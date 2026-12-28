@@ -338,7 +338,7 @@ def ensure_locator_contract():
         def short_evidence_type(cls, value: Any) -> Any:
             # A stored label nothing reads. Models write a phrase where it asks for a word, and
             # refusing it discards every anchor in the reply.
-            return (value[:40].strip() or None) if isinstance(value, str) else value
+            return (value.strip()[:40].rstrip() or None) if isinstance(value, str) else value
 
     class Response(BaseModel):
         model_config = ConfigDict(extra="forbid")
