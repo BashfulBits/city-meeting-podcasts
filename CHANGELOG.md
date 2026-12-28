@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **The dispatch Worker's periodic work is periodic again.** It kept timers in memory, which the
+  Durable Object loses within seconds of going idle, so hourly and five-minute passes ran on every
+  claim. Timers, cursors and the stats breakdown are now stored.
+
 - **The `deferred-audio` issue says what happens next.** It opens with its warnings, lists open
   failures by error code and source with the tries each needs to settle and the next retry, and
   links the publisher's player page instead of a download link with its clip id removed.
