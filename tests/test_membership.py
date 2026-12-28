@@ -503,14 +503,14 @@ def test_actual_city_configs_configure_membership_sources():
         if city.membership_sources:
             sources[city.city_entity] = city.membership_sources
     assert [row["provider"] for row in sources["addison-tx"]] == ["citycouncil"]
-    assert [row["provider"] for row in sources["arlington-tx"]] == ["granicus", "ballotpedia"]
+    assert [row["provider"] for row in sources["arlington-tx"]] == ["granicus", "citycouncil"]
     assert [row["provider"] for row in sources["austin-tx"]] == ["legistar", "granicus"]
     assert [row["provider"] for row in sources["dallas-tx"]] == ["legistar", "citycouncil"]
     assert [row["provider"] for row in sources["denton-tx"]] == ["legistar", "granicus"]
-    assert [row["provider"] for row in sources["fort-worth-tx"]] == ["clerkbase", "ballotpedia"]
+    assert [row["provider"] for row in sources["fort-worth-tx"]] == ["clerkbase", "citycouncil"]
     assert [row["provider"] for row in sources["gainesville-tx"]] == ["citycouncil"]
     assert [row["provider"] for row in sources["pflugerville-tx"]] == ["legistar"]
-    assert [row["provider"] for row in sources["san-antonio-tx"]] == ["ballotpedia"]
+    assert [row["provider"] for row in sources["san-antonio-tx"]] == ["citycouncil"]
     assert sources["addison-tx"][0]["source"]["page_url"] == (
         "https://www.addisontx.gov/Government/City-Council"
     )
@@ -521,7 +521,14 @@ def test_actual_city_configs_configure_membership_sources():
         "https://dallascityhall.com/government/Pages/contact_mcc.aspx"
     )
     assert sources["san-antonio-tx"][0]["source"]["page_url"] == (
-        "https://ballotpedia.org/San_Antonio,_Texas"
+        "https://www.sa.gov/Directory/Departments/Mayor-Council/City-Council"
+    )
+    # Every official council page states its size, so a bad read fails instead of replacing names.
+    assert all(
+        row["source"]["expected_seats"] > 0
+        for rows in sources.values()
+        for row in rows
+        if row["provider"] == "citycouncil"
     )
     assert [row["provider"] for row in sources["travis-county-tx"]] == ["iqm2"]
     assert [row["provider"] for row in sources["waco-tx"]] == ["granicus"]
@@ -1402,3 +1409,80 @@ def test_fetch_city_membership_helper(monkeypatch):
     monkeypatch.setattr("citypods.membership.get_provider", lambda name: provider)
     assert fetch_city_membership(city) == []
     assert provider.source == {"key": "value"}
+
+
+def test_citycouncil_reads_the_person_beside_or_below_a_seat_title():
+    url = "https://city.gov/Government/City-Council"
+    beside = b"""<article><header><a href="/c/Mayor"><h2 class="list-item-title">Mayor</h2></a>
+        Jim Holmes</header></article>
+        <article><header><a href="/c/District-Five">
+        <h2 class="list-item-title">District Five, Mayor Pro Tem</h2></a> George Chase</header>
+        </article>
+        <article><header><a href="/c/x"><h2 class="list-item-title">Mayor Dr. Jim Ross</h2></a>
+        Mayor</header></article>"""
+    assert [(row.full_name, row.title) for row in parse_council_page(beside, url)] == [
+        ("Jim Holmes", "Mayor"),
+        ("George Chase", "District Five, Mayor Pro Tem"),
+        ("Jim Ross", "Mayor"),
+    ]
+
+    below = b"""<a href="/Mayor-Council/Mayor/Biography">Gina Ortiz Jones</a>
+        <article><a href="/c/D9"><h2 class="list-item-title">District 9</h2>
+        <p>Learn about District 9's councilmember, Elizabeth M. Beck. Find resources.</p></a>
+        </article>
+        <article><h2 class="list-item-title">District 10</h2>
+        <p>District 10's councilmember, Dr. Jane Smith. Find resources.</p></article>
+        <article><h2 class="list-item-title">City Council Agendas</h2><p>Meetings.</p></article>"""
+    assert [(row.full_name, row.title) for row in parse_council_page(below, url)] == [
+        ("Elizabeth M. Beck", "District 9"),
+        ("Jane Smith", "District 10"),
+        ("Gina Ortiz Jones", "Mayor"),
+    ]
+
+
+def test_citycouncil_wrong_seat_count_is_an_error(monkeypatch):
+    url = "https://www.addisontx.gov/Government/City-Council"
+    content = (
+        b'<article><header><h2 class="list-item-title">Bruce Arfsten</h2> Mayor</header></article>'
+    )
+    monkeypatch.setattr(
+        "citypods.providers.citycouncil.make_session",
+        lambda: _Session({url: _Response(content=content, url=url)}),
+    )
+    provider = get_provider("citycouncil")
+    assert len(provider.fetch_membership({"page_url": url, "expected_seats": 1})) == 1
+    with pytest.raises(ProviderError, match="read 1 members, expected 7"):
+        provider.fetch_membership({"page_url": url, "expected_seats": 7})
+    with pytest.raises(ValueError, match="expected_seats"):
+        provider.validate_membership_source({"page_url": url, "expected_seats": "7"})
+
+
+def test_official_council_page_replaces_ballotpedia(tmp_path):
+    ingest_provider_membership(
+        tmp_path,
+        "demo-tx",
+        [MembershipRecord(body="City Council", full_name="Michael Crain")],
+        provider="ballotpedia",
+    )
+
+    def names(on):
+        rows = query_members(tmp_path, "demo-tx", body="City Council", on=on)
+        return [row.full_name for row in rows]
+
+    assert names(date(2026, 2, 1)) == ["Michael Crain"]
+    ingest_provider_membership(
+        tmp_path,
+        "demo-tx",
+        [
+            MembershipRecord(
+                body="City Council",
+                full_name="Michael D. Crain",
+                snapshot=True,
+                observed_on=date(2026, 3, 1),
+            )
+        ],
+        provider="citycouncil",
+    )
+    # Dates before the page was first read keep what was known then.
+    assert names(date(2026, 2, 1)) == ["Michael Crain"]
+    assert names(date(2026, 3, 1)) == ["Michael D. Crain"]

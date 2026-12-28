@@ -940,6 +940,10 @@ def query_members(
             if claim.observed_on == latest_snapshot.get(claim.source or claim.source_kind)
         ]
         selected = [*term_claims, *document_claims, *snapshot_selected]
+        # The city's own page is current where Ballotpedia can lag or spell a name another way,
+        # so once it has been read it replaces Ballotpedia for this body.
+        if any(claim.source == "citycouncil" for claim in snapshot_selected):
+            selected = [claim for claim in selected if claim.source != "ballotpedia"]
         if not term_claims and not document_claims and not snapshot_selected:
             dated = [
                 claim

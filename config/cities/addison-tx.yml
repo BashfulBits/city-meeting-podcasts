@@ -7,4 +7,5 @@ membership_sources:
 - provider: citycouncil
   source:
     page_url: https://www.addisontx.gov/Government/City-Council
+    expected_seats: 7
 state: TX
