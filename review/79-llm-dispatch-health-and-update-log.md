@@ -178,5 +178,7 @@ measurements.
 - **2026-12-27 (into 00:00 UTC on 12-28)** — Traced row 25 and opened #3718. In a local workerd
   harness with the production queue snapshot, six busy claims on identical state read about 900
   rows instead of 3,800 with the same placements, and ordinary claims about 190 instead of 290.
-  Built the row 21 fix. Three Worker quota tests fail whenever they run across 00:00 UTC, with or
-  without these changes; not fixed.
+  Built the row 21 fix. Three Worker quota tests failed whenever they ran across 00:00 UTC, with
+  or without these changes. A shifted clock later showed a fourth; all four now pin the clock.
+- **2026-12-28 (02:23 UTC)** — #3718 and #3721 merged and deployed. Reads before the deploy: about
+  513,000 by 02:12 UTC. A check of the new rate is scheduled for 05:25 UTC.
