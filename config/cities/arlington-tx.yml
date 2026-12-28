@@ -9,7 +9,8 @@ membership_sources:
   source:
     membership_urls:
     - https://arlingtontx.granicus.com/boards/w/43683af8b2b75c7d/members
-- provider: ballotpedia
+- provider: citycouncil
   source:
-    page_url: https://ballotpedia.org/Arlington,_Texas
+    page_url: https://www.arlingtontx.gov/Government/City-Government/City-Council/City-Council-Members
+    expected_seats: 9
 state: TX

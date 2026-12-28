@@ -8,7 +8,8 @@ membership_sources:
 - provider: clerkbase
   source:
     board_members_url: https://onboardgov.fortworthtexas.gov/board-members/
-- provider: ballotpedia
+- provider: citycouncil
   source:
-    page_url: https://ballotpedia.org/Fort_Worth,_Texas
+    page_url: https://www.fortworthtexas.gov/government/elected-officials
+    expected_seats: 11
 state: TX
