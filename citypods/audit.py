@@ -60,6 +60,7 @@ from citypods.agenda_text import (
 from citypods.bodies import (
     BodyInclusion,
     BodySelector,
+    ExactBodyLabel,
     body_key,
     canonical_body,
     filter_by_body,
@@ -89,10 +90,12 @@ from citypods.integrity import (
 from citypods.media import AudioDurationProbe
 from citypods.membership import (
     MembershipSourceResult,
+    compare_roll_calls,
     configured_membership_sources,
     fetch_membership_source_outcomes,
+    surname_key,
 )
-from citypods.models import City, Episode
+from citypods.models import City, Episode, MembershipRecord
 from citypods.providers.base import MEDIA_DEAD, ProviderError
 from citypods.records import (
     PUBLISHER_ARCHIVE_AGE,
@@ -129,6 +132,7 @@ AGENDA_SETTLED_CHECK = "agenda-quality-settled"
 # A configured membership source that returns no rows is a silent roster failure: the sync is
 # best-effort, so without this check the ledger simply stops updating.
 MEMBERSHIP_SOURCE_EMPTY_CHECK = "membership-source-empty"
+ROSTER_MISMATCH_CHECK = "roster-mismatch"
 
 # Project-wide audio-failure alert (issue #120): file a single aggregate finding when the number
 # of episodes that can't be materialized crosses this many across all feeds, so a creeping rise in
@@ -1232,24 +1236,6 @@ def _roster_body_key(record: Mapping[str, object], body: BodySelector | None) ->
     return body_key(canonical_body(str(record.get("body") or "")))
 
 
-# Generational suffixes are not surnames: "Alice Adams Jr" and "Bob Baker Jr" must not share "jr".
-_ROSTER_NAME_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv"})
-
-
-def _roster_surname_key(name: str) -> str:
-    """Surname a roster name is compared on, so name forms of one person match (#2782).
-
-    Minutes print one member as "Robert N. Cluck", "R. Cluck" or "Mayor Cluck" from one meeting
-    to the next, and a presider cue yields only "Cluck"; whole-name equality called those disjoint.
-    """
-    words = [
-        word
-        for word in (re.sub(r"[^\w'-]", " ", token).strip(" '-") for token in name.split())
-        if len(word) > 1 and not word.isdigit() and word.casefold() not in _ROSTER_NAME_SUFFIXES
-    ]
-    return words[-1].casefold() if words else ""
-
-
 def check_membership_sources(
     slug: str,
     outcomes: Iterable[MembershipSourceResult],
@@ -1271,6 +1257,62 @@ def check_membership_sources(
         MEMBERSHIP_SOURCE_EMPTY_CHECK,
         WARN,
         f"Configured membership {label} returned 0 rows: " + "; ".join(details),
+    )
+
+
+def check_roster_mismatch(
+    slug: str,
+    records: dict,
+    listed: Iterable[MembershipRecord],
+    *,
+    body: BodySelector,
+    inclusions: Iterable[BodyInclusion] = (),
+    now: datetime | None = None,
+) -> Finding | None:
+    """Warn when recent roll calls name a member the configured roster sources do not list."""
+    wanted = {
+        body_key(canonical_body(label if isinstance(label, str) else label.label))
+        for label in ([body] if isinstance(body, str | ExactBodyLabel) else body or ())
+    }
+    if slug.endswith("-city-council"):
+        wanted.add(body_key("City Council"))
+    today = (now or datetime.now(UTC)).date()
+    # Legistar lists every term a body ever had; only today's members are its roster.
+    names = [
+        row.full_name
+        for row in listed
+        if body_key(canonical_body(row.body)) in wanted
+        and (row.start_date is None or row.start_date <= today)
+        and (row.end_date is None or row.end_date >= today)
+    ]
+    roll_calls = []
+    for record in records.values():
+        roster = record.get("minutes_roster")
+        if not isinstance(roster, Mapping) or not record_matches_body(record, body, inclusions):
+            continue
+        if _JOINT_MEETING_RE.search(str(record.get("body") or "")):
+            continue
+        published = _published_timestamp(record)
+        if published:
+            day = datetime.fromtimestamp(published, UTC).date()
+            roll_calls.append((day, roster.get("members") or []))
+    comparison = compare_roll_calls(names, roll_calls, on=today)
+    if comparison is None or not comparison.unlisted:
+        return None
+    unnamed = (
+        f" Listed but named in none of them: {', '.join(comparison.unnamed)}."
+        if comparison.unnamed
+        else ""
+    )
+    return Finding(
+        slug,
+        ROSTER_MISMATCH_CHECK,
+        WARN,
+        f"Attending but not on the configured roster: {', '.join(comparison.unlisted)}, in "
+        f"{comparison.meetings} roll calls from {comparison.first} to {comparison.last}."
+        f"{unnamed} Effect: the roster source is stale or incomplete. Resolution: check the "
+        "city's own council page; if the minutes are right, fix or replace the city's "
+        "`membership_sources`. Background: review/74.",
     )
 
 
@@ -1335,9 +1377,9 @@ def check_roster_quality(
             for row in (roster or {}).get("members") or []
             if isinstance(row, Mapping) and str(row.get("name") or "").strip()
         ]
-        members = {_roster_surname_key(str(row["name"])) for row in rows} - {""}
+        members = {surname_key(str(row["name"])) for row in rows} - {""}
         attending = {
-            _roster_surname_key(str(row["name"]))
+            surname_key(str(row["name"]))
             for row in rows
             if str(row.get("status") or "").casefold() not in _ROSTER_ABSENT_STATUSES
         } - {""}
@@ -3136,9 +3178,25 @@ def audit_all(
             ):
                 continue
             entity_sources.append((provider_name, source))
+    listed_by_entity: dict[str, list[MembershipRecord]] = {}
     for entity, slug in sorted(membership_slugs.items()):
-        finding = check_membership_sources(
-            slug, fetch_membership_source_outcomes(membership_sources[entity])
+        outcomes = fetch_membership_source_outcomes(membership_sources[entity])
+        finding = check_membership_sources(slug, outcomes)
+        if finding:
+            findings.append(finding)
+        else:  # a partial list would report every member of the missing part
+            listed_by_entity[entity] = [row for outcome in outcomes for row in outcome.rows]
+    for city in cities:
+        listed = listed_by_entity.get(city.city_entity or city.slug)
+        records = records_by_source.get(source_key(city))
+        if not listed or not records:
+            continue
+        finding = check_roster_mismatch(
+            city.slug,
+            records,
+            listed,
+            body=source_body_filter(city.source),
+            inclusions=source_body_inclusions(city.source),
         )
         if finding:
             findings.append(finding)

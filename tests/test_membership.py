@@ -14,7 +14,9 @@ from citypods.config import load_city_configs
 from citypods.http import LIBRARY_USER_AGENT, USER_AGENT
 from citypods.membership import (
     DOCUMENT_MEMBERSHIP_LOOKBACK_DAYS,
+    backfill_roll_calls,
     ballotpedia_city_page_url,
+    compare_roll_calls,
     fetch_city_membership,
     fetch_configured_membership_source_outcomes,
     ingest_document_roster,
@@ -1507,3 +1509,89 @@ def test_official_council_page_replaces_ballotpedia(tmp_path):
     # Dates before the page was first read keep what was known then.
     assert names(date(2026, 2, 1)) == ["Michael Crain"]
     assert names(date(2026, 3, 1)) == ["Michael D. Crain"]
+
+
+_LISTED = ["Ann Lee", "Bo Diaz", "Cal Moore"]
+_MEETINGS = [date(2026, month, 1) for month in (9, 8, 7, 6)]
+
+
+def _roll_call(*present: str, absent: tuple[str, ...] = ()) -> list[dict]:
+    return [{"name": name, "status": "present"} for name in present] + [
+        {"name": name, "status": "absent"} for name in absent
+    ]
+
+
+def test_roll_calls_report_unlisted_attendees_and_unnamed_members() -> None:
+    calls = [(day, _roll_call("Ann Lee", "B. Díaz", "Dee Park")) for day in _MEETINGS]
+
+    found = compare_roll_calls(_LISTED, calls, on=date(2026, 9, 15))
+
+    assert found is not None
+    assert (found.meetings, found.first, found.last) == (4, _MEETINGS[-1], _MEETINGS[0])
+    assert found.unlisted == ("Dee Park",)
+    assert found.unnamed == ("Cal Moore",)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {_MEETINGS[0]: _roll_call("Dee Park")},  # once
+        {day: _roll_call("Dee Park") for day in _MEETINGS[2:]},  # left before the newest two
+        {day: _roll_call(absent=("Dee Park",)) for day in _MEETINGS},  # never attends
+        {day: _roll_call("Park") for day in _MEETINGS},  # presider cue
+        {day: [{"name": "Dee Park", "status": "present", "section": "staff"}] for day in _MEETINGS},
+    ],
+)
+def test_roll_calls_do_not_take_weak_evidence_for_membership(extra: dict) -> None:
+    calls = [(day, _roll_call("Ann Lee") + extra.get(day, [])) for day in _MEETINGS]
+
+    found = compare_roll_calls(_LISTED, calls, on=date(2026, 9, 15))
+
+    assert found is not None
+    assert found.unlisted == ()
+
+
+def test_roll_calls_need_enough_recent_meetings() -> None:
+    calls = [(day, _roll_call("Dee Park")) for day in _MEETINGS]
+
+    assert compare_roll_calls(_LISTED, calls[:3], on=date(2026, 9, 15)) is None
+    assert compare_roll_calls(_LISTED, calls, on=date(2027, 6, 1)) is None
+    assert compare_roll_calls([], calls, on=date(2026, 9, 15)) is None
+
+
+def test_backfilled_roll_calls_add_missing_members_without_removing_any(tmp_path: Path) -> None:
+    ingest_provider_membership(
+        tmp_path,
+        "demo-tx",
+        [MembershipRecord(body="City Council", full_name=name) for name in _LISTED],
+        provider="legistar",
+    )
+    records = {
+        f"uid{day.month}": {
+            "published": f"{day.isoformat()}T18:00:00+00:00",
+            "body": f"City Council on {day.isoformat()} 6:00 PM",
+            "minutes_roster": {"members": _roll_call("Ann Lee", "Dee Park")},
+        }
+        for day in _MEETINGS
+    }
+
+    assert backfill_roll_calls(tmp_path, "demo-tx", records, today=date(2026, 9, 15)) == 8
+    assert backfill_roll_calls(tmp_path, "demo-tx", records, today=date(2026, 9, 15)) == 0
+
+    members = query_members(tmp_path, "demo-tx", body="City Council", on=date(2026, 9, 15))
+    assert [member.full_name for member in members] == [*_LISTED[:2], _LISTED[2], "Dee Park"]
+    assert members[-1].sources == ("minutes",)
+
+
+def test_backfill_skips_old_and_disjoint_rosters(tmp_path: Path) -> None:
+    roster = {"members": _roll_call("Dee Park")}
+    records = {
+        "old": {"published": "2019-01-01", "body": "City Council", "minutes_roster": roster},
+        "wrong": {
+            "published": "2026-09-01",
+            "body": "City Council",
+            "minutes_roster": {**roster, "status": "disjoint@1"},
+        },
+    }
+
+    assert backfill_roll_calls(tmp_path, "demo-tx", records, today=date(2026, 9, 15)) == 0

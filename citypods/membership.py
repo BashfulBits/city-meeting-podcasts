@@ -30,12 +30,12 @@ import unicodedata
 from collections.abc import Iterable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from citypods.bodies import body_key
+from citypods.bodies import body_key, canonical_body
 from citypods.models import City, MembershipRecord
 from citypods.providers import get_provider
 from citypods.providers.base import ProviderError
@@ -45,6 +45,18 @@ MEMBERSHIP_DIR = "membership"
 DOCUMENT_MEMBERSHIP_LOOKBACK_DAYS = 90
 _ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060]")
 _NAME_PUNCT_RE = re.compile(r"(?:[^\w\s]|_)")
+# The roll-call cross-check compares a body's listed members with who its recent minutes record as
+# attending. Fewer meetings than the minimum prove nothing, and a name must attend twice (once in
+# the two newest) so a guest, a mis-parsed line or a long-departed member is not taken for a member.
+ROLL_CALL_WINDOW_MEETINGS = 8
+ROLL_CALL_MIN_MEETINGS = 4
+ROLL_CALL_MIN_ATTENDED = 2
+ROLL_CALL_NEWEST_MEETINGS = 2
+ROLL_CALL_MAX_AGE_DAYS = 180
+# How far back stored roll calls are copied into the ledger. Older ones cannot enter the window.
+ROLL_CALL_BACKFILL_DAYS = 365
+# Generational suffixes are not surnames: "Alice Adams Jr" and "Bob Baker Jr" must not share "jr".
+_NAME_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv"})
 _TERM_SOURCE_KINDS = frozenset({"provider", "ballotpedia"})
 _SNAPSHOT_SOURCE_KINDS = frozenset({"provider_snapshot"})
 _SOURCE_PRIORITY = {
@@ -119,6 +131,91 @@ def _name_key(name: str) -> str:
     folded = unicodedata.normalize("NFC", _clean_text(name).casefold())
     cleaned = _NAME_PUNCT_RE.sub(" ", folded)
     return " ".join(cleaned.split())
+
+
+def surname_key(name: str) -> str:
+    """Surname a roster name is compared on, so name forms of one person match (#2782).
+
+    Minutes print one member as "Robert N. Cluck", "R. Cluck" or "Mayor Cluck" from one meeting
+    to the next, and lists and minutes disagree about accents.
+    """
+    folded = "".join(
+        char for char in unicodedata.normalize("NFKD", name) if not unicodedata.combining(char)
+    )
+    words = [
+        word
+        for word in (re.sub(r"[^\w'-]", " ", token).strip(" '-") for token in folded.split())
+        if len(word) > 1 and not word.isdigit() and word.casefold() not in _NAME_SUFFIXES
+    ]
+    return words[-1].casefold() if words else ""
+
+
+@dataclass(frozen=True)
+class RollCallComparison:
+    """How a body's listed members differ from its recent roll calls."""
+
+    meetings: int
+    first: date
+    last: date
+    unlisted: tuple[str, ...]  # attend, but are not listed
+    unnamed: tuple[str, ...]  # listed, but no roll call names them, present or absent
+
+
+def compare_roll_calls(
+    listed: Iterable[str],
+    roll_calls: Iterable[tuple[date, Iterable[Mapping[str, Any]]]],
+    *,
+    on: date,
+) -> RollCallComparison | None:
+    """Compare ``listed`` names with the newest roll calls at or before ``on``.
+
+    ``roll_calls`` holds ``(meeting date, parsed roster rows)``; rows from one date are one
+    meeting. Returns ``None`` when there is no list or too few recent meetings to judge.
+    """
+    names = [name for name in listed if surname_key(name)]
+    by_date: dict[date, list[Mapping[str, Any]]] = {}
+    for day, rows in roll_calls:
+        if not 0 <= (on - day).days <= ROLL_CALL_MAX_AGE_DAYS:
+            continue
+        members = [
+            row
+            for row in rows
+            if isinstance(row, Mapping) and _clean_text(row.get("section")).casefold() != "staff"
+        ]
+        if members:
+            by_date.setdefault(day, []).extend(members)
+    window = sorted(by_date, reverse=True)[:ROLL_CALL_WINDOW_MEETINGS]
+    if not names or len(window) < ROLL_CALL_MIN_MEETINGS:
+        return None
+    named: set[str] = set()
+    attended: dict[str, set[date]] = {}
+    spelled: dict[str, str] = {}
+    for day in window:
+        for row in by_date[day]:
+            name = _clean_text(row.get("name") or row.get("full_name"))
+            key = surname_key(name)
+            if not key:
+                continue
+            named.add(key)
+            # A lone word is a presider cue or stray text, not enough to add a member on.
+            if _clean_text(row.get("status")).casefold() == "present" and len(name.split()) > 1:
+                attended.setdefault(key, set()).add(day)
+                spelled.setdefault(key, name)  # newest spelling wins
+    listed_keys = {surname_key(name) for name in names}
+    newest = set(window[:ROLL_CALL_NEWEST_MEETINGS])
+    return RollCallComparison(
+        meetings=len(window),
+        first=window[-1],
+        last=window[0],
+        unlisted=tuple(
+            sorted(
+                spelled[key]
+                for key, days in attended.items()
+                if key not in listed_keys and len(days) >= ROLL_CALL_MIN_ATTENDED and days & newest
+            )
+        ),
+        unnamed=tuple(sorted({name for name in names if surname_key(name) not in named})),
+    )
 
 
 def _claim_date(value: object) -> date | None:
@@ -668,9 +765,62 @@ def ingest_document_roster(
     source_url: str | None = None,
 ) -> int:
     """Record names parsed from one agenda or minutes document."""
-    body_name = _clean_text(body)
+    claims = _document_claims(
+        city_slug, body, observed_on, rows, source_kind=source_kind, source_url=source_url
+    )
+    return add_membership_claims(state_dir, city_slug, claims)
+
+
+def backfill_roll_calls(
+    state_dir: str | Path,
+    city_slug: str,
+    records: Mapping[str, Mapping[str, Any]],
+    *,
+    today: date | None = None,
+) -> int:
+    """Copy the roll calls already stored on episode records into the city ledger.
+
+    The minutes stage records a roll call when it parses one, so meetings parsed before the ledger
+    existed are only on their records. Replaying is safe: the ledger skips a claim it holds.
+    """
+    cutoff = (today or date.today()) - timedelta(days=ROLL_CALL_BACKFILL_DAYS)
+    claims: list[MembershipClaim] = []
+    for record in records.values():
+        roster = record.get("minutes_roster")
+        if not isinstance(roster, Mapping) or not roster.get("members"):
+            continue
+        if str(roster.get("status") or "").startswith("disjoint"):
+            continue
+        published = _claim_date(str(record.get("published") or "")[:10])
+        if published is None or published < cutoff:
+            continue
+        minutes = record.get("minutes_text")
+        claims.extend(
+            _document_claims(
+                city_slug,
+                record.get("body"),
+                published,
+                roster["members"],
+                source_kind="minutes",
+                source_url=minutes.get("url") if isinstance(minutes, Mapping) else None,
+            )
+        )
+    return add_membership_claims(state_dir, city_slug, claims) if claims else 0
+
+
+def _document_claims(
+    city_slug: str,
+    body: str | None,
+    observed_on: date,
+    rows: Iterable[Mapping[str, Any] | str],
+    *,
+    source_kind: str,
+    source_url: str | None,
+) -> list[MembershipClaim]:
+    # "City Council on 2026-08-05 8:30 AM" is the City Council, not a body of its own.
+    body_name = canonical_body(_clean_text(body))
     if not body_name:
-        return 0
+        return []
     claims: list[MembershipClaim] = []
     for raw in rows:
         if isinstance(raw, str):
@@ -699,7 +849,7 @@ def ingest_document_roster(
                 evidence=_clean_text(row.get("evidence"))[:500],
             )
         )
-    return add_membership_claims(state_dir, city_slug, claims)
+    return claims
 
 
 def ingest_document_text(
@@ -892,6 +1042,10 @@ def query_members(
     document on that date, the latest parsed document roster within
     :data:`DOCUMENT_MEMBERSHIP_LOOKBACK_DAYS` stands in as the body roster.  Names are
     deduplicated by normalized spelling across all sources.
+
+    A provider list can lag an election or appointment, so members whom the body's recent minutes
+    record as attending are added to it (see :func:`compare_roll_calls`). Roll calls never remove
+    a listed member: one sworn in since the last minutes is in none of them.
     """
     day = on or date.today()
     store = load_membership(state_dir, city_slug)
@@ -958,8 +1112,36 @@ def query_members(
                     selected = [claim for claim in dated if claim.observed_on == latest]
         if not selected:
             continue
+        if any(not _is_document_claim(claim) for claim in selected):
+            selected = selected + _roll_call_additions(selected, claims, day)
         results.extend(_merge_canonical(city_slug, body_names[key], selected))
     return sorted(results, key=lambda member: (_body_key(member.body), _name_key(member.full_name)))
+
+
+def _roll_call_additions(
+    selected: list[MembershipClaim], claims: list[MembershipClaim], day: date
+) -> list[MembershipClaim]:
+    """The newest minutes claim for each member the listed roster is missing."""
+    minutes = sorted(
+        (claim for claim in claims if claim.source_kind == "minutes" and claim.observed_on),
+        key=lambda claim: claim.observed_on,
+        reverse=True,
+    )
+    comparison = compare_roll_calls(
+        [claim.full_name for claim in selected],
+        [
+            (claim.observed_on, [{"name": claim.full_name, "status": claim.status}])
+            for claim in minutes
+        ],
+        on=day,
+    )
+    if comparison is None:
+        return []
+    newest: dict[str, MembershipClaim] = {}
+    for claim in minutes:
+        if claim.full_name in comparison.unlisted and claim.observed_on <= day:
+            newest.setdefault(claim.full_name, claim)
+    return list(newest.values())
 
 
 def membership_rows(
