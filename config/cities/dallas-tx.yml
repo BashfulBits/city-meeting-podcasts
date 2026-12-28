@@ -15,4 +15,5 @@ membership_sources:
 - provider: citycouncil
   source:
     page_url: https://dallascityhall.com/government/Pages/contact_mcc.aspx
+    expected_seats: 15
 state: TX

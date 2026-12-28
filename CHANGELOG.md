@@ -15,6 +15,21 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Council rosters for Arlington, Fort Worth and San Antonio come from each city's own page.**
+  Ballotpedia refuses GitHub's servers. A page that yields the wrong number of seats is now
+  reported instead of changing the roster.
+
+- **Dispatch Worker tests no longer fail near midnight.** Four tests that claim minutes apart now
+  hold the clock at midday, so they no longer cross into the next quota day.
+
+- **Gemini Decision requests are sized the way Google counts them.** Google admits them on
+  characters divided by four, not on real tokens, so the Worker and the judge packer now size them
+  that way. Requests near the minute limit are no longer sent only to be refused.
+
+- **The dispatch Worker reads fewer rows.** The claim skips models whose routes are all busy, and
+  the sweep that switches backups on waits thirty minutes once a whole pass changes nothing. The
+  Worker ran out of its daily row reads on 2026-12-27 and refused calls until the reset.
+
 - **More migrated Swagit recordings download.** The Granicus archive fallback now also covers
   Denton's 2009-2010 recordings and San Antonio's oldest ones, whose storage keys differ in shape.
 

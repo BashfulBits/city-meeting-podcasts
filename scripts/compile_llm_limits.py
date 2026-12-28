@@ -572,6 +572,8 @@ _WORKER_ROUTE_FIELDS = (
     "output_context_limit",
     "hard_input_ceiling",
     "hard_input_ceiling_tolerance",
+    # The provider charges a request's chars/4 against its limit, not its real tokens.
+    "admits_on_estimate",
     # Optional per-route response timeout in seconds, never above MAX_RESPONSE_SECONDS; null
     # means the global value (review/58 B2). index.js effectiveResponseMs applies it.
     "response_timeout_seconds",

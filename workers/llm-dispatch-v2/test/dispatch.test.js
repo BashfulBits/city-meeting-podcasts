@@ -49,6 +49,12 @@ const TEST_CATALOG = {
   },
 };
 
+/** Hold Date at noon UTC today. A test that claims minutes apart would otherwise cross into the
+ * next quota day when run just before midnight, resetting the counters it asserts on. */
+function pinNoon(t) {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date().setUTCHours(12, 0, 0, 0) });
+}
+
 function makeCoordinator(envOverrides = {}) {
   const { sql, storage } = createMockSqlStorage();
   const env = {
@@ -3520,7 +3526,8 @@ function setRowsWrittenToday(sql, rows) {
   sql.exec("UPDATE scheduler SET rows_written_today = ? WHERE id = 1", rows);
 }
 
-test("the coordinator persists every writing transaction before the next claim", async () => {
+test("the coordinator persists every writing transaction before the next claim", async (t) => {
+  pinNoon(t);
   const { coordinator, sql } = makeCoordinator();
   await coordinator.enqueueBatch([makeJob("j1"), makeJob("j2")]);
   const afterEnqueue = [...sql.exec("SELECT rows_written_today FROM scheduler WHERE id = 1")][0];
@@ -4323,7 +4330,8 @@ test("two Google TPM refusals reach overflow with transient retries intact", asy
   assert.equal(row.attempts, 3);
 });
 
-test("quota overflow waits through pause, cooldown and exhausted daily capacity", async () => {
+test("quota overflow waits through pause, cooldown and exhausted daily capacity", async (t) => {
+  pinNoon(t);
   const { coordinator, sql } = makeQuotaRecoveryCoordinator();
   await coordinator.enqueueBatch([quotaRecoveryJob("quota-wait")]);
   const start = Date.now();
@@ -4537,7 +4545,8 @@ test("TPM recovery does not change backup-model policies or unstarted calls", as
   }
 });
 
-test("response timeouts use bounded route retries and retain quota charges", async () => {
+test("response timeouts use bounded route retries and retain quota charges", async (t) => {
+  pinNoon(t);
   const { coordinator, sql } = makeCoordinator({ MAX_5XX_RETRIES: "1" });
   await coordinator.enqueueBatch([makeJob("response-timeout", {
     policy_json: JSON.stringify({
@@ -4683,7 +4692,8 @@ test("lease expiry retains recorded timeout counts", async () => {
   assert.deepEqual(JSON.parse(row.response_timeout_routes), { [first.jobs[0].route_id]: 1 });
 });
 
-test("explicit gateway timeouts share the route deadline bound and retain quota", async () => {
+test("explicit gateway timeouts share the route deadline bound and retain quota", async (t) => {
+  pinNoon(t);
   for (const status of [504, 524]) {
     const { coordinator, sql } = makeCoordinator();
     await coordinator.enqueueBatch([makeJob("gateway-timeout", { policy_json: {
@@ -5926,4 +5936,25 @@ test("a capacity refusal is a route's first try, so the timed-out sibling gets i
   });
   assert.deepEqual(routesEligibleFor(job, TEST_CATALOG).map((route) => route.route_id),
     ["route-a", "route-b"]);
+});
+
+test("an admits-on-estimate route reserves chars/4 and takes one request up to its burst", async () => {
+  const { coordinator, sql } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: {
+    model_aliases: {}, model_routes_map: { "acme/decide": ["decide-a"] },
+    routes_by_id: { "decide-a": {
+      model: "acme/decide", provider: "acme", upstream_model: "decide", free: true, rpm: 200,
+      tpm: 45000, burst_tokens: 49000, hard_input_ceiling: 49000, admits_on_estimate: true,
+      quota_accounting: "rolling", input_context_limit: 262144, output_context_limit: 1,
+      input_token_ratio: 0.8,
+    } },
+  } });
+  await coordinator.enqueueBatch([makeJob("big", {
+    input_token_estimate: 47000, max_output_token_estimate: 1,
+    policy_json: JSON.stringify({ allowed_models: ["acme/decide"],
+      input_tokens_by_model: { "acme/decide": 30000 } }),
+  })]);
+  const plan = await coordinator.claimDispatchWindow(Date.now(), 25);
+  assert.deepEqual(plan.jobs.map((job) => job.id), ["big"]);
+  const [row] = [...sql.exec("SELECT token_reservation FROM jobs WHERE id = 'big'")];
+  assert.equal(row.token_reservation, 47001);
 });

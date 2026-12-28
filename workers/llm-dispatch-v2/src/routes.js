@@ -148,6 +148,13 @@ export function jobPolicy(job) {
   }
 }
 
+/** Whether the provider charges a request's chars/4 against its limit, not its real tokens. */
+export function admitsOnEstimate(route, dispatchLimits) {
+  return Boolean(
+    route?.admits_on_estimate || dispatchLimits?.routes_by_id?.[route?.route_id]?.admits_on_estimate
+  );
+}
+
 /**
  * The ratio of the producer's real token count for this job on this route's model
  * (`policy.input_tokens_by_model`, from the model's own tokenizer) to its chars/4 estimate, or
@@ -158,6 +165,8 @@ function countedPair(job, route, dispatchLimits) {
   const counts = jobPolicy(job).input_tokens_by_model;
   if (!counts || typeof counts !== "object") return null;
   // The physical route's primary model names the tokenizer, whichever pool the job came through.
+  // A provider that admits on the producer's chars/4 estimate has no use for a token count.
+  if (admitsOnEstimate(route, dispatchLimits)) return null;
   const name = modelForRouteId(route?.route_id, dispatchLimits) || route?.model || "";
   const model = canonicalModelName(name, dispatchLimits);
   const count = Object.hasOwn(counts, model) ? Number(counts[model]) : NaN;
