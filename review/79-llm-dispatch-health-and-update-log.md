@@ -219,3 +219,8 @@ measurements.
   About 3.8M rows had been read by 15:02. Almost every call minutes apart built a fresh object,
   which explains why cached or timed work never held. PR 3748 opened. Test periodic state on a
   fresh object; a harness that reuses one object cannot show this.
+- **2026-12-28 (15:41 to 15:51 UTC)** — PR 3748 merged and deployed (15:43). Live tail: claims
+  about 200 to 700 rows after the first (1,354), one cold `stats` call 4,063 and two cached ones
+  under 1,000. Analytics over the next six minutes: about 1,400 rows a minute, against about 4,000
+  before #3733. 3.95M rows read by 15:50, so the day projects to about 4.6M. The sample is short
+  and holds no detailed-stats call (about 23,000 rows); check a full day before closing row 25.
