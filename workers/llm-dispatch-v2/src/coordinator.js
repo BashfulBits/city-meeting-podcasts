@@ -542,6 +542,11 @@ const DOWN_ROUTE_RUNG = 3;
 const DOWN_ROUTE_STATUSES = new Set([403, 404, 410]);
 // How often a claim reads the queued jobs of busy models too, so their stranding timers stay true.
 const BUSY_MODEL_READ_MS = 600_000;
+// A call that wrote nothing is still logged once it has read this many rows.
+const LOG_ROWS_READ_FROM = 1000;
+// How old the per-lane pending breakdown of stats() may be. Building it reads every queued job
+// (about 4,000 rows at 2,000 queued), and a desktop widget asks every few minutes.
+const PENDING_BREAKDOWN_MS = 600_000;
 const DOWN_PRIMARY_SCAN_LIMIT = 50;
 const DOWN_PRIMARY_SWEEP_MS = 300_000;
 // Once a whole pass over every down model's queue switches nothing on, only new arrivals can need
@@ -758,6 +763,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       const count = Number(cursor?.rowsWritten) || 0;
       written += count;
       this._addLogRows(count, owner);
+      if (owner) owner.read = (owner.read || 0) + (Number(cursor?.rowsRead) || 0);
     }
     cursors.length = 0;
     this._rowsUnflushed = (this._rowsUnflushed || 0) + written;
@@ -4738,14 +4744,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
         }
       }
 
-      // Deduplicated pending jobs per lane, read from the queued rows whenever any exist. Uses the
-      // partial index idx_jobs_queued_purpose and an in-memory TTL cache (15s) so a burst of stats
-      // probes pays for one index scan, and a drifted counter never overrides the real rows.
+      // Deduplicated pending jobs per lane, read from the queued rows through the partial index
+      // idx_jobs_queued_purpose. The breakdown is cached in memory for PENDING_BREAKDOWN_MS; the
+      // queued total stays current, from the counter's change since the breakdown was read.
       const queuedCount = Number(scheduler.queued_job_count) || 0;
-      // Every queue mutation lands a scheduler write, so its tally is the cache's generation. The
-      // queue counter alone cannot serve: a dequeue in one lane and an enqueue in another leave
-      // the total unchanged, and a cached map would keep naming the wrong lane for up to 15 s.
-      const queueGeneration = Number(scheduler.rows_written_today) || 0;
       const pendingByPurpose = new Map();
       const oldestByPurpose = new Map();
       const modelsByPurpose = new Map();
@@ -4753,13 +4755,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
       const unroutableByPurpose = new Map();
       let pendingComplete = false;
       if (queuedCount > 0) {
-        // Reuse a previous read only while the queue counter and its generation are unchanged: a
-        // 15 s TTL alone would let a widget show a count the queue has already left behind.
         if (
           this._cachedPendingByPurpose &&
-          this._cachedPendingCount === queuedCount &&
-          this._cachedPendingGeneration === queueGeneration &&
-          now - (this._lastPendingAt || 0) < 15_000
+          now - (this._lastPendingAt || 0) < PENDING_BREAKDOWN_MS
         ) {
           for (const [p, c] of this._cachedPendingByPurpose.entries()) {
             pendingByPurpose.set(p, c);
@@ -4821,7 +4819,6 @@ export class LLMSchedulerDO extends DurableObjectBase {
             this._cachedUnknownModelsByPurpose = new Map(unknownModelsByPurpose);
             this._cachedUnroutableByPurpose = new Map(unroutableByPurpose);
             this._cachedPendingCount = queuedCount;
-            this._cachedPendingGeneration = queueGeneration;
             this._lastPendingAt = now;
             pendingComplete = true;
           } catch {
@@ -4829,8 +4826,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
           }
         }
       }
+      // A drifted counter never overrides the rows read: only its change since then is added.
       const queuedRows = pendingComplete
-        ? [...pendingByPurpose.values()].reduce((sum, count) => sum + count, 0)
+        ? Math.max(0, [...pendingByPurpose.values()].reduce((sum, count) => sum + count, 0) +
+          queuedCount - this._cachedPendingCount)
         : queuedCount;
 
       const allPurposes = new Set([
@@ -10897,6 +10896,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
                 retried_today, hourly_burndown_json, compact_group_cursor_json, recovery_stats_json
            FROM scheduler WHERE id = 1`
       )][0] || {};
+      // The cached pending breakdown adds the counter's change since it was read, so a repair of
+      // the counter must not read as a change in the queue.
+      if (Number(scheduler.queued_job_count) !== Number(actual)) this._cachedPendingByPurpose = null;
       const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000;
       let history = [];
       try {
@@ -11304,7 +11306,9 @@ for (const name of Object.getOwnPropertyNames(LLMSchedulerDO.prototype)) {
             this._drainRowCount();
             const rowsWritten = this._rowLogContext.getStore().rows + (this._rowsSinceLog || 0);
             this._rowsSinceLog = 0;
-            if (rowsWritten > 0) {
+            const rowsRead = this._rowLogContext.getStore().read || 0;
+            // Reads have their own daily limit, so a call that only read much is logged too.
+            if (rowsWritten > 0 || rowsRead >= LOG_ROWS_READ_FROM) {
               let rowsWrittenToday = null;
               try {
                 rowsWrittenToday = this._readRowsWrittenToday();
@@ -11315,6 +11319,7 @@ for (const name of Object.getOwnPropertyNames(LLMSchedulerDO.prototype)) {
               console.log(JSON.stringify({
                 event: "do_row_write_budget",
                 rpc_method: name,
+                rows_read: rowsRead,
                 rows_written_delta: rowsWritten,
                 rows_written_today: rowsWrittenToday,
                 enqueue_stop: this._enqueueRowStop(),

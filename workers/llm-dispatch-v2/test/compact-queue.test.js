@@ -183,3 +183,49 @@ test("compact group maintenance advances in bounded pages and retains active gro
   assert.throws(() => pruneEmptyCompactGroups(sql, 65), /invalid/);
   assert.throws(() => pruneEmptyCompactGroups(sql, 1, ["bad"]), /invalid/);
 });
+
+test("compact lookup pages through uneven, tied model sets in queue order", () => {
+  const { sql } = createMockSqlStorage();
+  sql.exec("CREATE TABLE jobs (id TEXT PRIMARY KEY, state TEXT, priority INTEGER, created_at INTEGER)");
+  sql.exec("CREATE TABLE compact_groups (model TEXT, model_set TEXT, PRIMARY KEY(model, model_set)) WITHOUT ROWID");
+  sql.exec("CREATE TABLE compact_queue (model_set TEXT, priority INTEGER, created_at INTEGER, job_id TEXT, " +
+    "PRIMARY KEY(model_set, priority, created_at, job_id)) WITHOUT ROWID");
+  // Ten sets of uneven size, with ties in priority and time, so pages run out at different points.
+  let seed = 7;
+  const random = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  for (let i = 0; i < 600; i++) {
+    const set = Math.min(random(10), random(10));
+    const job = { id: `j${random(1_000_000)}-${i}`, priority: random(2), created_at: random(50) };
+    sql.exec("INSERT INTO jobs VALUES (?, 'queued', ?, ?)", job.id, job.priority, job.created_at);
+    indexCompactJob(sql, job, ["m", `other-${set}`]);
+  }
+  const all = [...sql.exec("SELECT * FROM jobs ORDER BY priority, created_at, id")];
+  let after = null;
+  for (let start = 0; start < 600; start += 32) {
+    const page = readCompactCandidates(sql, "m", 32, after);
+    assert.deepEqual(page.map((row) => row.id), all.slice(start, start + 32).map((row) => row.id));
+    const last = page.at(-1);
+    after = [last.jm_priority, last.jm_created_at, last.id];
+  }
+});
+
+test("compact lookup asks each model set for a share of the page", () => {
+  const { sql } = createMockSqlStorage();
+  sql.exec("CREATE TABLE jobs (id TEXT PRIMARY KEY, state TEXT, priority INTEGER, created_at INTEGER)");
+  sql.exec("CREATE TABLE compact_groups (model TEXT, model_set TEXT, PRIMARY KEY(model, model_set)) WITHOUT ROWID");
+  sql.exec("CREATE TABLE compact_queue (model_set TEXT, priority INTEGER, created_at INTEGER, job_id TEXT, " +
+    "PRIMARY KEY(model_set, priority, created_at, job_id)) WITHOUT ROWID");
+  for (let i = 0; i < 400; i++) {
+    const job = { id: `j${i}`, priority: 0, created_at: i };
+    sql.exec("INSERT INTO jobs VALUES (?, 'queued', 0, ?)", job.id, i);
+    indexCompactJob(sql, job, ["m", `other-${i % 8}`]);
+  }
+  let read = 0;
+  const counting = { exec: (query, ...args) => {
+    const rows = [...sql.exec(query, ...args)];
+    if (query.includes("JOIN jobs")) read += rows.length;
+    return rows;
+  } };
+  assert.equal(readCompactCandidates(counting, "m", 32).length, 32);
+  assert.ok(read <= 32 + 8 * 4, `read ${read} job rows`);
+});
