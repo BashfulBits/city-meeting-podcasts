@@ -15,6 +15,14 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Fewer LLM workflows.** The no-route, token-budget and dispatch-health reports are one daily
+  `LLM: daily reports` workflow. Their issues and titles are unchanged; the no-route and
+  token-budget reports now run at 06:17 UTC. The finished queue latency probe is removed.
+
+- **Diarization state saves use far less memory.** The speaker-evidence file is no longer built as
+  one in-memory string when saved. That step added several GiB at the end of a run and repeatedly
+  lost the runner along with the run's work. The file's contents are unchanged.
+
 - **`deferred-audio` counts a recording after its third failed try.** Earlier failures are ordinary
   retries. A real new fault reaches the tracker about three days later; the 8-try and
   stopped-retrying warnings are unchanged.
