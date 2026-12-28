@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from citypods import speakers
 from citypods.diarize import _mark_overlap, attach_transcript_words, has_valid_timed_words
 from citypods.models import City, Episode
 from citypods.naming import PrecisionTable
@@ -1918,3 +1919,17 @@ def test_a_reference_only_queue_still_fills_the_batch():
 
     references = [{"kind": "chair-reference", "candidate_id": f"r{i}"} for i in range(12)]
     assert len(_select_batch(references, 8)) == 8
+
+
+def test_turn_evidence_is_streamed_to_disk(tmp_path, monkeypatch):
+    def whole_string(*_args, **_kwargs):
+        raise AssertionError("the ledger must not be built as one string")
+
+    monkeypatch.setattr(speakers.json, "dumps", whole_string)
+    path = tmp_path / "evidence.json"
+    evidence = {"version": 1, "episodes": {"b": {"turns": [{"embedding": [0.5]}]}, "a": {}}}
+
+    speakers.save_turn_evidence(path, evidence)
+
+    assert speakers.load_turn_evidence(path) == evidence
+    assert path.read_text(encoding="utf-8").endswith("}\n")
