@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Dispatch Worker tests no longer fail near midnight.** Four tests that claim minutes apart now
+  hold the clock at midday, so they no longer cross into the next quota day.
+
 - **Gemini Decision requests are sized the way Google counts them.** Google admits them on
   characters divided by four, not on real tokens, so the Worker and the judge packer now size them
   that way. Requests near the minute limit are no longer sent only to be refused.
