@@ -333,6 +333,13 @@ def ensure_locator_contract():
         def canonical_unit(cls, value: Any) -> Any:
             return _canonical_unit_id(value)
 
+        @field_validator("evidence_type", mode="before")
+        @classmethod
+        def short_evidence_type(cls, value: Any) -> Any:
+            # A stored label nothing reads. Models write a phrase where it asks for a word, and
+            # refusing it discards every anchor in the reply.
+            return (value[:40].strip() or None) if isinstance(value, str) else value
+
     class Response(BaseModel):
         model_config = ConfigDict(extra="forbid")
         anchors: list[Anchor] = Field(default_factory=list, max_length=200)
