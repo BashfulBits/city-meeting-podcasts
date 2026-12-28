@@ -51,6 +51,7 @@ import {
 import {
   countedInputRatio,
   countedInputTokens,
+  admitsOnEstimate,
   withoutTokenCounts,
   canonicalModelName,
   jobPolicy,
@@ -7956,7 +7957,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
       const older = parseCalibrationSummary(legacy?.recent_observed_summary);
       if (older.r.length > summary.r.length) summary = older;
     }
-    const result = calibrationFor(route, summary);
+    let result = calibrationFor(route, summary);
+    if (admitsOnEstimate(route, this._dispatchLimits())) {
+      result = { ...result, inputRatio: 1, admitRatio: 1, packRatio: 1 };
+    }
     cache?.set(cacheKey, result);
     return result;
   }

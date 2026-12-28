@@ -507,7 +507,7 @@ COUNTED_PACK_SHARE = 0.98
 JEV_MODEL = "typesafe/jev-1.13"
 DECISION_MODEL = "gemini/gemini-decision-1"
 DECISION_ROUTE_ID = "gemini_decision_1_primary"
-DECISION_HARD_INPUT_CEILING = 45_000
+DECISION_HARD_INPUT_CEILING = 49_000
 
 # Perplexity Decider V1.3 on OpenRouter's free tier (review/58 12.9), the non-Google anchor for the
 # Google-produced entries Gemini Decision 1 may not judge. 262,144-token context, no published TPM;
@@ -679,6 +679,9 @@ class DecisionBackend(JevBackend):
     output_reservation = 1
     hard_input_ceiling = DECISION_HARD_INPUT_CEILING
     route_id = DECISION_ROUTE_ID
+
+    def use_token_counts(self, model: str, *, token_limit: int | None = None) -> None:
+        """Keep chars/4: Google admits a Decision request on characters, not on real tokens."""
 
 
 class DeciderBackend(JevBackend):

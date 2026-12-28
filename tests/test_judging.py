@@ -3093,7 +3093,7 @@ def test_the_repository_anchor_is_gemini_decision_1_on_its_own_backend():
 
 
 def test_the_decision_sizing_constants_match_the_route_catalog():
-    """The ceiling is the TPM budget the compiler admits per minute, not the 262,144 context."""
+    """The ceiling is what one request may use of a minute's quota, not the 262,144 context."""
     from citypods.judging.backends import DECISION_HARD_INPUT_CEILING, DECISION_ROUTE_ID
 
     compiled = Path(__file__).parent.parent / "citypods" / "compute" / "llm_routes.json"
@@ -3104,7 +3104,9 @@ def test_the_decision_sizing_constants_match_the_route_catalog():
         assert route["api_shape"] == "decisions"
         assert route["request_path"] == "/v1beta/decisions"
         assert route["hard_input_ceiling"] == DECISION_HARD_INPUT_CEILING
-        assert route["tpm"] >= DECISION_HARD_INPUT_CEILING
+        # One request may use the burst; calls sharing a minute are held to the compiled tpm.
+        assert route["burst_tokens"] >= DECISION_HARD_INPUT_CEILING
+        assert route["admits_on_estimate"] is True
         assert route["input_context_limit"] == 262_144
         assert route["transports"] == []  # Worker only: never a chat canary or probe
 
@@ -3176,6 +3178,16 @@ def test_decision_packets_fit_the_route_ceiling_as_the_producer_estimates_them()
     assert result.packets and result.payload_too_large == 0
     for packet in result.packets:
         assert _wire_tokens(backend, packet) <= DECISION_HARD_INPUT_CEILING
+
+
+def test_decision_packets_stay_in_characters_whatever_the_tokenizer_says():
+    from citypods.judging.backends import DecisionBackend
+
+    backend = DecisionBackend(1.0)
+    before = backend.max_total_tokens
+    backend.use_token_counts(DECISION, token_limit=10_000)
+    assert backend.counting_model is None
+    assert backend.max_total_tokens == before
 
 
 def test_a_google_anchor_judges_no_google_entry_and_takes_no_google_sibling():

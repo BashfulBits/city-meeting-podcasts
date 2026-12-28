@@ -890,9 +890,11 @@ routes:
   # createDecision), checked 2026-11-12.
   # rpm/tpm/rpd (200 RPM, 50,000 TPM, 10,000 RPD per project) are owner-confirmed as of 2026-11-13;
   # the weekly provider probes refine them. Anchor packets are 19k-41k tokens, so TPM
-  # binds (about one request a minute per key). hard_input_ceiling is the TPM budget the compiler
-  # admits (tpm x token_estimate_buffer 0.9), not the 262,144 context: a larger packet could never
-  # fit one minute's budget.
+  # binds (about one request a minute per key). Google admits a request on its characters / 4, not
+  # its real tokens (admits_on_estimate; direct probes 2026-12-27: 35,719 real tokens accepted and
+  # 35,950 refused either side of 200,000 characters), against 50,000 a minute plus the real tokens
+  # already used. One request may use 49,000 (hard_input_ceiling, burst_tokens); calls sharing a
+  # minute are held to the compiled 45,000.
   - route_id: gemini_decision_1_primary
     quota_accounting: rolling
     model: gemini/gemini-decision-1
@@ -903,10 +905,12 @@ routes:
     request_path: /v1beta/decisions
     input_context_limit: 262144
     output_context_limit: 1
-    hard_input_ceiling: 45000
+    hard_input_ceiling: 49000
+    admits_on_estimate: true
     account_id: project_primary
     rpm: 200
     tpm: 50000
+    burst_tokens: 49000
     rpd: 10000
     concurrency: 1
     free: true
@@ -922,10 +926,12 @@ routes:
     request_path: /v1beta/decisions
     input_context_limit: 262144
     output_context_limit: 1
-    hard_input_ceiling: 45000
+    hard_input_ceiling: 49000
+    admits_on_estimate: true
     account_id: project_secondary
     rpm: 200
     tpm: 50000
+    burst_tokens: 49000
     rpd: 10000
     concurrency: 1
     free: true

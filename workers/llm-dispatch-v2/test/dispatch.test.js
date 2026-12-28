@@ -5927,3 +5927,24 @@ test("a capacity refusal is a route's first try, so the timed-out sibling gets i
   assert.deepEqual(routesEligibleFor(job, TEST_CATALOG).map((route) => route.route_id),
     ["route-a", "route-b"]);
 });
+
+test("an admits-on-estimate route reserves chars/4 and takes one request up to its burst", async () => {
+  const { coordinator, sql } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: {
+    model_aliases: {}, model_routes_map: { "acme/decide": ["decide-a"] },
+    routes_by_id: { "decide-a": {
+      model: "acme/decide", provider: "acme", upstream_model: "decide", free: true, rpm: 200,
+      tpm: 45000, burst_tokens: 49000, hard_input_ceiling: 49000, admits_on_estimate: true,
+      quota_accounting: "rolling", input_context_limit: 262144, output_context_limit: 1,
+      input_token_ratio: 0.8,
+    } },
+  } });
+  await coordinator.enqueueBatch([makeJob("big", {
+    input_token_estimate: 47000, max_output_token_estimate: 1,
+    policy_json: JSON.stringify({ allowed_models: ["acme/decide"],
+      input_tokens_by_model: { "acme/decide": 30000 } }),
+  })]);
+  const plan = await coordinator.claimDispatchWindow(Date.now(), 25);
+  assert.deepEqual(plan.jobs.map((job) => job.id), ["big"]);
+  const [row] = [...sql.exec("SELECT token_reservation FROM jobs WHERE id = 'big'")];
+  assert.equal(row.token_reservation, 47001);
+});
