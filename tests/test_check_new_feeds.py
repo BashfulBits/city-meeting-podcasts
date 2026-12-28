@@ -154,3 +154,25 @@ def test_a_refused_probe_never_blocks(monkeypatch):
     found = _probe(lambda url: "unknown", [_recording(d) for d in (1, 2)], monkeypatch)
     assert [f.severity for f in found] == ["warn"]
     assert "could not be checked" in found[0].message
+
+
+def test_a_spent_probe_budget_is_reported_not_passed(monkeypatch):
+    monkeypatch.setattr(subject, "_MAX_PROBES", 1)
+    found = _probe(lambda url: "ok", [_recording(d) for d in (1, 2)], monkeypatch)
+    assert "1 of 2 sampled recordings could not be checked" in found[0].message
+
+
+def test_one_guid_at_two_publishers_is_probed_twice(monkeypatch):
+    monkeypatch.setattr(subject, "filter_by_body", lambda eps, body, inclusions: eps)
+    cities = {c.slug: c for c in _cities()}
+    seen: dict = {}
+    probed: list[str] = []
+    for slug in ("san-antonio-tx-city-council", "pflugerville-tx"):
+        subject.probe_feed_media(
+            cities[slug],
+            _Resolver(),
+            [_recording(1, guid="123")],
+            lambda url: probed.append(url) or "ok",
+            seen,
+        )
+    assert len(probed) == 2

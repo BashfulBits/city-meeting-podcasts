@@ -100,19 +100,24 @@ def probe_feed_media(
     provider,
     episodes: list[Episode],
     probe: Callable[[str], str],
-    seen: dict[str, str],
+    seen: dict[tuple[str, str], str],
 ) -> list[Finding]:
-    """Resolve and probe a sample of ``city``'s recordings. ``seen`` caches answers by guid."""
+    """Resolve and probe a sample of ``city``'s recordings.
+
+    ``seen`` caches answers by source and guid: publishers number their own recordings, so two
+    cities can use one guid for different media.
+    """
     selected = filter_by_body(
         episodes, source_body_filter(city.source), source_body_inclusions(city.source)
     )
     gone: list[str] = []
     answers: list[str] = []
     for episode in spread_sample(selected):
-        answer = seen.get(episode.guid)
+        key = (source_key(city), episode.guid)
+        answer = seen.get(key)
+        if answer is None and len(seen) >= _MAX_PROBES:
+            answer = "unknown"
         if answer is None:
-            if len(seen) >= _MAX_PROBES:
-                break
             try:
                 answer = probe(provider.resolve_media_url(episode, city.source))
             except MediaUnavailable as exc:
@@ -120,7 +125,7 @@ def probe_feed_media(
                 answer = "gone" if exc.code == "dead" else "skip"
             except (ProviderError, ValueError):
                 answer = "unknown"
-            seen[episode.guid] = answer
+            seen[key] = answer
         answers.append(answer)
         if answer == "gone":
             page = episode.links.get("canonical_video") or episode.video_url
@@ -146,7 +151,7 @@ def probe_feed_media(
                 "unfetchable-media",
                 "warn",
                 f"{unknown} of {len(answers)} sampled recordings could not be checked "
-                "(refused or unreachable from here)",
+                "(refused or unreachable from here, or past the run's probe limit)",
             )
         )
     return findings
@@ -155,7 +160,7 @@ def probe_feed_media(
 def check_media(cities: list[City], feeds: set[str]) -> list[Finding]:
     """:func:`probe_feed_media` for every new feed that polls its provider."""
     session = make_session()
-    seen: dict[str, str] = {}
+    seen: dict[tuple[str, str], str] = {}
     listings: dict = {}
     findings: list[Finding] = []
     for city in cities:
@@ -164,8 +169,11 @@ def check_media(cities: list[City], feeds: set[str]) -> list[Finding]:
         provider = shared_listing(get_provider(city.provider), city.provider, listings)
         try:
             episodes = provider.fetch_episodes(city.source)
-        except ProviderError:
-            continue  # ``audit_all`` already reports it as unreachable
+        except ProviderError as exc:
+            # A second request for the listing, so ``audit_all`` may not have seen it fail.
+            message = f"recordings not checked: {redact_subprocess_text(str(exc))}"
+            findings.append(Finding(city.slug, "unfetchable-media", "warn", message))
+            continue
         findings.extend(
             probe_feed_media(
                 city,
