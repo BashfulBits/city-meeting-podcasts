@@ -224,3 +224,11 @@ measurements.
   under 1,000. Analytics over the next six minutes: about 1,400 rows a minute, against about 4,000
   before #3733. 3.95M rows read by 15:50, so the day projects to about 4.6M. The sample is short
   and holds no detailed-stats call (about 23,000 rows); check a full day before closing row 25.
+- **2026-12-28 (18:59 UTC)** — PR #3761 merged: replaces withdrawn `tencent/hy3-free` with
+  BeatAPI's `hy4.1-flash-free` (`stream_response: true`, `output_context_limit: 65536`) as
+  backup-tier routes for `chapter-agenda`; Hy3's stored results stay reusable. Streaming removed
+  BeatAPI's ~125 s 524 edge cutoff (0 retries/unanswered across 53 eval episodes). BeatAPI
+  ignores reasoning-off parameters, and `thinking_tokens` alone reached 16,561–24,033 on the 5
+  long-agenda failures at 16,384; all 5 passed on the first attempt at 32,768 (highest:
+  30,354), so the limit was set to 65,536 for headroom. Next check: confirm #3761 deployed and
+  is draining `chapter-agenda` backup jobs.
