@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Roster cross-check against roll calls.** Members who attend recent meetings but are missing
+  from a city's roster source are added to the membership roster and reported by the daily audit
+  (`roster-mismatch`). Roll calls already on stored meetings are now recorded in the roster ledger.
+
 - **Provider-catalog probes treat primary and secondary accounts as one.** A new route now uses the
   larger token limits measured or configured on any account that reaches the model on the same
   endpoint, so `/apply` no longer defers a secondary route as unmeasured while adding its primary.
