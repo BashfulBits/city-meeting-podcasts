@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **`deferred-audio` counts a recording after its third failed try.** Earlier failures are ordinary
+  retries. A real new fault reaches the tracker about three days later; the 8-try and
+  stopped-retrying warnings are unchanged.
+
 - **Kaggle dispatch timeout and cancellation cleanup.** `kaggle_dispatch.dispatch` now parses each
   source's record file once per dispatch (trimming large fields unused by transcription selection),
   stops selecting after 20 minutes so it can push what it has before the 45-minute workflow limit,
