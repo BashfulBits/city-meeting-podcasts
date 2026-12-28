@@ -50,7 +50,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from citypods.agenda_text import (
     AGENDA_TEXT_QUALITY_VERSION,
@@ -679,12 +679,23 @@ def unique_audio_records(records_by_source: Mapping[str, dict]) -> dict[str, dic
     }
 
 
+# Query keys that name a recording on a publisher's player page. Any other key is dropped: the
+# issue is public, and a query can carry a session or access token.
+_PLAYER_ID_KEYS = frozenset({"view_id", "clip_id", "event_id"})
+
+
 def _public_player_link(rec: dict) -> str:
-    """The publisher's watch page for a record, query kept, or ``""`` when unusable in an issue."""
+    """The publisher's watch page for a record, or ``""`` when unusable in an issue."""
     link = str((rec.get("links") or {}).get("canonical_video") or "")
     if not link.startswith(("https://", "http://")) or any(c in link for c in '<>" \n'):
         return ""
-    return link
+    page = _redact_agenda_source_url(link)
+    ids = [
+        (key, value)
+        for key, value in parse_qsl(urlsplit(link).query)
+        if key in _PLAYER_ID_KEYS and value.isdigit()
+    ]
+    return f"{page}?{urlencode(ids)}" if ids else page
 
 
 _AUDIO_BREAKDOWN_ROWS = 20

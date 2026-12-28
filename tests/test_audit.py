@@ -1931,7 +1931,9 @@ def test_audio_breakdown_says_when_each_group_settles():
 def test_audio_examples_keep_the_query_that_names_a_player_page():
     record = {
         "video_url": "https://x.granicus.com/DownloadFile.php?clip_id=7",
-        "links": {"canonical_video": "https://x.granicus.com/MediaPlayer.php?view_id=1&clip_id=7"},
+        "links": {
+            "canonical_video": "https://u:pw@x.granicus.com/MediaPlayer.php?view_id=1&clip_id=7&token=s3"
+        },
         "audio": {"error": "truncated", "attempts": 1},
     }
 
