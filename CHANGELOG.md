@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **The `deferred-audio` issue says what happens next.** It opens with its warnings, lists open
+  failures by error code and source with the tries each needs to settle and the next retry, and
+  links the publisher's player page instead of a download link with its clip id removed.
+
 - **LLM daily quotas follow the provider's day.** Compiled Worker routes carried no timezone, so a
   Gemini daily-limit refusal was booked on the UTC day, not Google's Pacific day, and could keep a
   route shut for a whole day of unused quota. `POST /v2/routes:unblock` also takes
