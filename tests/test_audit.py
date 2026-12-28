@@ -1953,3 +1953,21 @@ def test_roster_mismatch_skips_undated_records_and_other_bodies_on_unfiltered_fe
         )
         is None
     )
+
+
+def test_embedded_chapter_sync_reads_tags_concurrently_in_episode_order(monkeypatch):
+    import threading
+    from types import SimpleNamespace
+
+    from citypods.audit import check_embedded_chapters_sync
+
+    barrier = threading.Barrier(3, timeout=5)
+
+    def _audit(ep, storage=None):
+        barrier.wait()  # only passes if all three reads are in flight at once
+        return [f"stale {ep.uid}"]
+
+    monkeypatch.setattr("citypods.embedded_chapters.audit_episode_sync", _audit)
+    episodes = [SimpleNamespace(uid=uid, guid=uid, embedded_audio={"url": "u"}) for uid in "abc"]
+    findings = check_embedded_chapters_sync("city", episodes, storage=object())
+    assert [f.message for f in findings] == ["a: stale a", "b: stale b", "c: stale c"]
