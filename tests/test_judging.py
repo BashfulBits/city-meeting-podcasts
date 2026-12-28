@@ -646,7 +646,7 @@ def test_chat_packet_identity_carries_the_request_revision_and_jev_is_unchanged(
     sibling = Packet("judge:sibling", "sibling", "google/gemma-4-31b-it", (item,))
     assert anchor.recipe_hash == legacy("anchor", "typesafe/jev-1.13")
     assert sibling.recipe_hash != legacy("sibling", "google/gemma-4-31b-it")
-    assert backends.CHAT_REQUEST_REVISION == "5"
+    assert backends.CHAT_REQUEST_REVISION == "6"
 
 
 def test_the_sent_judge_schema_leaves_no_wrong_value_field_to_write():
@@ -655,10 +655,10 @@ def test_the_sent_judge_schema_leaves_no_wrong_value_field_to_write():
     from citypods.judging import backends
 
     ensure_contract()
-    payload = contract_payload("judge-answers-v4")
+    payload = contract_payload("judge-answers-v5")
     assert "anyOf" not in json.dumps(payload) and "$defs" not in json.dumps(payload)
     schema = payload["json_schema"]["schema"] if "json_schema" in payload else payload["schema"]
-    assert schema["required"] == ["verdicts", "levels", "choices"]
+    assert schema["required"] == ["checks", "grades", "picks"]
     for field, name in backends.ANSWER_ARRAYS.items():
         entry = schema["properties"][name]["items"]
         assert entry["required"] == ["id", "reason", field]
@@ -669,24 +669,24 @@ def test_an_array_reply_keeps_its_good_answers_and_drops_conflicts():
     from citypods.compute.structured import response_model
 
     ensure_contract()
-    contract = response_model("judge-answers-v4")
+    contract = response_model("judge-answers-v5")
     reply = contract.model_validate(
         {
-            "verdicts": [
+            "checks": [
                 {"id": "v", "reason": "r", "verdict": True, "kind": "validate"},
                 {"id": "v", "reason": "other words", "verdict": True},
                 {"id": "x", "reason": "r", "verdict": True},
                 {"id": "bad", "reason": "r"},
             ],
-            "levels": [{"id": "g", "reason": "r", "level": 2}],
-            "choices": [
+            "grades": [{"id": "g", "reason": "r", "level": 2}],
+            "picks": [
                 {"id": "c", "reason": "r", "choice": "B"},
                 {"id": "x", "reason": "r", "choice": "A"},
             ],
         }
     )
     assert sorted(answer.id for answer in reply.answers) == ["c", "g", "v"]
-    for empty in ({"verdicts": [], "levels": [], "choices": []}, {"answers": []}):
+    for empty in ({"checks": [], "grades": [], "choices": []}, {"answers": []}):
         with pytest.raises(ValueError):
             contract.model_validate(empty)
 
@@ -714,9 +714,9 @@ def test_chat_judge_reads_each_kind_from_its_own_array():
     )
     packet = Packet("judge:sibling", "sibling", "google/gemma-4-31b-it", items)
     content = {
-        "verdicts": [{"id": items[0].qid, "reason": "e", "verdict": False}],
-        "levels": [{"id": items[1].qid, "reason": "e", "level": 1}],
-        "choices": [{"id": items[2].qid, "reason": "e", "choice": "B"}],
+        "checks": [{"id": items[0].qid, "reason": "e", "verdict": False}],
+        "grades": [{"id": items[1].qid, "reason": "e", "level": 1}],
+        "picks": [{"id": items[2].qid, "reason": "e", "choice": "B"}],
     }
     backend = ChatJudgeBackend(max_total_tokens=1, max_items=3)
     rows = backend.parse(packet, {"choices": [{"message": {"content": json.dumps(content)}}]})
@@ -782,7 +782,7 @@ def test_chat_judge_parses_valid_partial_and_malformed_replies():
     )
     packet = Packet("judge:sibling", "sibling", "google/gemma-4-31b-it", (item,))
     job = ChatJudgeBackend(max_total_tokens=10_000, max_items=25).build(packet)
-    assert job.inputs["structured_output"] == "judge-answers-v4"
+    assert job.inputs["structured_output"] == "judge-answers-v5"
 
     def reply(content):
         return {"choices": [{"message": {"content": content}}]}
@@ -793,6 +793,126 @@ def test_chat_judge_parses_valid_partial_and_malformed_replies():
     partial = json.dumps({"answers": [{"id": "other", "verdict": True}]})
     assert ChatJudgeBackend(max_total_tokens=1, max_items=1).parse(packet, reply(partial)) == []
     assert ChatJudgeBackend(max_total_tokens=1, max_items=1).parse(packet, reply("not json")) == []
+
+
+def _numbered_packet():
+    """Two yes/no questions and one grade on two subjects, as the producer packs them."""
+    one, two = (Subject("moment", f"subj-{h * 8}", "ep", "g", None, {}) for h in "ab")
+    evidence = make_evidence("T1", "e")
+    items = (
+        Item(QuestionSpec("supported", "validate", "x"), "T1", evidence, (one,)),
+        Item(QuestionSpec("publishable", "gate", "x"), "T1", evidence, (two,)),
+        Item(
+            QuestionSpec("usefulness", "grade", "x", levels=("low", "high")),
+            "T1",
+            evidence,
+            (one,),
+        ),
+    )
+    return Packet("judge:sibling", "sibling", "google/gemma-4-31b-it", items)
+
+
+def _parsed(packet, **arrays):
+    content = {"checks": [], "grades": [], "picks": [], **arrays}
+    backend = ChatJudgeBackend(max_total_tokens=1, max_items=3)
+    rows = backend.parse(packet, {"choices": [{"message": {"content": json.dumps(content)}}]})
+    return [(row["question_id"], row["value"]) for _, row in rows]
+
+
+def test_chat_judge_numbers_its_items_and_reads_the_reply_by_number():
+    ensure_contract()
+    packet = _numbered_packet()
+    job = ChatJudgeBackend(max_total_tokens=10_000, max_items=25).build(packet)
+    sent = json.loads(job.inputs["messages"][1]["content"])["items"]
+    assert [entry["id"] for entry in sent] == ["q1", "q2", "q3"]
+    assert _parsed(
+        packet,
+        checks=[
+            {"id": "q2", "reason": "e", "verdict": True},
+            {"id": "q1", "reason": "e", "verdict": False},
+        ],
+        grades=[{"id": "q3", "reason": "e", "level": 1}],
+    ) == [("supported", False), ("publishable", True), ("usefulness", 1)]
+    # A number means a position, so the same items in another order are another request.
+    reordered = Packet(packet.purpose, packet.role, packet.judge_model, packet.items[::-1])
+    assert reordered.recipe_hash != packet.recipe_hash
+
+
+def test_a_collected_answer_is_read_by_the_number_it_was_asked_with():
+    ensure_contract()
+    packet = _numbered_packet()
+    marker_item = dataclasses.replace(
+        packet.items[1], asked_qid=packet.items[1].qid, asked_ref="q2"
+    )
+    collected = Packet(packet.purpose, packet.role, packet.judge_model, (marker_item,))
+    verdicts = [
+        {"id": "q1", "reason": "e", "verdict": False},
+        {"id": "q2", "reason": "e", "verdict": True},
+    ]
+    assert _parsed(collected, checks=verdicts) == [("publishable", True)]
+
+
+def test_a_shortened_qid_counts_only_when_it_can_mean_one_question():
+    """Requests before revision 6 named items by qid; models answered with part of it."""
+    ensure_contract()
+    packet = _numbered_packet()
+    head = "a" * 8
+    for short in (f"subj-{head}", head, f"{head}:supported:T1"):
+        assert _parsed(packet, checks=[{"id": short, "reason": "e", "verdict": True}]) == [
+            ("supported", True)
+        ]
+    # Part of a subject id, or two answers that disagree, name nothing.
+    assert _parsed(packet, checks=[{"id": "subj-aaaa", "reason": "e", "verdict": True}]) == []
+    disagreeing = [
+        {"id": head, "reason": "e", "verdict": True},
+        {"id": f"subj-{head}", "reason": "e", "verdict": False},
+    ]
+    assert _parsed(packet, checks=disagreeing) == []
+    # Two yes/no questions on one subject: the subject id alone fits both.
+    both = Packet(
+        packet.purpose,
+        packet.role,
+        packet.judge_model,
+        (packet.items[0], dataclasses.replace(packet.items[1], subjects=packet.items[0].subjects)),
+    )
+    assert _parsed(both, checks=[{"id": head, "reason": "e", "verdict": True}]) == []
+    # A collected item needs the whole request's items to rule out another meaning.
+    alone = dataclasses.replace(packet.items[0], asked_qid=packet.items[0].qid)
+    short_reply = [{"id": head, "reason": "e", "verdict": True}]
+    one = Packet(packet.purpose, packet.role, packet.judge_model, (alone,))
+    assert _parsed(one, checks=short_reply) == []
+    peers = tuple((item.qid, item.question.kind) for item in packet.items)
+    known = Packet(
+        packet.purpose,
+        packet.role,
+        packet.judge_model,
+        (dataclasses.replace(alone, asked_peers=peers),),
+    )
+    assert _parsed(known, checks=short_reply) == [("supported", True)]
+
+
+def test_the_lists_are_sent_in_the_order_they_are_named():
+    """The request is serialized with sorted keys, and a decoder writes lists in schema order."""
+    from citypods.judging import backends
+
+    names = list(backends.ANSWER_ARRAYS.values())
+    assert names == sorted(names)
+
+
+def test_a_v4_reply_to_a_request_already_sent_is_still_read():
+    ensure_contract()
+    packet = _numbered_packet()
+    content = {
+        "verdicts": [{"id": packet.items[0].qid, "reason": "e", "verdict": True}],
+        "levels": [{"id": packet.items[2].qid, "reason": "e", "level": 1}],
+        "choices": [],
+    }
+    backend = ChatJudgeBackend(max_total_tokens=1, max_items=3)
+    rows = backend.parse(packet, {"choices": [{"message": {"content": json.dumps(content)}}]})
+    assert [(row["question_id"], row["value"]) for _, row in rows] == [
+        ("supported", True),
+        ("usefulness", 1),
+    ]
 
 
 # ---- ledger ------------------------------------------------------------------------------------
@@ -2869,7 +2989,7 @@ def test_chat_packet_size_matches_enqueue_estimate_and_boundary():
     items = (_item("size-a", 400), _item("size-b", 400))
     packet = Packet("judge:sibling", "sibling", "google/gemma-4-31b-it", items)
     job = backend.build(packet)
-    estimate = estimate_messages(job.inputs["messages"]) + contract_tokens("judge-answers-v4")
+    estimate = estimate_messages(job.inputs["messages"]) + contract_tokens("judge-answers-v5")
     assert backend.packet_input_estimate(items) == estimate
     backend.max_total_tokens = estimate
     result = pack(
@@ -2929,7 +3049,7 @@ def test_qwen_packet_near_worker_ceiling_fits_worker_admission(monkeypatch):
     )
     assert result.payload_too_large == 0
     assert len(result.packets) >= 2
-    contract = contract_payload("judge-answers-v4")
+    contract = contract_payload("judge-answers-v5")
     sizes = []
     for packet in result.packets:
         size = backend.packet_input_estimate(packet.items)

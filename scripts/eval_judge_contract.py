@@ -148,8 +148,9 @@ def inspect_reply(backend, packet, raw, contract=None):
         content = parse_chat_response(raw)
         typed = response_model(contract or reply_contract(content)).model_validate(content)
         result["schema_valid"] = True
-        expected = {item.qid for item in packet.items}
-        result["ids_exact"] = {answer.id for answer in typed.answers} == expected
+        # By number; saved replies from before request revision 6 name items by qid.
+        expected = ({packet.ref(i) for i in packet.items}, {i.qid for i in packet.items})
+        result["ids_exact"] = {answer.id for answer in typed.answers} in expected
     except (KeyError, IndexError, TypeError, ValueError) as exc:
         # Never log an exception's arbitrary text: provider bodies can contain request metadata.
         result["validation_error"] = type(exc).__name__
@@ -218,7 +219,7 @@ def evaluate_route(route, role, manifest, out, live, packet_limit=None, output_c
         job = backend.build(packet)
         messages, response_format = shape_for_route(
             job.inputs["messages"],
-            name="judge_answers_v4",
+            name="judge_answers_v5",
             schema=response_model(JUDGE_REQUEST_CONTRACT).model_json_schema(),
             route=route,
         )

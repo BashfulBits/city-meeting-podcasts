@@ -3,7 +3,7 @@
 ``JevBackend`` compiles questions to BeatAPI's systemone types (validate/gate -> ``noul``, grade ->
 ``score``, choose -> ``choice``); ``DecisionBackend`` sends the same questions to Gemini Decision 1,
 the anchor since review/58 WP9. ``ChatJudgeBackend`` asks sibling chat models through one
-typed request contract, ``judge-answers-v4`` (legacy replies remain readable). Both return rows for
+typed request contract, ``judge-answers-v5`` (legacy replies remain readable). Both return rows for
 :mod:`citypods.judging.ledger`; an unanswered or malformed item yields no row.
 """
 
@@ -22,11 +22,16 @@ from citypods.compute.token_count import count_typed_tokens, typed_fixed_tokens
 from citypods.judging.tasks import Evidence, QuestionSpec, Subject
 
 JUDGE_CONTRACT = "judge-answers-v1"
-# New packets answer in one list per value field (see ``_array_schema``); v1 to v3 remain readable
+# New packets answer in one list per value field (see ``_array_schema``); v1 to v4 remain readable
 # for older packets.
-JUDGE_REQUEST_CONTRACT = "judge-answers-v4"
-# The reply's list for each value field.
-ANSWER_ARRAYS = {"verdict": "verdicts", "level": "levels", "choice": "choices"}
+JUDGE_REQUEST_CONTRACT = "judge-answers-v5"
+# The reply's list for each value field. The names sort in this order on purpose: the request is
+# serialized with sorted keys and a guided decoder writes the lists in the schema's order, so the
+# free-text ``picks`` must come last. As ``choices`` it came first, and GLM on NVIDIA wrote grades
+# into it.
+ANSWER_ARRAYS = {"verdict": "checks", "level": "grades", "choice": "picks"}
+# v4's names, for replies to requests already sent.
+V4_ARRAYS = {"verdict": "verdicts", "level": "levels", "choice": "choices"}
 # The stored reason is trimmed to REASON_MAX after the quote check. The reply schema allows more, so
 # one verbose answer cannot discard the 20 others in its packet; the prompts still ask for 300.
 REASON_MAX = 300
@@ -53,6 +58,12 @@ class Item:
     order: str = ""
     # Set when an answer is collected from a pending marker: the qid the question was asked with.
     asked_qid: str = ""
+    # Collected answers only: the number the item had in the request ("q3"), empty for a request
+    # that named items by qid.
+    asked_ref: str = ""
+    # Collected answers only: (qid, kind) of every item in that request, empty when not all are
+    # known. Needed to tell whether a shortened reply id can mean only one of them.
+    asked_peers: tuple[tuple[str, str], ...] = ()
     # Most items a packet holding this one may carry, after a larger one failed; 0 means no cap.
     max_items: int = 0
 
@@ -88,7 +99,9 @@ class Item:
 # (see Packet.recipe_hash). "3": required per-kind reply fields, including choose letters.
 # "4": one flat answer object in the sent schema (see ``_wire_schema``).
 # "5": one list per value field, so the wrong field cannot be written (``judge-answers-v4``).
-CHAT_REQUEST_REVISION = "5"
+# "6": items are numbered ``q1``, ``q2`` (models cut long qids short and the answers were lost),
+# and the lists are renamed (``judge-answers-v5``, see ``ANSWER_ARRAYS``).
+CHAT_REQUEST_REVISION = "6"
 
 
 @dataclass(frozen=True)
@@ -115,12 +128,21 @@ class Packet:
             # items must not be answered from a result recorded under an older request (the
             # registry returns a completed record for a known recipe). JEV's hashes are unchanged.
             payload.append(CHAT_REQUEST_REVISION)
+            # A reply names items by their position, so the order is part of the request: the same
+            # items in another order must not be answered from this one's result.
+            payload.append([item.qid for item in self.items])
         digest = hashlib.sha256(json.dumps(payload).encode()).hexdigest()
         return f"judge-{self.role}-{digest[:32]}"
 
+    def ref(self, item: Item) -> str:
+        """The name a chat request gives ``item``: its number in the packet."""
+        if item.asked_qid:
+            return item.asked_ref
+        return f"q{self.items.index(item) + 1}"
+
 
 def ensure_contract():
-    """Register historical replies and the v4 request contract; return the v1 model.
+    """Register historical replies and the v5 request contract; return the v1 model.
 
     v1/v2 remain readable for existing packets. v3 requires kind and its own non-null answer
     field: a choose response cannot satisfy the schema by naming a letter only in reason.
@@ -143,12 +165,13 @@ def ensure_contract():
         typed_registered = False
     try:
         response_model(JUDGE_REQUEST_CONTRACT)
+        response_model("judge-answers-v4")
         arrays_registered = True
     except ValueError:
         arrays_registered = False
     if lenient is not None and strict_registered and typed_registered and arrays_registered:
         return lenient
-    from pydantic import BaseModel, ConfigDict, Field, model_validator
+    from pydantic import BaseModel, ConfigDict, Field, create_model, model_validator
 
     class Answer(BaseModel):
         model_config = ConfigDict(extra="forbid")
@@ -245,38 +268,54 @@ def ensure_contract():
 
         entries = {"verdict": VerdictAnswer, "level": LevelAnswer, "choice": ChoiceAnswer}
 
-        class ArrayResponse(BaseModel):
-            model_config = ConfigDict(extra="forbid")
-            verdicts: list[VerdictAnswer] = Field(default_factory=list, max_length=100)
-            levels: list[LevelAnswer] = Field(default_factory=list, max_length=100)
-            choices: list[ChoiceAnswer] = Field(default_factory=list, max_length=100)
-
-            @property
-            def answers(self) -> list[ArrayAnswer]:
-                return [*self.verdicts, *self.levels, *self.choices]
-
-            @classmethod
-            def model_json_schema(cls, *_args: Any, **_kwargs: Any) -> dict[str, Any]:
-                return _array_schema()
-
-            @model_validator(mode="before")
-            @classmethod
-            def keep_good_answers(cls, data: Any) -> Any:
-                return _keep_array_answers(data, entries)
-
-            @model_validator(mode="after")
+        def array_response(names: Mapping[str, str]) -> type[BaseModel]:
             def some_answer(self):
                 if not self.answers:
                     raise ValueError("no usable judge answer")
                 return self
 
-        register_response_model(JUDGE_REQUEST_CONTRACT, ArrayResponse)
+            def keep_good_answers(cls, data: Any) -> Any:
+                return _keep_array_answers(data, entries, names)
+
+            def schema(cls, *_args: Any, **_kwargs: Any) -> dict[str, Any]:
+                return _array_schema(names)
+
+            def answers(self) -> list[ArrayAnswer]:
+                return [answer for name in names.values() for answer in getattr(self, name)]
+
+            return (
+                create_model(
+                    "ArrayResponse",
+                    __config__=ConfigDict(extra="forbid"),
+                    __validators__={
+                        "keep_good_answers": model_validator(mode="before")(
+                            classmethod(keep_good_answers)
+                        ),
+                        "some_answer": model_validator(mode="after")(some_answer),
+                    },
+                    **{
+                        name: (list[entries[field]], Field(default_factory=list, max_length=100))
+                        for field, name in names.items()
+                    },
+                ),
+                schema,
+                answers,
+            )
+
+        for contract, names in (
+            (JUDGE_REQUEST_CONTRACT, ANSWER_ARRAYS),
+            ("judge-answers-v4", V4_ARRAYS),
+        ):
+            model, schema, answers = array_response(names)
+            model.model_json_schema = classmethod(schema)
+            model.answers = property(answers)
+            register_response_model(contract, model)
     if lenient is None:
         lenient = register_response_model(JUDGE_CONTRACT, Response)
     return lenient
 
 
-def _array_schema() -> dict[str, Any]:
+def _array_schema(names: Mapping[str, str]) -> dict[str, Any]:
     """The schema sent with a judge request: one list per value field, each entry requiring it.
 
     One answer object for every kind cannot work: a union of per-kind objects (``anyOf``) is not
@@ -307,12 +346,12 @@ def _array_schema() -> dict[str, Any]:
     return {
         "type": "object",
         "additionalProperties": False,
-        "required": list(ANSWER_ARRAYS.values()),
-        "properties": {name: answers(field) for field, name in ANSWER_ARRAYS.items()},
+        "required": list(names.values()),
+        "properties": {name: answers(field) for field, name in names.items()},
     }
 
 
-def _keep_array_answers(data: Any, entries: Mapping[str, Any]) -> Any:
+def _keep_array_answers(data: Any, entries: Mapping[str, Any], names: Mapping[str, str]) -> Any:
     """Keep each list's good entries. Unknown keys (a copied ``kind``) are ignored.
 
     Identical repeats of an id count once. An id answered two ways is dropped, so its question is
@@ -322,7 +361,7 @@ def _keep_array_answers(data: Any, entries: Mapping[str, Any]) -> Any:
         return data
     kept: dict[str, tuple[str, dict[str, Any]]] = {}
     conflicting: set[str] = set()
-    for value_field, name in ANSWER_ARRAYS.items():
+    for value_field, name in names.items():
         answers = data.get(name)
         for answer in answers if isinstance(answers, list) else []:
             if not isinstance(answer, Mapping):
@@ -335,10 +374,10 @@ def _keep_array_answers(data: Any, entries: Mapping[str, Any]) -> Any:
             seen_field, seen = kept.setdefault(entry["id"], (value_field, entry))
             if (seen_field, seen.get(seen_field)) != (value_field, entry[value_field]):
                 conflicting.add(entry["id"])
-    lists: dict[str, list[dict[str, Any]]] = {name: [] for name in ANSWER_ARRAYS.values()}
+    lists: dict[str, list[dict[str, Any]]] = {name: [] for name in names.values()}
     for qid, (value_field, entry) in kept.items():
         if qid not in conflicting:
-            lists[ANSWER_ARRAYS[value_field]].append(entry)
+            lists[names[value_field]].append(entry)
     return {**data, **lists}
 
 
@@ -450,6 +489,8 @@ def reply_contract(raw: Mapping[str, Any]) -> str:
     """
     if any(name in raw for name in ANSWER_ARRAYS.values()):
         return JUDGE_REQUEST_CONTRACT
+    if any(name in raw for name in V4_ARRAYS.values()):
+        return "judge-answers-v4"
     if any(isinstance(a, dict) and "kind" in a for a in raw.get("answers", [])):
         return "judge-answers-v3"
     return JUDGE_CONTRACT
@@ -796,9 +837,9 @@ ANSWER_FIELD = {"validate": "verdict", "gate": "verdict", "grade": "level", "cho
 
 # How a chat judge is told to lay out its reply; matches ``_array_schema``.
 ARRAY_REPLY = (
-    "Return one JSON object with three arrays: verdicts, levels and choices. Put each item exactly "
-    "once in the array its answer_with names (verdict in verdicts, level in levels, choice in "
-    "choices), with id, reason and that field; leave an array empty when no item belongs in it. "
+    "Return one JSON object with three arrays: checks, grades and picks. Put each item exactly "
+    "once in the array its answer_with names (verdict in checks, level in grades, choice in "
+    "picks), with id, reason and that field; leave an array empty when no item belongs in it. "
 )
 
 
@@ -862,9 +903,9 @@ class ChatJudgeBackend:
 
     def _messages(self, packet_items: Sequence[Item]) -> list[dict[str, str]]:
         items = []
-        for item in packet_items:
+        for number, item in enumerate(packet_items, start=1):
             entry: dict[str, Any] = {
-                "id": item.qid,
+                "id": f"q{number}",
                 "kind": item.question.kind,
                 # The one field this item is answered in. Left to the system prompt alone, Gemma
                 # wrote the option letter inside `reason` and left `choice` null on every choose
@@ -936,7 +977,10 @@ class ChatJudgeBackend:
         by_id = {answer.id: answer for answer in reply.answers}
         rows: list[tuple[Subject, dict[str, Any]]] = []
         for item in packet.items:
-            answer = by_id.get(item.qid)
+            # By number; else by qid, as requests before revision 6 named items.
+            answer = by_id.get(packet.ref(item)) or by_id.get(item.qid)
+            if answer is None:
+                answer = _shortened_answer(reply.answers, packet, item)
             if answer is None:
                 continue
             kind = item.question.kind
@@ -962,6 +1006,35 @@ class ChatJudgeBackend:
                     )
                 )
         return rows
+
+
+def _shortens(reply_id: str, qid: str) -> bool:
+    """Whether ``reply_id`` is ``qid`` cut short: at least its whole subject, ``subj-`` optional."""
+    full = qid.removeprefix("subj-")
+    short = reply_id.removeprefix("subj-")
+    return len(short) >= len(full.split(":", 1)[0]) and full.startswith(short)
+
+
+def _shortened_answer(answers: Sequence[Any], packet: Packet, item: Item) -> Any:
+    """The answer whose shortened id can mean only ``item``, or ``None``.
+
+    For requests that named items by qid: Nemotron answered with the subject id alone. Only one
+    question of the request with the same value field may fit, and repeats must agree.
+    """
+    peers = item.asked_peers
+    if not item.asked_qid:
+        peers = tuple((peer.qid, peer.question.kind) for peer in packet.items)
+    field_name = ANSWER_FIELD[item.question.kind]
+    asked = {qid for qid, _ in peers}
+    rivals = [qid for qid, kind in peers if ANSWER_FIELD[kind] == field_name]
+    hits = [
+        answer
+        for answer in answers
+        if answer.id not in asked
+        and getattr(answer, field_name) is not None
+        and [qid for qid in rivals if _shortens(answer.id, qid)] == [item.qid]
+    ]
+    return hits[0] if len({getattr(answer, field_name) for answer in hits}) == 1 else None
 
 
 class AdjudicatorBackend(ChatJudgeBackend):

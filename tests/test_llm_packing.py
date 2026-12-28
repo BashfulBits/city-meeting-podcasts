@@ -64,8 +64,8 @@ def test_answered_items_counts_distinct_judge_answers():
 
     ensure_contract()
     content = (
-        '{"verdicts": [{"id": "a", "verdict": true, "reason": "r"}],'
-        ' "levels": [{"id": "b", "level": 2, "reason": "r"}], "choices": []}'
+        '{"checks": [{"id": "a", "verdict": true, "reason": "r"}],'
+        ' "grades": [{"id": "b", "level": 2, "reason": "r"}], "picks": []}'
     )
     result = JobResult(
         task="judge", recipe_hash="r", output={"choices": [{"message": {"content": content}}]}

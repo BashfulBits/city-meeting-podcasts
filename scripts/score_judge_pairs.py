@@ -82,7 +82,10 @@ def compare(observations, gold):
 
 def replay(directory, manifest):
     evaluator.ensure_contract()
-    items = {item.qid: item for unit in evaluator.frozen_units(manifest) for item in unit}
+    frozen = [item for unit in evaluator.frozen_units(manifest) for item in unit]
+    items = {item.qid: item for item in frozen}
+    # Requests since revision 6 name items by number; the item text then says which one it is.
+    by_text = {item.text(): item for item in frozen}
     observations = []
     for path in sorted(directory.glob("*/result.json")):
         summary = json.loads(path.read_text())
@@ -107,7 +110,7 @@ def replay(directory, manifest):
                 f"judge:{summary['role']}",
                 summary["role"],
                 summary["model"],
-                tuple(items[item["id"]] for item in submitted),
+                tuple(items.get(item["id"]) or by_text[item["item"]] for item in submitted),
             )
             backend = evaluator.ChatJudgeBackend(max_total_tokens=4500, max_items=25)
             evaluation = evaluator.inspect_reply(
