@@ -97,6 +97,7 @@ _DEAD_MEETINGS_URL_STATUSES = frozenset({404, 410, 451})
 # otherwise spend the whole GitHub body budget on source URLs alone, leaving no room for the
 # table and the hidden state block, and createIssue would fail.
 _MAX_DOCUMENTS_CHARS = 8000
+_MAX_DETAIL_CHARS = 6000
 _MAX_ROWS = 60
 # GitHub rejects issue bodies over 65,536 characters; leave headroom under that.
 _MAX_BODY_CHARS = 60000
@@ -763,6 +764,8 @@ class _FeedRow:
     # "the documents below", so they get their own section instead of being buried (and truncated)
     # in the example cell (#2779).
     documents: tuple[str, ...] = ()
+    # Markdown for the body's ``### Detail`` section (``Finding.detail``).
+    detail: str = ""
 
 
 @dataclass(frozen=True)
@@ -815,6 +818,7 @@ def _group_by_check(findings: list[Finding]) -> dict[str, dict[str, _FeedRow]]:
                 documents=tuple(
                     dict.fromkeys(link for f in fs for link in _document_links(f.message))
                 ),
+                detail="\n\n".join(f.detail for f in fs if f.detail),
             )
         result[check] = rows
     return result
@@ -873,6 +877,7 @@ def _parse_state_rows(state: dict) -> dict[str, _FeedRow]:
             severity=severity,
             example=example,
             documents=tuple(str(url) for url in documents) if isinstance(documents, list) else (),
+            detail=str(detail.get("detail") or ""),
         )
     return rows
 
@@ -893,6 +898,7 @@ def _render_state_block(
                 "count": r.count,
                 "example": r.example if example_chars is None else r.example[:example_chars],
                 "documents": list(r.documents),
+                **({"detail": r.detail} if r.detail and example_chars is None else {}),
             }
             for slug, r in sorted(rows.items())
         }
@@ -1156,6 +1162,7 @@ def _render_grouped_body(
     # keeping them in ``head`` would let no size-recovery attempt (which only sheds state
     # detail) ever make the body fit. The last resort drops them with a count instead.
     documents_block = _render_documents_block(documents)
+    detail_block = _render_detail_block([rows[slug].detail for slug in shown])
     shown_first_seen = {slug: first_seen[slug] for slug in shown if slug in first_seen}
     attempts = (
         (first_seen, {}, True),
@@ -1167,11 +1174,21 @@ def _render_grouped_body(
     for seen, kwargs, include_documents in attempts:
         body = head
         if include_documents:
-            body += documents_block
+            body += detail_block + documents_block
         body += "\n\n" + _render_state_block(check, seen, rows, **kwargs)
         if len(body) <= _MAX_BODY_CHARS:
             break
     return body
+
+
+def _render_detail_block(details: list[str]) -> str:
+    """The ``### Detail`` section, cut at a line break when it exceeds its budget."""
+    text = "\n\n".join(d for d in details if d)
+    if not text:
+        return ""
+    if len(text) > _MAX_DETAIL_CHARS:
+        text = text[:_MAX_DETAIL_CHARS].rsplit("\n", 1)[0] + "\n\n_...detail cut off_"
+    return f"\n\n### Detail\n\n{text}\n"
 
 
 def _render_documents_block(documents: list, *, budget: int = _MAX_DOCUMENTS_CHARS) -> str:
