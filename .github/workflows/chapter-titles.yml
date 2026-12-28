@@ -1,4 +1,4 @@
-name: Provider chapter titles
+name: "LLM: chapter titles"
 
 # review/62 (GH#2859): agenda-grounded titles for provider chapters. With
 # `provider_chapter_titles_enabled` false (config/site_config.yml) the lane opens nothing and exits

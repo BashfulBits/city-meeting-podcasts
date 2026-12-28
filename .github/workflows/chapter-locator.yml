@@ -1,4 +1,4 @@
-name: Chapter boundary locator
+name: "LLM: chapter locator"
 
 on:
   schedule:

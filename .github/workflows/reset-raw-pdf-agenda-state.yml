@@ -1,4 +1,4 @@
-name: Reset raw-PDF-bytes agenda state
+name: "Maintenance: reset raw-PDF agenda state"
 
 # One-time recovery for citypods/agenda_text.py's _extract_pdf ImportError-fallback bug: a handful
 # of episodes' durable agenda_text_artifact held raw, undecoded PDF bytes instead of extracted

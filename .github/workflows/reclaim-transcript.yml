@@ -1,4 +1,4 @@
-name: Reclaim Transcript
+name: "ASR: reclaim transcript"
 
 # Manual-only recovery tool (GH#833/#834): re-adopts an ASR artifact already uploaded to storage
 # whose record `transcript` block was lost, without re-transcribing. It also reopens terminal failed

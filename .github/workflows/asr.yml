@@ -1,4 +1,4 @@
-name: ASR
+name: "ASR: transcribe"
 
 # Transcript lanes: identical pull workers claim transcript work from the shared Stage-2 lease
 # ledger until their stop budget. The transcription and provider-alignment lanes remain separate

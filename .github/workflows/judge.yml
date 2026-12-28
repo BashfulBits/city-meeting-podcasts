@@ -1,4 +1,4 @@
-name: LLM judge stack
+name: "LLM: judge"
 
 # review/53: JEV plus one independent sibling judge tag and moment candidates in their own lane.
 # Like the tag lane it only reads persisted candidates and enqueues to the dispatch Worker; a later

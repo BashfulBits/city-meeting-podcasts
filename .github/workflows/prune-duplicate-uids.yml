@@ -1,11 +1,11 @@
-name: Prune duplicate UIDs
+name: "Maintenance: prune duplicate UIDs"
 
 # Manual maintenance (GH#3054 follow-up): remove stale mismatched records (where
 # built_from_other_video is true and a valid same-video counterpart exists) and
 # orphaned pre-#3064 duplicate-GUID UIDs (where a provider_guid has >1 UID and
 # exactly one is currently in the live provider listing).
 #
-# Dispatch from Actions -> "Prune duplicate UIDs" -> Run workflow. Leave
+# Dispatch from Actions -> "Maintenance: prune duplicate UIDs" -> Run workflow. Leave
 # `apply` unchecked first for a dry-run, then run with `apply` checked on main.
 # It does not wait for other writers: record_write_lock serializes the write, and
 # the pruned-uid list stops a run holding an older snapshot from restoring records.

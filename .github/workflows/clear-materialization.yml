@@ -1,11 +1,11 @@
-name: Clear materialization
+name: "Maintenance: clear materialization"
 
 # Manual cleanup (#39): undo a bad `Audio` run wholesale. Given an Actions run ID, it parses that
 # run's `audio encode done` lines and resets those records (and optionally deletes the B2 objects) so
 # the next `audio.yml` re-encodes them correctly. Use it to nuke the truncated/empty audio the first
 # sharded run hosted before the per-host cap + truncation guard landed.
 #
-# Dispatch from the Actions tab → "Clear materialization" → Run workflow → enter the run ID. Leave
+# Dispatch from the Actions tab → "Maintenance: clear materialization" → Run workflow → enter the run ID. Leave
 # `apply` unchecked first for a dry-run (it prints exactly what it would clear), then run with
 # `apply` checked to make the change.
 

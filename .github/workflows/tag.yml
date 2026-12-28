@@ -1,4 +1,4 @@
-name: LLM topic tags
+name: "LLM: topic tags"
 
 # R5's bounded producer.  This lane is deliberately separate from Audio and ASR: topic tags
 # only read already-persisted meeting material, and a quota deferral is normal rather than a

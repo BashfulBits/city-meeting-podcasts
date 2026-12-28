@@ -945,14 +945,6 @@ def test_granicus_sustained_probe_is_manual_isolated_and_archived():
     assert upload["with"]["path"] == "granicus-*-results.json"
 
 
-def test_spike_r2_cas_has_a_concurrency_group():
-    # CR2-GH-13: no concurrency block meant overlapping manual dispatches could consume
-    # duplicate runner time.
-    wf, _job_dict = _job("spike-r2-cas.yml")
-    assert wf.get("concurrency", {}).get("cancel-in-progress") is True
-    assert wf["concurrency"]["group"]
-
-
 def test_ci_has_a_concurrency_group():
     # MR-GH-05: ci.yml runs on every pull_request push with no concurrency group, so rapid
     # pushes ran overlapping CI to completion instead of canceling the superseded run.

@@ -1,4 +1,4 @@
-name: Kaggle canary
+name: "ASR: Kaggle canary"
 
 # Manual only (review/73 §8). `preflight` costs no GPU; `probe` burns a few minutes of Kaggle quota
 # to learn the image (2 GPUs, CUDA/cuDNN, CTranslate2 compute types) and how quota is metered;

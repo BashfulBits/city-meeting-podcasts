@@ -1518,7 +1518,7 @@ def build_status(cities: list, *, site_config: dict, state_dir: Path | None = No
         f"https://{site_config['custom_domain']}" if site_config.get("custom_domain") else None
     )
 
-    # The Build & Deploy workflow (deploy.yml) is what renders this very page, so the GitHub env
+    # The Deploy: site build workflow (deploy.yml) is what renders this very page, so the GitHub env
     # here identifies that action — unlike ``last_build``/run history, which is recorded only by the
     # time-bounded enrich (audio/ASR) workflows. Surface it so the "LAST RUN" KPI block reports the
     # deploy action that produced the page (its run link + timestamp), not the latest enrich run.
@@ -1576,7 +1576,7 @@ def build_status(cities: list, *, site_config: dict, state_dir: Path | None = No
             "last_deploy": {
                 "ts": now.isoformat(),
                 "status": "deployed" if deploy_run_id else "local",
-                "workflow": os.environ.get("GITHUB_WORKFLOW") or "Build & Deploy",
+                "workflow": os.environ.get("GITHUB_WORKFLOW") or "Deploy: site build",
                 "github_run_url": deploy_run_url,
                 "github_run_id": deploy_run_id,
             },

@@ -1,4 +1,4 @@
-name: Low-confidence audio review
+name: "ASR: low-confidence review"
 
 # GH#3215 (review/67 §5.14): one rolling issue a week with about 12 stretches the ASR audit flagged
 # as possibly unintelligible audio, plus near-misses just above the threshold. The maintainer ticks

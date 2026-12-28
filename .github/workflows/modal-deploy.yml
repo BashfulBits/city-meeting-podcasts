@@ -1,4 +1,4 @@
-name: Deploy Modal Worker
+name: "Deploy: Modal Worker"
 
 on:
   workflow_dispatch:

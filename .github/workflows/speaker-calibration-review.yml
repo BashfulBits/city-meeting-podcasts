@@ -1,4 +1,4 @@
-name: R7 Speaker Calibration Review
+name: "ASR: speaker review (R7)"
 
 on:
   schedule:

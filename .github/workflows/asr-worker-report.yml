@@ -1,4 +1,4 @@
-name: ASR Worker Report
+name: "ASR: worker report"
 
 on:
   schedule:

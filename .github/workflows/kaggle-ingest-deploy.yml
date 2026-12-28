@@ -1,4 +1,4 @@
-name: Deploy Kaggle ingest Worker
+name: "Deploy: Kaggle ingest Worker"
 
 on:
   push:
