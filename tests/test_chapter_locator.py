@@ -679,3 +679,26 @@ def test_failure_diagnostic_masks_a_rejected_unit_id():
     error = type("E", (Exception,), {"diagnostic": diagnostic})()
 
     assert _marker_diagnostic(error)["validation_errors"][0]["shape"] == "aaaa 99"
+
+
+@pytest.mark.parametrize(
+    ("written", "expected"),
+    [
+        (
+            "explicit agenda announcement by the presiding officer",
+            "explicit agenda announcement by the pres",
+        ),
+        ("  ", None),
+    ],
+)
+def test_locator_contract_keeps_a_reply_whose_evidence_label_is_too_long(written, expected):
+    anchor = {
+        "agenda_item_index": 0,
+        "unit_id": "u00012",
+        "transition_quote": "next item",
+        "confidence": 0.9,
+        "rationale": "announced",
+        "evidence_type": written,
+    }
+    parsed = ensure_locator_contract().model_validate({"anchors": [anchor]})
+    assert parsed.anchors[0].evidence_type == expected
