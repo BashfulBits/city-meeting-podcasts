@@ -1835,6 +1835,8 @@ routes:
     concurrency: 1
     free: true
     response_timeout_seconds: 720
+    # review/75: streamed past BeatAPI's ~125 s non-streaming edge cutoff (a 524 in the eval).
+    stream_response: true
     tier: backup
   # Second account, same limits as the route above.
   - route_id: beatapi_secondary_hy4_1_flash_free
@@ -1850,6 +1852,8 @@ routes:
     concurrency: 1
     free: true
     response_timeout_seconds: 720
+    # review/75: streamed past BeatAPI's ~125 s non-streaming edge cutoff (a 524 in the eval).
+    stream_response: true
     tier: backup
   # Input cap evidence: 725893 provider-counted input tokens admitted; 517 output tokens
   # generated in the same request (control input:v2).

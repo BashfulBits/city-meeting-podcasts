@@ -2859,7 +2859,7 @@
     },
     "beatapi_hy4_1_flash_free": {
       "route_id": "beatapi_hy4_1_flash_free",
-      "stream_response": null,
+      "stream_response": true,
       "ai_gateway_max_attempts": 1,
       "model": "hy4.1-flash",
       "provider": "beatapi",
@@ -2913,7 +2913,7 @@
     },
     "beatapi_secondary_hy4_1_flash_free": {
       "route_id": "beatapi_secondary_hy4_1_flash_free",
-      "stream_response": null,
+      "stream_response": true,
       "ai_gateway_max_attempts": 1,
       "model": "hy4.1-flash",
       "provider": "beatapi_secondary",
