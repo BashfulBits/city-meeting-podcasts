@@ -523,6 +523,14 @@ the files. San Antonio's oldest keys use a 32-digit id (2 of the 150; 12 had the
 covers both. The six Denton recordings were already `missing`, so they are rechecked about
 2027-01-25. Two Dallas 2026 videos answer 404 on the publisher's own page and have no copy to try.
 
+**Ballotpedia rosters empty (same day, #3702).** Ballotpedia's firewall answers GitHub's runners
+with an empty 202 bot challenge (laptops get the page), including for `robots.txt`. The provider
+read it as a page with no rows; #3716 reports the refusal instead. The challenge is not worked
+around. Ballotpedia is the only City Council roster source for Arlington, Fort Worth and San
+Antonio (their official sources cover boards), so the stored rosters stop updating until a
+replacement is chosen. Merging a pull request whose text says "close #N", even as "will not close
+#N", closes the issue: #2781 closed that way and was reopened.
+
 **Lesson for onboarding:** an exclusion only counts when it is in `config/remedy_dispositions.yml`.
 A coverage doc that lists exclusions should add the matching entries in the same pull request.
 
