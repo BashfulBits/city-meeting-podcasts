@@ -485,6 +485,33 @@ them in the update log.
 
 What recurring tickets traced back to, so the next pass can start from here. Newest first.
 
+### Open follow-ons
+
+Check these at the start of each triage pass. When one is done, delete its row and record the result
+in that day's entry below.
+
+| Added | Follow-on | How to check | Done when |
+|---|---|---|---|
+| 2026-12-28 | Confirm the audit is faster (#3746); runs took 99–115 min before | Read the `audit timing:` lines and total time of the first `audit.yml` run after the merge | The time is recorded here; if still long, the slowest phase has its own fix |
+| 2026-12-28 | Confirm the absent archive files stop reading as `rate_limited` (#3763): 12 San Antonio and 8 Fort Worth recordings | After `Audio` runs, read their records. San Antonio retries within days, Fort Worth at its monthly retry. Not yet run in production | All 20 are recorded as gone and #2781 no longer counts them |
+| 2026-12-28 | Find why classification jobs stall. #3760 only stops two stalls from using up the remedy run | Run 52015876224 had two 10-minute `InteractiveTimeout`s; check later remedy runs for more | The cause is found, or later runs show no timeouts |
+| 2026-12-28 | Confirm the Actions cache has room again (#3759) | `gh api repos/BashfulBits/city-meeting-podcasts/actions/cache/usage`, a few days after the merge | Usage stays clear of the 10 GB cap |
+| 2026-12-28 | 37 Austin 2008–09 recordings: the publisher's video pages return HTTP 500. Already settled; offer the maintainer a report to send the publisher | Open a `austintx.new.swagit.com/videos/<id>` page from the records | The maintainer has sent the report or declined |
+
+### 2026-12-28, third pass (the second pass's unfinished items)
+
+| Problem | Root cause | Outcome |
+|---|---|---|
+| Audit takes about 99 minutes | Embedded-chapter tags were read from storage one at a time, for about 18,000 recordings. Two earlier fixes (#3535, #3606) targeted the wrong step | #3746 reads 10 at a time |
+| Actions cache nearly full | Every deploy saved a new 1.7 GB state copy under its run id | #3759 changes the key every six hours |
+| Remedy run hit its deadline | Batches waited one after another | #3760 waits on 4 at once |
+| 20 recordings `rate_limited` | `archive-video.granicus.com` answers 403 `AccessDenied` for a file it does not hold, as it does for an invented name | #3763 records them as gone. This replaces the second pass's plan to settle the San Antonio ones on 2026-12-30 |
+
+Also checked: 28 meetings with a bad part are published as partial, all with audio. The damaged
+Denton, Fort Worth and Travis County files (`moov atom not found`, or far shorter than declared) do
+download, so they are not missing: leave them on the monthly retry. Probe a source through the
+pipeline resolver; a URL with its signature stripped answers `Access Denied` for a file that exists.
+
 ### 2026-12-28, second pass (#2781, the only open ticket)
 
 The PRs in this section were open when written.
