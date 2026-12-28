@@ -28,7 +28,7 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 
-from citypods.audit import Finding, audit_all
+from citypods.audit import Finding, audit_all, shared_listing
 from citypods.bodies import filter_by_body, source_body_filter, source_body_inclusions
 from citypods.config import load_city_configs, load_site_config
 from citypods.http import make_session, probe_source_media
@@ -156,11 +156,12 @@ def check_media(cities: list[City], feeds: set[str]) -> list[Finding]:
     """:func:`probe_feed_media` for every new feed that polls its provider."""
     session = make_session()
     seen: dict[str, str] = {}
+    listings: dict = {}
     findings: list[Finding] = []
     for city in cities:
         if city.slug not in feeds or not city.lifecycle.polls_provider():
             continue
-        provider = get_provider(city.provider)
+        provider = shared_listing(get_provider(city.provider), city.provider, listings)
         try:
             episodes = provider.fetch_episodes(city.source)
         except ProviderError:
