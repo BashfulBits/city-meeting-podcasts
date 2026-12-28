@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Fewer workflows, grouped by area.** Removed four finished one-offs (the three audited tag
+  marker repairs and the R2 compare-and-swap spike). Manual and scheduled workflows now have
+  `ASR:`, `LLM:`, `Deploy:` or `Maintenance:` display-name prefixes; file names are unchanged.
+  `.github/workflows/README.md` records the naming and when a run should fail or warn.
+
 - **R7 diarization stops losing its runner.** Five of the last seven runs ended with "lost
   communication with the server". Real worker peaks were up to 43% over the memory model, and the
   budget ignored the parent process. The model is now 350 MB + 950 MB per audio hour and
