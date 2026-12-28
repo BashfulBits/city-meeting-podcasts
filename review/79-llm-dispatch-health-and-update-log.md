@@ -91,6 +91,7 @@ measurements.
 | 22 | 2026-12-27: `remedy:p3` queue at its 200 limit, 294% of daily quota | Still completing (279 on 12-27). Watch |
 | 24 | 2026-12-27: one moments job attempted 740 times | 236,184 counted tokens against Flash Lite's 250,000 a minute, refused every time. `own_tpm` uses no retry, the size rule fires only above the full quota, and the per-job quota exclusion covered only Gemma and the tagger. Flash Lite itself recovered after #3684 (22 `own_tpm` in 362 calls by 18:30 UTC); this job is a smaller steady drain (759 attempts by then). #3704, not merged. After the merge check `gemini_3_5_flash_lite` `own_tpm` and the job `5ebaf5b7`. **After merge (00:19 UTC 12-28):** job `5ebaf5b7` ended `split_required` at 834 attempts, so its producer re-plans it smaller. It had gained only 2 attempts before the Worker stopped. |
 | 25 | 2026-12-27: the Durable Object ran out of free-tier row reads | 5,000,000 a day. Reached about 22:00 UTC; from 22:11 claims, polls and stats failed until the 00:00 reset. Daily reads 2.0M (12-25), 3.8M (12-26), 5.1M (12-27). About 215,000 an hour all day, before any merge that day. Cause by query not traced. The Worker has a write budget but no read budget. **Later:** traced from per-minute analytics. A minute without the five-minute sweep cost about 800 to 960 rows until the afternoon of 12-26 and about 2,300 after the 15:30 UTC deploys (#3528, #3529, #3531). The cost of every fifth minute rose from about 4,100 to 7,000 rows after the 15:39 deploys on 12-27, so the earlier "before any merge that day" is wrong: that day's merges added roughly 0.6M to 0.8M rows a day (probably #3685; mechanism not proven). Two causes reproduced locally: the claim reads queued jobs of models whose routes are all busy, and the down-primary sweep reads 50 jobs per down model every five minutes. #3718 open. Calls worked again by 00:15 UTC, not at 00:00. About 206,000 rows were read by 01:06 UTC on 12-28, a pace that runs out again late that day. **12-28 check:** #3718 did not lower reads in production: about 2,500 rows a minute and 6,000 every fifth, as before. Two larger causes: the compact queue reader read a full page from every model set naming a model, and the default `/v2/stats` (polled by a desktop widget) grouped every queued job on each call, about 4,000 rows. #3733 open. |
+| 26 | 2026-12-28: a Gemini daily-limit refusal shut routes for a whole extra day | Compiled Worker routes had `reset_timezone: null`, read as UTC. A 429 between 00:00 and 08:00 UTC wrote the full count under the next Pacific day. `gemini_3_1_flash_lite_*` showed 500 of 500 used after 106 calls while 403 agenda jobs waited. #3743: the compiler sets each route's timezone, and `/v2/routes:unblock` takes `clear_daily_count`. After deploy, clear the two routes and check the next day's `own_rpd` blocks end at 08:00 UTC |
 
 ## 5. Log
 
@@ -196,3 +197,21 @@ measurements.
   the per-set over-read; check production rows after a deploy, not only the harness. #3733 adds
   `rows_read` to the Worker's budget log line so a live tail shows it per call. `wrangler tail`
   needs the maintainer's wrangler sign-in: the environment token is refused.
+- **2026-12-28 (13:00 UTC daily session)** — 1,531 queued: 556 `chapter-locator`, 403
+  `chapter-agenda`, 236 titles, 200 `remedy:p3`.
+  - **Daily quotas were booked on the UTC day** (row 26, #3743). The largest cause found.
+  - Locator replies: since #3686 deployed, 30 of 776 were invalid, 18 of them only for an
+    `evidence_type` over 40 characters (#3744). Beam's `unit_id` slip is mostly gone: one masked
+    value since 09:00 on 12-27, five bare digits, which stays refused.
+  - #3732 checked: `judge:sibling` answered 4,272 of 4,290 asked items (99.6%) in outcome rows from
+    07:00 UTC. Per-kind shares (row 16, `gate` first) still need gateway logs.
+  - Row 25: 3.25M rows read by 13:00 UTC at about 250,000 an hour, so the 5,000,000 limit arrives
+    about 20:00 UTC unless #3733 is merged.
+  - `tencent/hy3-free` is gone from OrcaRouter's model list and answers 404 (14 calls so far today).
+    The catalog's daily run removes it. With Nemotron Ultra also down, `chapter-agenda` then has
+    only Gemini 3.1 Flash Lite (1,000 a day, against 277 reserved jobs).
+  - NVIDIA MiniMax: 187 consecutive timeouts; its half-open probes used 11 calls of 720 s. Not
+    changed (maintainer rule: outages of listed models are low priority).
+  - review/78 §9.3 (stop asking unanswerable questions) is not started: with 99.6% answered it
+    would save little. Phase 1 (§8.4) check still due 2027-01-02.
+
