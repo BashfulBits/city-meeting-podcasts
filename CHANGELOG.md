@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **R7 diarization stops losing its runner.** Five of the last seven runs ended with "lost
+  communication with the server". Real worker peaks were up to 43% over the memory model, and the
+  budget ignored the parent process. The model is now 350 MB + 950 MB per audio hour and
+  `speakers.memory_budget_mb` is 12000, so fewer long meetings run at once. Stored diarization is
+  not invalidated.
+
 - **Scheduled-workflow failures fixed.** The daily P3 publisher and the raw-PDF agenda reset could
   not import the `scripts` package. Compile Changelog failed when `main` moved during the run; it
   now recompiles and pushes again. An ASR worker run failed when recording a learned runtime
