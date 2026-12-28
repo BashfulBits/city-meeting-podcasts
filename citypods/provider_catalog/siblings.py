@@ -15,19 +15,24 @@ from citypods.provider_catalog.evidence import digest
 _OUTPUT_RANK = {"measured": 3, "provider": 2, "litellm": 1, "provisional": 0}
 
 
-def _endpoint(limits: Mapping[str, Any], provider: str) -> str | None:
-    return ((limits.get("providers") or {}).get(provider) or {}).get("api_base")
+def chat_endpoint(limits: Mapping[str, Any], provider: str) -> str | None:
+    """The chat URL a provider's calls reach; accounts that share it reach the same models."""
+    config = (limits.get("providers") or {}).get(provider) or {}
+    if not config.get("api_base"):
+        return None
+    path = str(config.get("chat_path") or "/chat/completions")
+    return str(config["api_base"]).rstrip("/") + "/" + path.lstrip("/")
 
 
 def sibling_keys(candidates, limits: Mapping[str, Any], keys: set[str]) -> set[str]:
     """``keys`` plus every candidate that reaches the same model on the same endpoint as one."""
     groups = {
-        (_endpoint(limits, c.provider), c.model)
+        (chat_endpoint(limits, c.provider), c.model)
         for c in candidates
-        if c.key in keys and _endpoint(limits, c.provider)
+        if c.key in keys and chat_endpoint(limits, c.provider)
     }
     return set(keys) | {
-        c.key for c in candidates if (_endpoint(limits, c.provider), c.model) in groups
+        c.key for c in candidates if (chat_endpoint(limits, c.provider), c.model) in groups
     }
 
 
@@ -53,19 +58,19 @@ def share_sibling_limits(report, limits: Mapping[str, Any]) -> None:
     for candidate in report.candidates:
         candidate.shared_limits = None
     for candidate in report.candidates:
-        base = _endpoint(limits, candidate.provider)
+        base = chat_endpoint(limits, candidate.provider)
         if not base:
             continue
         peers = [
             c
             for c in report.candidates
-            if c.model == candidate.model and _endpoint(limits, c.provider) == base
+            if c.model == candidate.model and chat_endpoint(limits, c.provider) == base
         ]
         routes = [
             r
             for r in limits.get("routes") or []
             if r.get("upstream_model") == candidate.model
-            and _endpoint(limits, r.get("provider")) == base
+            and chat_endpoint(limits, r.get("provider")) == base
             and r.get("api_shape", "chat") in {"chat", None}
         ]
         if len(peers) < 2 and not routes:

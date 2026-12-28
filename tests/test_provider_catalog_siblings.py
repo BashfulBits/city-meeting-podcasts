@@ -5,6 +5,7 @@ from dataclasses import asdict, replace
 from citypods.provider_catalog.apply import (
     DECISION_BLOCK_END,
     DECISION_BLOCK_START,
+    Decision,
     parse_decisions,
     plan_apply,
 )
@@ -12,6 +13,7 @@ from citypods.provider_catalog.evidence import candidate_digest
 from citypods.provider_catalog.readiness import READY, candidate_readiness
 from citypods.provider_catalog.reconcile import Report, _merge_into_last_full
 from citypods.provider_catalog.siblings import share_sibling_limits, sibling_keys
+from scripts.provider_catalog_commands import reconcile_providers
 from tests.test_provider_catalog_apply import CANDIDATE, DISCOVERY, PROOF, config
 
 OUTPUT_AXIS = {
@@ -102,3 +104,20 @@ def test_ticking_one_account_loads_its_siblings_evidence():
     keys = sibling_keys(candidates, _config().limits, {"host_2/creator/new"})
 
     assert keys == {"host/creator/new", "host_2/creator/new"}
+
+
+def test_ticking_only_the_secondary_also_loads_the_primarys_provider():
+    candidates = [_candidate("host", None), _candidate("host_2", None)]
+    selected = sibling_keys(candidates, _config().limits, {"host_2/creator/new"})
+    decisions = (Decision("host_2", "creator/new", "add"),)
+
+    assert reconcile_providers(decisions, selected, set()) == {"host", "host_2"}
+
+
+def test_accounts_with_different_chat_paths_are_not_siblings():
+    limits = _config().limits
+    other = {**limits["providers"]["host_2"], "chat_path": "/v2/chat"}
+    limits = {**limits, "providers": {**limits["providers"], "host_2": other}}
+    candidates = [_candidate("host", None), _candidate("host_2", None)]
+
+    assert sibling_keys(candidates, limits, {"host_2/creator/new"}) == {"host_2/creator/new"}

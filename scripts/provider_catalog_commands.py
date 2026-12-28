@@ -207,6 +207,13 @@ def process_event(event, permission):
     return {**result, "accepted": True, "comment": "Checking current catalog selections."}
 
 
+def reconcile_providers(decisions, selected, paid):
+    """Providers to load: every selected key's, including unticked siblings, and paid routes'."""
+    return {key.partition("/")[0] for key in selected} | {
+        d.provider for d in decisions if d.route_id in paid
+    }
+
+
 def prepare(body, base_commit, proposal_kind=None):
     state = decode_state(body)
     snapshot = Report()
@@ -299,7 +306,7 @@ def prepare(body, base_commit, proposal_kind=None):
             session=session,
             control=control,
             today=config.today,
-            providers={d.provider for d in decisions if d.key in selected or d.route_id in paid},
+            providers=reconcile_providers(decisions, selected, paid),
             candidate_keys=selected,
             route_ids=paid,
             discovery_history=discovery_history,
