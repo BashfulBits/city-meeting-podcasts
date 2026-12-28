@@ -72,6 +72,7 @@ from citypods.provider_catalog.reconcile import (  # noqa: E402
     _merge_into_last_full,
     reconcile,
 )
+from citypods.provider_catalog.siblings import sibling_keys  # noqa: E402
 from scripts.reconcile_provider_routes import _control  # noqa: E402
 
 # A command ends in one of three ways, and the Actions run must tell them apart. Before this,
@@ -246,6 +247,8 @@ def prepare(body, base_commit, proposal_kind=None):
     # Ignores spend no provider quota. Already-configured selections require no new-route proof.
     configured = {f"{r['provider']}/{r['upstream_model']}" for r in limits.get("routes") or []}
     selected -= configured
+    # A sibling account's measurements count for a ticked route, so load its evidence too.
+    selected = sibling_keys(snapshot.candidates, limits, selected)
     paid = {
         d.route_id
         for d in decisions

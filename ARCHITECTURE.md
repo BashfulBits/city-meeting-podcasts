@@ -361,7 +361,10 @@ Routes that reach one upstream model on one endpoint (primary and secondary acco
 the same three token limits, the largest any of them has. `align_sibling_limits` in
 `citypods/provider_catalog/config_edit.py` applies this to every config edit `/apply` writes, and a
 test rejects a hand edit that drifts. When a selected change edits one sibling, including a
-reduction, the new value applies to all of them. Probes still measure each account separately.
+reduction, the new value applies to all of them. For new routes, `siblings.share_sibling_limits`
+lets each account use the larger input and output limit any of them has measured or configured, so
+one account is not deferred as unmeasured when the other is ready. Each account still needs its own
+free and structured-output proof, and `/apply` re-probes a ticked model's siblings for this.
 
 Configured routes are re-measured by the weekly full run (review/54 §8.14). After a provider's
 new-route discovery, inside the same drain, `remeasure_review` (`provider_catalog/limits.py`)

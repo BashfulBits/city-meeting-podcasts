@@ -94,6 +94,22 @@ def output_cap_for(discovery, provider_claim=None):
     return None, None
 
 
+def effective_input_cap(candidate):
+    """The input evidence `/apply` uses: its own, or the larger one a sibling account holds."""
+    from citypods.provider_catalog.apply import _verified_input_cap
+
+    shared = candidate.shared_limits or {}
+    return shared.get("input_cap") or _verified_input_cap(candidate.discovery)
+
+
+def effective_output_cap(candidate, provider_claim=None):
+    """(value, source) as `output_cap_for`, counting what sibling accounts hold."""
+    shared = candidate.shared_limits or {}
+    if shared.get("output"):
+        return shared["output"], shared["output_source"]
+    return output_cap_for(candidate.discovery, provider_claim)
+
+
 def _waited(waits: int) -> str:
     return f"; the run retried {waits} time(s) with growing waits" if waits else ""
 
@@ -104,7 +120,8 @@ def _tokens(value: int) -> str:
 
 def candidate_readiness(candidate) -> Readiness:
     discovery = candidate.discovery
-    if not isinstance(discovery, Mapping) or not discovery:
+    cap = effective_input_cap(candidate)
+    if not cap and (not isinstance(discovery, Mapping) or not discovery):
         if candidate.below_floor:
             return Readiness(
                 ACTION,
@@ -125,18 +142,16 @@ def candidate_readiness(candidate) -> Readiness:
             "Nothing to do. The next daily run tests it; this line updates when it has.",
         )
 
-    from citypods.provider_catalog.apply import _verified_input_cap
-
-    cap = _verified_input_cap(discovery)
+    discovery = discovery if isinstance(discovery, Mapping) else {}
     input_row = _axis(discovery, "input")
     if cap:
         admitted = cap["admitted_input"]
         evidence = candidate.evidence or {}
-        output, source = output_cap_for(discovery, evidence.get("output_context_limit"))
+        output, source = effective_output_cap(candidate, evidence.get("output_context_limit"))
         speed = (
             " (limited by speed: larger inputs would not finish inside the 600 s budget that "
             "keeps calls under the Worker's 720 s ceiling)"
-            if input_row.get("reason") in _TIME_LIMITED
+            if input_row.get("reason") in _TIME_LIMITED and not cap.get("shared_from")
             else ""
         )
         if output:
@@ -145,6 +160,7 @@ def candidate_readiness(candidate) -> Readiness:
                 "provider": "from the provider catalog",
                 "litellm": "from LiteLLM",
                 "provisional": "provisional default; the output search found no value",
+                "sibling": "shared with the other account on this endpoint",
             }[source]
             return Readiness(
                 READY,
@@ -235,12 +251,10 @@ def candidate_readiness(candidate) -> Readiness:
 
 def needs_another_test(candidate) -> bool:
     """True when automatic retries exhausted without an input cap and `add` queues a retry."""
-    from citypods.provider_catalog.apply import _verified_input_cap
-
     discovery = candidate.discovery
     return bool(
         isinstance(discovery, Mapping)
         and discovery.get("retryable") is True
-        and not _verified_input_cap(discovery)
+        and not effective_input_cap(candidate)
         and candidate_readiness(candidate).state == ACTION
     )

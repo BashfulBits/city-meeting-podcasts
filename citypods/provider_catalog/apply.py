@@ -19,8 +19,12 @@ from citypods.provider_catalog.issue import (
     method_choice,
     migrate_ticks,
 )
-from citypods.provider_catalog.readiness import output_cap_for
+from citypods.provider_catalog.readiness import (
+    effective_input_cap,
+    effective_output_cap,
+)
 from citypods.provider_catalog.reconcile import CANARY_MEMORY_DAYS, RATE_LIMITED_VERDICT, Report
+from citypods.provider_catalog.siblings import share_sibling_limits
 from citypods.review_issues import DECISION_BLOCK_END, DECISION_BLOCK_START, checked_decisions
 
 BRANCH = "automation/provider-catalog-additions"
@@ -127,8 +131,9 @@ def parse_decisions(body: str, snapshot: Report) -> tuple[Decision, ...]:
         if evidence and candidate.evidence_digest != candidate_digest(evidence, candidate.lanes):
             raise ValueError(f"{candidate.key}: invalid candidate evidence digest; refresh issue")
         discovery_digest = None
-        if ADD in selected and candidate.discovery:
-            input_evidence = candidate.discovery.get("input_characterization")
+        if ADD in selected:
+            shared = (candidate.shared_limits or {}).get("input_cap")
+            input_evidence = shared or (candidate.discovery or {}).get("input_characterization")
             if isinstance(input_evidence, Mapping):
                 stamp = input_evidence.get("evidence_digest")
                 if isinstance(stamp, str) and re.fullmatch(r"[a-f0-9]{64}", stamp):
@@ -257,6 +262,7 @@ def paid_fulfilled(decision: Decision, config: ApplyConfig) -> bool:
 
 
 def plan_apply(report: Report, decisions: tuple[Decision, ...], config: ApplyConfig) -> EditPlan:
+    share_sibling_limits(report, config.limits)
     candidates = {c.key: c for c in report.candidates}
     routes, backups, ignored, applied, deferred, rejected = [], [], [], [], [], []
     route_notes = []
@@ -523,8 +529,7 @@ def plan_apply(report: Report, decisions: tuple[Decision, ...], config: ApplyCon
                     "`model_key` for it in `config/provider_limits.yml` by hand, or tick `ignore`"
                 )
                 continue
-            discovery = current.discovery if current else None
-            cap = _verified_input_cap(discovery)
+            cap = effective_input_cap(current) if current else None
             if cap and not (
                 decision.discovery_digest and cap["evidence_digest"] == decision.discovery_digest
             ):
@@ -540,15 +545,15 @@ def plan_apply(report: Report, decisions: tuple[Decision, ...], config: ApplyCon
                 if type(proof.input_context_limit) is int and proof.input_context_limit > 0
                 else None
             )
-            output_context_limit, output_origin = output_cap_for(
-                discovery,
-                proof.output_context_limit,
+            output_context_limit, output_origin = effective_output_cap(
+                current, proof.output_context_limit
             )
             output_source = {
                 "measured": "a measured output search",
                 "provider": "the provider catalog",
                 "litellm": "LiteLLM",
                 "provisional": "a provisional default (no measurement or published claim)",
+                "sibling": "the other account that reaches this model on the same endpoint",
             }.get(output_origin)
             measured_output = output_origin == "measured"
             if not output_context_limit:
@@ -606,9 +611,14 @@ def plan_apply(report: Report, decisions: tuple[Decision, ...], config: ApplyCon
                             if stored_on
                             else ()
                         ),
-                        f"Input cap evidence: {cap['admitted_input']} provider-counted input "
-                        f"tokens admitted; {cap['generated_output']} output tokens generated "
-                        f"in the same request (control {cap['control']}).",
+                        (
+                            f"Input cap shared from {cap['shared_from']}, which reaches the same "
+                            f"model on the same endpoint: {cap['admitted_input']} input tokens."
+                            if cap.get("shared_from")
+                            else f"Input cap evidence: {cap['admitted_input']} provider-counted "
+                            f"input tokens admitted; {cap['generated_output']} output tokens "
+                            f"generated in the same request (control {cap['control']})."
+                        ),
                         "The hard_input_ceiling is the admitted input lower bound; the estimated "
                         "rejection is not used as a cap.",
                         (
