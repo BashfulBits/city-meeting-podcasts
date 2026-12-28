@@ -93,3 +93,86 @@ def test_a_new_selector_that_matches_nothing_blocks(monkeypatch, tmp_path):
     findings = subject.audit_all([feed], site_config=site, output_dir=tmp_path / "docs")
     blocking, _ = subject.split_findings(findings, [feed], {slug})
     assert "drift" in {f.check for f in blocking}
+
+
+def _recording(day, guid=None):
+    from datetime import UTC, datetime
+
+    from citypods.models import Episode
+
+    return Episode(
+        guid=guid or str(day),
+        title="City Council",
+        published=datetime(2020, 1, day, tzinfo=UTC),
+        video_url=f"https://example.com/{day}.mp4",
+        body="City Council",
+    )
+
+
+class _Resolver:
+    def resolve_media_url(self, episode, source):
+        return episode.video_url
+
+
+def _council():
+    feed = next(c for c in _cities() if c.slug == "san-antonio-tx-city-council")
+    return feed
+
+
+def _probe(answers, episodes, monkeypatch):
+    monkeypatch.setattr(subject, "filter_by_body", lambda eps, body, inclusions: eps)
+    return subject.probe_feed_media(_council(), _Resolver(), episodes, answers, {})
+
+
+def test_sample_keeps_the_oldest_and_newest():
+    episodes = [_recording(d) for d in range(28, 0, -1)]
+    days = [e.published.day for e in subject.spread_sample(episodes)]
+    assert days[0] == 1 and days[-1] == 28 and len(days) == 5
+
+
+def test_two_missing_recordings_block(monkeypatch):
+    """San Antonio's migrated 2013-2017 files 404ed only in the older part of the listing."""
+    found = _probe(
+        lambda url: "gone" if url.endswith(("/1.mp4", "/2.mp4")) else "ok",
+        [_recording(d) for d in (1, 2, 3, 4, 5)],
+        monkeypatch,
+    )
+    assert [(f.check, f.severity) for f in found] == [("unfetchable-media", "error")]
+    assert "2 of 5" in found[0].message
+
+
+def test_one_missing_recording_only_warns(monkeypatch):
+    found = _probe(
+        lambda url: "gone" if url.endswith("/1.mp4") else "ok",
+        [_recording(d) for d in (1, 2, 3)],
+        monkeypatch,
+    )
+    assert [f.severity for f in found] == ["warn"]
+
+
+def test_a_refused_probe_never_blocks(monkeypatch):
+    found = _probe(lambda url: "unknown", [_recording(d) for d in (1, 2)], monkeypatch)
+    assert [f.severity for f in found] == ["warn"]
+    assert "could not be checked" in found[0].message
+
+
+def test_a_spent_probe_budget_is_reported_not_passed(monkeypatch):
+    monkeypatch.setattr(subject, "_MAX_PROBES", 1)
+    found = _probe(lambda url: "ok", [_recording(d) for d in (1, 2)], monkeypatch)
+    assert "1 of 2 sampled recordings could not be checked" in found[0].message
+
+
+def test_one_guid_at_two_publishers_is_probed_twice(monkeypatch):
+    monkeypatch.setattr(subject, "filter_by_body", lambda eps, body, inclusions: eps)
+    cities = {c.slug: c for c in _cities()}
+    seen: dict = {}
+    probed: list[str] = []
+    for slug in ("san-antonio-tx-city-council", "pflugerville-tx"):
+        subject.probe_feed_media(
+            cities[slug],
+            _Resolver(),
+            [_recording(1, guid="123")],
+            lambda url: probed.append(url) or "ok",
+            seen,
+        )
+    assert len(probed) == 2

@@ -2911,6 +2911,11 @@ class _SharedListing:
         return copy.deepcopy(self._cache[key])
 
 
+def shared_listing(provider, name: str, cache: dict):
+    """``provider``, downloading each listing once per ``cache`` where feeds can share one."""
+    return _SharedListing(provider, name, cache) if name in _SHARED_LISTING_PROVIDERS else provider
+
+
 def audit_all(
     cities: list[City],
     *,
@@ -3084,8 +3089,7 @@ def audit_all(
             continue
 
         provider = get_provider(city.provider)
-        if city.provider in _SHARED_LISTING_PROVIDERS:
-            provider = _SharedListing(provider, city.provider, listings)
+        provider = shared_listing(provider, city.provider, listings)
         view_cap_contexts[city.slug] = (city.provider, city.city_entity or city.slug)
 
         view_counts = None

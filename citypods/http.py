@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from fnmatch import fnmatch
 from functools import partial
+from typing import Literal
 from urllib.parse import parse_qs, urljoin, urlsplit
 
 import requests
@@ -658,12 +659,15 @@ def _is_error_page(resp: requests.Response) -> bool:
     return head.startswith((b"<!doctype html", b"<html")) and b"<title>404" in head
 
 
-def source_media_is_gone(url: str, *, session: requests.Session | None = None) -> bool:
-    """True when the media at *url* does not exist: a 404/410, or an HTML page in its place.
+def probe_source_media(
+    url: str, *, session: requests.Session | None = None
+) -> Literal["ok", "gone", "unknown"]:
+    """Whether the media at *url* can be fetched, is not there, or could not be told.
 
-    Separates a recording the publisher removed from a failed fetch. Every other outcome, including
-    403/429, 5xx and a connection error, is ``False``: it says nothing about whether the media
-    exists. Uses :func:`make_session`, so the SSRF/host gate applies.
+    ``gone`` is a 404/410, or an HTML "404" page in the media's place. 403/429, 5xx and a
+    connection error are ``unknown``: a publisher answers them to throttle a caller, so they say
+    nothing about whether the media exists. Uses :func:`make_session`, so the SSRF/host gate
+    applies.
     """
     sess = session or make_session()
     try:
@@ -674,15 +678,25 @@ def source_media_is_gone(url: str, *, session: requests.Session | None = None) -
             stream=True,
         )
     except requests.RequestException:
-        return False
+        return "unknown"
     try:
         if resp.status_code in _GONE_STATUS:
-            return True
-        return resp.status_code in (200, 206) and _is_error_page(resp)
+            return "gone"
+        if resp.status_code not in (200, 206):
+            return "unknown"
+        return "gone" if _is_error_page(resp) else "ok"
     except requests.RequestException:
-        return False
+        return "unknown"
     finally:
         resp.close()
+
+
+def source_media_is_gone(url: str, *, session: requests.Session | None = None) -> bool:
+    """True when the media at *url* does not exist (see :func:`probe_source_media`).
+
+    Separates a recording the publisher removed from a failed fetch.
+    """
+    return probe_source_media(url, session=session) == "gone"
 
 
 @dataclass(frozen=True)
