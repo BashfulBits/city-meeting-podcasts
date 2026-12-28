@@ -1048,6 +1048,12 @@ merge consumes it. The default `/v2/stats` reuses its per-lane pending breakdown
 because building it reads every queued job; its queued total stays current. The
 `do_row_write_budget` log line carries `rows_read`, so a heavy call is visible in a live tail.
 
+An idle Durable Object hibernates within seconds and loses everything in memory, so nothing held
+in an instance field survives from one cron tick to the next. Timers and cursors for periodic work
+(the retired-lane, down-primary, busy-model, stranding-probe and telemetry-prune passes, and the
+`stats` pending breakdown) are stored on the scheduler row (`maintenance_json`,
+`stats_pending_json`). Test such state on a freshly constructed instance.
+
 The every-minute claim is the other large reader, so it does not read the queued jobs of a model
 whose routes all have no lane, bundle or concurrency slot left this tick; a job that can go
 elsewhere is indexed under that model too and is read there. Every ten minutes busy models are
