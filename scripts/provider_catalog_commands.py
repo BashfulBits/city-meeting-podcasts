@@ -72,6 +72,7 @@ from citypods.provider_catalog.reconcile import (  # noqa: E402
     _merge_into_last_full,
     reconcile,
 )
+from citypods.provider_catalog.siblings import sibling_keys  # noqa: E402
 from scripts.reconcile_provider_routes import _control  # noqa: E402
 
 # A command ends in one of three ways, and the Actions run must tell them apart. Before this,
@@ -206,6 +207,13 @@ def process_event(event, permission):
     return {**result, "accepted": True, "comment": "Checking current catalog selections."}
 
 
+def reconcile_providers(decisions, selected, paid):
+    """Providers to load: every selected key's, including unticked siblings, and paid routes'."""
+    return {key.partition("/")[0] for key in selected} | {
+        d.provider for d in decisions if d.route_id in paid
+    }
+
+
 def prepare(body, base_commit, proposal_kind=None):
     state = decode_state(body)
     snapshot = Report()
@@ -246,6 +254,8 @@ def prepare(body, base_commit, proposal_kind=None):
     # Ignores spend no provider quota. Already-configured selections require no new-route proof.
     configured = {f"{r['provider']}/{r['upstream_model']}" for r in limits.get("routes") or []}
     selected -= configured
+    # A sibling account's measurements count for a ticked route, so load its evidence too.
+    selected = sibling_keys(snapshot.candidates, limits, selected)
     paid = {
         d.route_id
         for d in decisions
@@ -296,7 +306,7 @@ def prepare(body, base_commit, proposal_kind=None):
             session=session,
             control=control,
             today=config.today,
-            providers={d.provider for d in decisions if d.key in selected or d.route_id in paid},
+            providers=reconcile_providers(decisions, selected, paid),
             candidate_keys=selected,
             route_ids=paid,
             discovery_history=discovery_history,

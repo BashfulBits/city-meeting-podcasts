@@ -217,10 +217,11 @@ def sibling_route_groups(limits):
     Primary and secondary accounts, whether two accounts of one provider (Gemini) or two provider
     blocks with one ``api_base`` (BeatAPI), reach the same model and so have the same token limits.
     """
-    providers = limits.get("providers") or {}
+    from citypods.provider_catalog.siblings import chat_endpoint
+
     groups = {}
     for route in limits.get("routes") or []:
-        base = (providers.get(route.get("provider")) or {}).get("api_base")
+        base = chat_endpoint(limits, route.get("provider"))
         if base and route.get("upstream_model"):
             key = (
                 base,

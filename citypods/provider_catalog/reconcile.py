@@ -66,6 +66,7 @@ from citypods.provider_catalog.quality import QualityIndex
 from citypods.provider_catalog.readiness import CATALOG_MISSING_NOTE
 from citypods.provider_catalog.registry import all_rules
 from citypods.provider_catalog.rules import ProviderRules, Response
+from citypods.provider_catalog.siblings import share_sibling_limits
 
 # At most this many NEW candidate canaries per provider per run. Configured-route health checks
 # are not capped: they are one per configured upstream model.
@@ -182,6 +183,9 @@ class Candidate:
     aa_matches: list[dict[str, Any]] | None = None
     # Why the daily run has not measured this candidate yet (shown in the issue), if it knows.
     measure_note: str | None = None
+    # Limits taken together with the accounts that reach this model on the same endpoint
+    # (siblings.share_sibling_limits).
+    shared_limits: dict[str, Any] | None = None
 
     @property
     def key(self) -> str:
@@ -2318,6 +2322,7 @@ def reconcile(
         )
         report.context_changes = previous.context_changes
     _refresh_aa_scores(report, quality, incumbents, candidate_keys or set())
+    share_sibling_limits(report, limits)
     _note_unmeasured(
         report,
         unmeasured_reason,
