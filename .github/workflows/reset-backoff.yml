@@ -1,46 +1,62 @@
-name: "Maintenance: reset materialization backoff"
+name: "Maintenance: reset materialization"
 
-# Manual recovery (#39/#120): clear the materialization backoff on un-hosted records so the next
-# `Audio` run retries them immediately. Use this after a bug that made encodes fail (Granicus 403s
-# #293/#297, Swagit truncation #274) has been fixed: those failures pushed records into the #120
-# backoff (skipped for up to 30 days), and `clear-materialization.yml` can't reach them because they
-# were never hosted (no `audio encode done` line). This scans the record store and resets the
-# attempts/last_attempt/error of every record that is un-hosted AND in backoff.
+# Manual recovery for audio records (#39/#120). Two modes, for two different breakages:
 #
-# Dispatch from the Actions tab → "Maintenance: reset materialization backoff" → Run workflow. Leave `apply`
-# unchecked first for a dry-run (prints exactly what it would reset), then run with `apply` checked.
-# Optionally scope to a provider (e.g. `granicus`) to verify one provider end-to-end first.
+#   backoff  Clear the retry backoff on un-hosted records so the next `Audio` run retries them now
+#            (they can otherwise be skipped for 30 days). Use it once the bug that made encodes
+#            fail (Granicus 403s #293/#297, Swagit truncation #274) is fixed. Narrow it with
+#            provider, source, uid or error; include_hosted also resets records that have audio.
+#   run      Undo one bad `Audio` run: clear every record it encoded, found from its log, so the
+#            next run encodes them again. Needs run_id; delete_objects also removes the B2 objects.
+#
+# Leave `apply` unchecked first: the dry run prints exactly what would change.
 
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: "backoff = retry failed records now; run = undo one Audio run"
+        required: true
+        type: choice
+        options: [backoff, run]
+        default: backoff
+      apply:
+        description: "Actually mutate state (unchecked = dry-run)"
+        required: false
+        type: boolean
+        default: false
       provider:
-        description: "Only this provider (e.g. granicus); blank = all providers"
+        description: "backoff: only this provider (e.g. granicus); blank = all"
         required: false
         type: string
         default: ""
       source:
-        description: "Only this source key (e.g. ecc3710ac47f); blank = all sources"
+        description: "backoff: only this source key (e.g. ecc3710ac47f); blank = all"
         required: false
         type: string
         default: ""
       uid:
-        description: "Only this record UID; blank = all UIDs"
+        description: "backoff: only this record UID; blank = all"
         required: false
         type: string
         default: ""
       error:
-        description: "Only this materialize error code (e.g. timeline-degenerate); blank = any error"
+        description: "backoff: only this materialize error code; blank = any"
         required: false
         type: string
         default: ""
       include_hosted:
-        description: "Also reset hosted records (use only with narrow source/uid/error filters)"
+        description: "backoff: also reset hosted records (use with narrow filters)"
         required: false
         type: boolean
         default: false
-      apply:
-        description: "Actually mutate state (unchecked = dry-run)"
+      run_id:
+        description: "run: the Actions run ID to undo (e.g. 27497034389)"
+        required: false
+        type: string
+        default: ""
+      delete_objects:
+        description: "run: also delete the B2 audio objects (re-encode overwrites them anyway)"
         required: false
         type: boolean
         default: false
@@ -53,21 +69,11 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read # run mode reads the target run's log with `gh run view --log`
 
 jobs:
   reset:
     runs-on: ubuntu-latest
-    env:
-      B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
-      B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
-      B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
-      B2_BUCKET: ${{ secrets.B2_BUCKET }}
-      B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      R2_BUCKET: ${{ secrets.R2_BUCKET }}
-      R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -81,33 +87,74 @@ jobs:
       - name: Install
         run: pip install -e ".[storage]" -c constraints/prod.txt
 
-      - name: Reset materialization backoff
+      - name: Reset materialization
+        # Inputs reach the shell through env only, never `${{ }}` inside `run:` text: a free-form
+        # value interpolated before the shell parses it is script injection (CR2-GH-07/C1).
         env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GIT_REF: ${{ github.ref }}
+          MODE: ${{ inputs.mode }}
+          APPLY_INPUT: ${{ inputs.apply }}
           PROVIDER: ${{ inputs.provider }}
           SOURCE: ${{ inputs.source }}
-          # Named RECORD_UID, not UID: bash initializes its own readonly `UID` shell parameter
-          # from the real process UID at shell startup, which silently shadows an env var of that
-          # same name — an env var literally named `UID` here made `--uid` filtering never
-          # actually apply the workflow input (CR2-GH-06/C2).
+          # RECORD_UID, not UID: bash's readonly `UID` shadows an env var of that name, so the
+          # filter silently never applied (CR2-GH-06/C2).
           RECORD_UID: ${{ inputs.uid }}
           ERROR_CODE: ${{ inputs.error }}
-          GIT_REF: ${{ github.ref }}
           INCLUDE_HOSTED_INPUT: ${{ inputs.include_hosted }}
-          APPLY_INPUT: ${{ inputs.apply }}
+          RUN_ID: ${{ inputs.run_id }}
+          DELETE_OBJECTS_INPUT: ${{ inputs.delete_objects }}
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
         run: |
+          # An input belonging to the other mode is refused: ignoring it would widen the reset.
           ARGS=()
-          if [ -n "$PROVIDER" ]; then ARGS+=(--provider "$PROVIDER"); fi
-          if [ -n "$SOURCE" ]; then ARGS+=(--source "$SOURCE"); fi
-          if [ -n "$RECORD_UID" ]; then ARGS+=(--uid "$RECORD_UID"); fi
-          if [ -n "$ERROR_CODE" ]; then ARGS+=(--error "$ERROR_CODE"); fi
-          if [ "$INCLUDE_HOSTED_INPUT" = "true" ]; then ARGS+=(--include-hosted); fi
+          case "$MODE" in
+            backoff)
+              if [ -n "$RUN_ID" ] || [ "$DELETE_OBJECTS_INPUT" = "true" ]; then
+                echo "::error::run_id and delete_objects apply to mode=run only"
+                exit 1
+              fi
+              SCRIPT=scripts/reset_materialize_backoff.py
+              if [ -n "$PROVIDER" ]; then ARGS+=(--provider "$PROVIDER"); fi
+              if [ -n "$SOURCE" ]; then ARGS+=(--source "$SOURCE"); fi
+              if [ -n "$RECORD_UID" ]; then ARGS+=(--uid "$RECORD_UID"); fi
+              if [ -n "$ERROR_CODE" ]; then ARGS+=(--error "$ERROR_CODE"); fi
+              if [ "$INCLUDE_HOSTED_INPUT" = "true" ]; then ARGS+=(--include-hosted); fi
+              ;;
+            run)
+              if [ -n "$PROVIDER$SOURCE$RECORD_UID$ERROR_CODE" ] ||
+                 [ "$INCLUDE_HOSTED_INPUT" = "true" ]; then
+                echo "::error::provider, source, uid, error and include_hosted are backoff filters"
+                exit 1
+              fi
+              if ! [[ "$RUN_ID" =~ ^[0-9]+$ ]]; then
+                echo "::error::mode=run needs a numeric run_id"
+                exit 1
+              fi
+              SCRIPT=scripts/clear_run_materializations.py
+              ARGS+=("$RUN_ID")
+              if [ "$DELETE_OBJECTS_INPUT" = "true" ]; then ARGS+=(--delete-objects); fi
+              ;;
+            *)
+              echo "::error::unknown mode"
+              exit 1
+              ;;
+          esac
           if [ "$APPLY_INPUT" = "true" ]; then
-            # A mutating dispatch may only persist state from main (MR-GH-01): a feature-branch
-            # dispatch could otherwise reset production backoff state with no review.
+            # A mutating dispatch may only persist state from main (MR-GH-01).
             if [ "$GIT_REF" != "refs/heads/main" ]; then
               echo "::error::apply can only mutate state from main"
               exit 1
             fi
             ARGS+=(--apply)
           fi
-          PYTHONPATH=. python scripts/reset_materialize_backoff.py "${ARGS[@]}"
+          PYTHONPATH=. python "$SCRIPT" "${ARGS[@]}"
