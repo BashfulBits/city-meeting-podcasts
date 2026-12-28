@@ -388,9 +388,9 @@ _GUIDANCE: dict[str, str] = {
     ),
     "deferred-audio": (
         "**What this means:** episodes across feeds are failing audio materialization "
-        "(any error code) and will retry automatically. This finding is filed only when the "
-        "backlog reaches the alert threshold or an episode has exhausted its retries, so a "
-        "handful of ordinary retries no longer files an issue.\n\n"
+        "(any error code) and will retry automatically. A recording counts after its third "
+        "failed try. This finding is filed only when that backlog reaches the alert threshold, "
+        "an episode has failed 8+ times, or a failure has stopped being retried.\n\n"
         "**Common causes:** transient fetch failures, rate limiting, a temporarily unreachable "
         "provider CDN, or one source whose media genuinely cannot be materialized.\n\n"
         "**Resolution:** a draining backlog clears itself and this issue closes automatically. "
