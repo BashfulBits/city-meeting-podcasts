@@ -414,6 +414,42 @@ about 750 reply tokens per answered question against 1,275. Qwen on Groq (five p
 GLM adjudicator on BeatAPI: 17 of 18. Not verified: OrcaRouter (rate limited) and NVIDIA's GLM
 route, where the old and new formats both timed out at 720 s.
 
+**Status: built, measured 2026-12-28, short of the 95% target.** Gateway request and reply
+bodies, `judge:sibling` and `judge:adjudicator`, 2026-12-27 03:45 to 2026-12-28 04:00 UTC: 950
+requests, 846 in the new format (831 replies) and 104 in the old one (jobs queued before the merge).
+"Right" means the right field in the right list, passing the parser on `main`, out of every question
+asked in a reply received (rejected and empty replies count as unanswered). Before is the §9.1
+"after #3553" column.
+
+| Model (questions) | validate | gate | grade | choose |
+|---|---|---|---|---|
+| Nemotron, before | 91.3% | 95.5% | 7.2% | 0.1% |
+| Nemotron, after (12,076 / 1,496 / 1,473 / 1,432) | 94.9% | 96.7% | 94.0% | 92.1% |
+| Qwen on Groq, after (9 / 4 / 20 / 0) | 100% | 100% | 100% | none asked |
+| GLM adjudicator, after (1,692 / 35 / 262 / 186) | 95.6% | 82.9% | 72.9% | 97.8% |
+| DeepSeek adjudicator, after (64 / 6 / 51 / 72) | 92.2% | 83.3% | 92.2% | 86.1% |
+
+- **The wrong field is fixed for Nemotron:** no answer in the wrong list alone. About 0.1% of
+  questions were answered in two lists, and are dropped.
+- **What is left for Nemotron is ids.** 634 asked ids were absent from parsed replies, and 467
+  reply ids matched no question: 320 were the subject id without its question and tier, 114 had
+  dropped `subj-`. 19 replies hold 430 of the absent ids. The same happened before (387 absent in
+  277 replies).
+- **GLM on NVIDIA writes `grade` answers in `choices`:** 53.9% right on that route (152 asked), 32
+  of them as a digit in range, 18 as a letter. GLM on BeatAPI and OrcaRouter: 98.4% and 100%.
+- **NVIDIA GLM does complete new-format calls:** 57 of 58 returned a reply, 53 usable.
+- Rejected whole: Nemotron 7 (all three lists empty), GLM 2. Empty: Nemotron 1, GLM 2 (all 4,096
+  output tokens spent on reasoning), DeepSeek 1 (content filter).
+- Reply tokens per answered question, Nemotron: 682, against 1,005 by the same method from
+  2026-12-26 20:12 to the merge.
+
+**Next step, proposed, not built:** the parser accepts a shortened id when exactly one question in
+the packet with that answer field has that subject. It needs no new request revision. Replayed on
+these replies it gives Nemotron validate 97.3%, gate 96.8%, grade 96.7% and choose 92.2%. `choose`
+would still miss: of its 113 misses, 70 are questions not listed at all (about half of them the
+reversed-order copy) and 40 are in rejected or empty replies. Numbering the items (`q1`, `q2`)
+in the prompt would prevent short ids, but is a new request revision.
+
 ### 9.3 PR 2: stop asking a question a model cannot answer
 
 - `judging/ledger.py`: count, per `question|judge_model`, replies that were accepted but left the
