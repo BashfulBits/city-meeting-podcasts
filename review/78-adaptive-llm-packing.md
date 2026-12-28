@@ -447,8 +447,8 @@ asked in a reply received (rejected and empty replies count as unanswered). Befo
 the packet with that answer field has that subject. It needs no new request revision. Replayed on
 these replies it gives Nemotron validate 97.3%, gate 96.8%, grade 96.7% and choose 92.2%. `choose`
 would still miss: of its 113 misses, 70 are questions not listed at all (about half of them the
-reversed-order copy) and 40 are in rejected or empty replies. Numbering the items (`q1`, `q2`) in the prompt would prevent short ids, but is a new request
-revision.
+reversed-order copy) and 40 are in rejected or empty replies. Numbering the items (`q1`, `q2`)
+in the prompt would prevent short ids, but is a new request revision.
 
 ### 9.3 PR 2: stop asking a question a model cannot answer
 
