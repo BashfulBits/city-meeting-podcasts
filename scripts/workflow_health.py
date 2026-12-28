@@ -276,7 +276,9 @@ def build_findings(
             branch = str(item.get("head_branch") or "-")
             created = str(item.get("created_at") or "")
             key = (workflow, branch)
-            succeeded[key] += 1
+            # Same population as the failures, which leave pull request checks out.
+            if not (item.get("event") == "pull_request" and workflow in PR_CHECKS):
+                succeeded[key] += 1
             if created > latest_success.get(key, ""):
                 latest_success[key] = created
             continue

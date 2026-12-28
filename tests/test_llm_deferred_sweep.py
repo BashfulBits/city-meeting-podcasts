@@ -1102,7 +1102,7 @@ def test_sweep_exits_non_zero_when_a_submission_is_rejected(monkeypatch, capsys)
         (["quota", "quota", "other"], 1),
     ],
 )
-def test_sweep_only_warns_when_the_daily_worker_allowance_refused_every_submission(
+def test_sweep_treats_a_used_up_daily_worker_allowance_as_deferred_not_failed(
     monkeypatch, capsys, errors, expected
 ):
     _stub_sweep_environment(monkeypatch, [_queue_only_handle(index) for index in range(3)])
@@ -1127,9 +1127,9 @@ def test_sweep_only_warns_when_the_daily_worker_allowance_refused_every_submissi
     monkeypatch.setattr(llm_deferred_sweep, "LiteLLMBackend", lambda *_, **__: MockBackend())
 
     assert llm_deferred_sweep.main([]) == expected
-    assert ("::warning title=LLM submissions deferred::" in capsys.readouterr().out) is (
-        expected == 0
-    )
+    out = capsys.readouterr().out
+    assert "::warning title=LLM submissions deferred::" in out
+    assert f'"submit_failed": {errors.count("other")}' in out
 
 
 def test_sweep_retires_records_a_lane_registry_change_made_unadmissible(monkeypatch, capsys):

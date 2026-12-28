@@ -34,6 +34,7 @@ from pathlib import Path
 from citypods.compute.base import InferenceJob, JobHandle, JobResult
 from citypods.compute.llm import (
     _WORKER_BATCH_LIMIT,
+    DAILY_QUOTA_ERROR,
     LiteLLMBackend,
     LLMBackendConfig,
     LLMDispatchMissingError,
@@ -281,10 +282,6 @@ def _register_known_contracts() -> None:
         ensure_chapter_title_window_contract()
     except ImportError:
         pass
-
-
-# Cloudflare's wording, passed through in the Worker's error body.
-_DAILY_QUOTA_ERROR = "Exceeded allowed rows read or written"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -737,10 +734,12 @@ def main(argv: list[str] | None = None) -> int:
                             f"record ({result.reason}); marker writes={discarded}",
                             file=sys.stderr,
                         )
+                    elif isinstance(result, Exception) and DAILY_QUOTA_ERROR in str(result):
+                        # Deferred, not failed: the record stays pending for a later sweep.
+                        submit_deferred_on_quota += 1
                     elif isinstance(result, Exception):
                         failed += 1
                         submit_failed += 1
-                        submit_deferred_on_quota += _DAILY_QUOTA_ERROR in str(result)
                         print(
                             f"llm-deferred-sweep: {handle.recipe_hash} v2 enqueue failed: {result}",
                             file=sys.stderr,
@@ -929,13 +928,12 @@ def main(argv: list[str] | None = None) -> int:
         )
     if stop_state.requested:
         print("llm-deferred-sweep: graceful stop requested; finished work has been persisted")
-    if submit_failed and submit_deferred_on_quota == submit_failed:
+    if submit_deferred_on_quota:
         print(
-            f"::warning title=LLM submissions deferred::{submit_failed} record(s) were not "
-            "submitted because the dispatch Worker's daily Durable Object allowance is used up. "
-            "They stay pending for a later sweep."
+            f"::warning title=LLM submissions deferred::{submit_deferred_on_quota} record(s) were "
+            "not submitted because the dispatch Worker's daily Durable Object allowance is used "
+            "up. They stay pending for a later sweep."
         )
-        return 0
     if submit_failed:
         # Everything above is already persisted -- resolved work is never lost -- but the run must
         # not report success while some of its records were never queued. They stay pending, so a
