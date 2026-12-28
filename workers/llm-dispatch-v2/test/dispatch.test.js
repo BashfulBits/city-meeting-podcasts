@@ -5971,4 +5971,9 @@ test("stats reuses the per-lane pending breakdown for ten minutes and keeps the 
   assert.equal(pendingOf(cached), 1);
   assert.equal(cached.jobs.by_state.queued, 2);
   assert.equal(pendingOf(await coordinator.stats(start + 600_000)), 2);
+  // A counter repair drops the cache instead of being read as a change in the queue.
+  coordinator.ctx.storage.sql.exec("UPDATE scheduler SET queued_job_count = 10 WHERE id = 1");
+  assert.equal((await coordinator.stats(start + 1_200_000)).jobs.by_state.queued, 2);
+  await coordinator.recountQueuedJobs();
+  assert.equal((await coordinator.stats(start + 1_260_000)).jobs.by_state.queued, 2);
 });

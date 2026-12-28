@@ -10896,6 +10896,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
                 retried_today, hourly_burndown_json, compact_group_cursor_json, recovery_stats_json
            FROM scheduler WHERE id = 1`
       )][0] || {};
+      // The cached pending breakdown adds the counter's change since it was read, so a repair of
+      // the counter must not read as a change in the queue.
+      if (Number(scheduler.queued_job_count) !== Number(actual)) this._cachedPendingByPurpose = null;
       const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000;
       let history = [];
       try {
