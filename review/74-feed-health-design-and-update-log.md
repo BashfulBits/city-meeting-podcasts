@@ -88,7 +88,9 @@ per unique city meetings URL), `--timeline-diagnostics <path>`, `--persist-timel
 `config/cities/` or `config/feeds/` (#3681). It audits the affected cities against the live
 listing with no stored records, files no issue and writes nothing. It fails on `stale` or `drift`
 for a new feed, and on `unexpected-body` for a source that only new feeds use. An unreachable
-provider is a warning. It runs the pull request's code, so it gets no secrets, including the Worker
+provider is a warning. With #3741 it also resolves and probes five recordings per new feed, spread
+from oldest to newest (`unfetchable-media`, a check only this script has): two missing, or all it
+could tell about, fail; one missing or a refused probe warns. It runs the pull request's code, so it gets no secrets, including the Worker
 proxies the daily audit uses. It is not a required check: the maintainer can merge past it.
 
 A new feed added to an existing source is not checked for `unexpected-body`: without records, every
@@ -285,7 +287,10 @@ non-empty), using persisted records even when no live audio probe is available.
   summary, check-specific guidance, an `### Affected feeds` table (`Feed | City | Since | Severity |
   Count | Example`), an optional capped `### Documents` section with per-uid agenda/minutes URLs,
   the common footer, and a hidden JSON state block (`check`, `first_seen`, and per-slug
-  severity/count/example/documents). The state block is the persistent `first_seen` ledger; there is
+  severity/count/example/documents). With #3740 a finding may carry Markdown `detail`, rendered in
+  a `### Detail` section (6,000 characters) and kept in the state row; `deferred-audio` uses it for
+  open failures by code and source, with tries so far, tries to settle and the next retry, and its
+  warnings (8+ tries, not retried in 45 days) lead the message. The state block is the persistent `first_seen` ledger; there is
   no external state file for per-feed history. Bodies are kept under GitHub's limit with caps:
   60 rows, 8,000 document characters, 60,000 body characters, 180-character examples (500 for
   `agenda-quality` and `roster-quality`). The renderer progressively sheds state detail, examples,
@@ -476,6 +481,28 @@ them in the update log.
 ## Triage findings
 
 What recurring tickets traced back to, so the next pass can start from here. Newest first.
+
+### 2026-12-28, second pass (#2781, the only open ticket)
+
+The PRs in this section were open when written.
+
+| Population (228 in the last audit) | Root cause | Outcome |
+|---|---|---|
+| 178 San Antonio `timeline-cache` | Migrated files whose Swagit object is gone (below, 12-27) | #3707/#3713 cleared them: none left after the 08:43 UTC Audio run |
+| 12 San Antonio `rate_limited` | Granicus answers 403 for its archive copy | No change. Settle after a third try, due 2026-12-30 (#3698) |
+| 37 Austin `source-http-500` | Publisher pages | Already settled by #3698 |
+| 1 Travis County, 1 Fort Worth | Publisher files that do not read | No change; below the threshold |
+
+The ticket should close on the first audit after the 12-30 retries, if nothing new fails.
+
+Two gaps in the process, both fixed:
+
+- **The ticket could not be triaged from its text.** Its table cell cut the message before the
+  "8+ attempts" and "not retried" warnings, it gave no date, and redaction stripped the clip id
+  from Granicus links (#3740).
+- **Onboarding never tested media** (#3741). Replaying San Antonio with the archive fallback off,
+  the new probe fails the City Council feed (2 of 5 missing); 27 feeds took 132s. It has not yet
+  run on a GitHub runner, where a publisher may refuse it.
 
 ### 2026-12-28: roll-call cross-check
 
@@ -805,3 +832,5 @@ Rules for entries:
 | 2026-12-27 | The archive fallback also covers Denton's keys and San Antonio's 32-digit ones | Swagit resolver, media proxy Worker, `AUDIO_HANDLING_REVISION` 6 | #3713 | More migrated recordings can host. Stored failures retry once; `missing` ones wait for their 30-day recheck |
 | 2026-12-27 | Arlington, Fort Worth and San Antonio council rosters come from city pages; a wrong seat count is an error; a page snapshot replaces Ballotpedia | `citycouncil` provider, `query_members`, `membership-source-empty` | #3723 | #3702 closes on merge. Stored claims are kept; earlier dates answer as before |
 | 2026-12-28 | Recent roll calls are a second source for council rosters: they add attendees a roster source lacks and never remove anyone; the audit files `roster-mismatch` | `membership.py`, enrich, audit, `audit_confirm` | #3735 (open) | Stored roll calls (last 365 days) are copied into the ledger. Expected first finding: Pflugerville, whose Legistar list lacks two attending members. `query_members` has no production reader yet |
+| 2026-12-28 | `deferred-audio` leads with its warnings, adds a per-code and per-source table with settle and retry figures, and links player pages | Check message, issue body | #3740 (open) | Same findings and thresholds. The issue body updates on each audit while retry dates move; no comment. No stored data change |
+| 2026-12-28 | The new-feed pull-request check probes a spread of each feed's recordings | `check_new_feeds`, `http.probe_source_media` | #3741 (open) | Unfetchable media is reported before merge, not as `deferred-audio` after. Advisory. No stored data change |
