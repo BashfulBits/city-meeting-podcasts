@@ -1,4 +1,4 @@
-name: Deploy Granicus media Worker
+name: "Deploy: Granicus Worker"
 
 on:
   push:

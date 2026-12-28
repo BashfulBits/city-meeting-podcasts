@@ -1,4 +1,4 @@
-name: Deploy LLM dispatch v2 Worker
+name: "Deploy: LLM dispatch Worker"
 
 on:
   push:

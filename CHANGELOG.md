@@ -15,6 +15,45 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Fewer workflows, grouped by area.** Removed four finished one-offs (the three audited tag
+  marker repairs and the R2 compare-and-swap spike). Manual and scheduled workflows now have
+  `ASR:`, `LLM:`, `Deploy:` or `Maintenance:` display-name prefixes; file names are unchanged.
+  `.github/workflows/README.md` records the naming and when a run should fail or warn.
+
+- **R7 diarization stops losing its runner.** Five of the last seven runs ended with "lost
+  communication with the server". Real worker peaks were up to 43% over the memory model, and the
+  budget ignored the parent process. The model is now 350 MB + 950 MB per audio hour and
+  `speakers.memory_budget_mb` is 12000, so fewer long meetings run at once. Stored diarization is
+  not invalidated.
+
+- **Scheduled-workflow failures fixed.** The daily P3 publisher and the raw-PDF agenda reset could
+  not import the `scripts` package. Compile Changelog failed when `main` moved during the run; it
+  now recompiles and pushes again. An ASR worker run failed when recording a learned runtime
+  estimate lost a compare-and-swap race; that observation is now a warning. Provider-catalog lane
+  repair wrote invalid YAML (`]]`) over a flow-style list, which blocked `/apply` route removals.
+
+- **Storage errors no longer crash with `StreamingChecksumBody` (GH#887).** A B2/R2 error response
+  carrying an `x-amz-checksum-*` header made botocore fail while parsing it, before its own retries
+  ran. The S3 client now validates response checksums only when a call asks for it, so those errors
+  are retried and report their real status. This crash caused most of the recent scheduled-workflow
+  failures, including the TPU dispatcher hold. The `storage` extra now needs `boto3>=1.36`.
+
+- **Red workflow runs now mean something needs a person.** The Workflow health report re-reads a
+  day by the hour when it passes the API's 1,000-run cap, so it can cover the whole week and close
+  when clean; it skips pull-request check failures and lists still-failing rows first. ASR audit
+  fails only when errors are widespread, and an unexpected-body remedy run that classified labels
+  but timed out on some batches now warns instead of failing.
+
+- **A blocked Ballotpedia page is reported as blocked.** Its bot challenge to GitHub's runners was
+  read as a page with no council members; the feed-health finding now names the refusal.
+
+- **Council rosters for Arlington, Fort Worth and San Antonio come from each city's own page.**
+  Ballotpedia refuses GitHub's servers. A page that yields the wrong number of seats is now
+  reported instead of changing the roster.
+
+- **Dispatch Worker tests no longer fail near midnight.** Four tests that claim minutes apart now
+  hold the clock at midday, so they no longer cross into the next quota day.
+
 - **Gemini Decision requests are sized the way Google counts them.** Google admits them on
   characters divided by four, not on real tokens, so the Worker and the judge packer now size them
   that way. Requests near the minute limit are no longer sent only to be refused.

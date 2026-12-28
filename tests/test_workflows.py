@@ -945,14 +945,6 @@ def test_granicus_sustained_probe_is_manual_isolated_and_archived():
     assert upload["with"]["path"] == "granicus-*-results.json"
 
 
-def test_spike_r2_cas_has_a_concurrency_group():
-    # CR2-GH-13: no concurrency block meant overlapping manual dispatches could consume
-    # duplicate runner time.
-    wf, _job_dict = _job("spike-r2-cas.yml")
-    assert wf.get("concurrency", {}).get("cancel-in-progress") is True
-    assert wf["concurrency"]["group"]
-
-
 def test_ci_has_a_concurrency_group():
     # MR-GH-05: ci.yml runs on every pull_request push with no concurrency group, so rapid
     # pushes ran overlapping CI to completion instead of canceling the superseded run.
@@ -2955,3 +2947,20 @@ def test_city_logo_workflow_publishes_selected_city_and_applies_closed_review():
     assert '--remove-label "needs:logo-review"' in run
     assert "gh pr create" in run and "--body-file pr-body.md" in run
     assert "gh pr edit" in run and '--title "$TITLE"' in run
+
+
+def test_scripts_run_by_path_can_import_the_scripts_package(tmp_path):
+    """``python scripts/x.py`` puts ``scripts/`` on ``sys.path``, not the repo root."""
+    pattern = re.compile(r"python3? (scripts/\w+\.py)")
+    invoked = {
+        match
+        for workflow in (REPO_ROOT / ".github" / "workflows").glob("*.yml")
+        for match in pattern.findall(workflow.read_text(encoding="utf-8"))
+    }
+    unreachable = []
+    for name in sorted(invoked):
+        source = (REPO_ROOT / name).read_text(encoding="utf-8")
+        top_level = re.search(r"^(from|import) scripts\b", source, re.M)
+        if top_level and "sys.path.insert" not in source[: top_level.start()]:
+            unreachable.append(name)
+    assert not unreachable

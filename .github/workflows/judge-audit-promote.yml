@@ -1,4 +1,4 @@
-name: Promote a judge-audit answer to the probe set
+name: "LLM: judge audit promote"
 
 # One click: a finalized, clear-cut (Supported or Not supported) audit answer becomes an entry in
 # evals/judge/<task>/gold.json, proposed as a pull request for a person to merge. An Uncertain

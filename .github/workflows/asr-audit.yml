@@ -1,4 +1,4 @@
-name: ASR audit
+name: "ASR: repair audit"
 
 # Audit of STORED ASR transcripts (review/67 §5.13). The batched GPU decoder can loop on a dense
 # roll call and invent text over music, and transcripts arrive from several kinds of worker (Modal,

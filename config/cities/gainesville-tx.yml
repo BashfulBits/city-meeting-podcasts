@@ -13,4 +13,5 @@ membership_sources:
 - provider: citycouncil
   source:
     page_url: https://gainesville.tx.us/132/City-Council
+    expected_seats: 7
 state: TX

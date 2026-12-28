@@ -1,9 +1,9 @@
-name: Clear terminal failures
+name: "Maintenance: clear terminal failures"
 
 # Manual cleanup: clear terminal failure markers (state/llm_deferred_failures/) from storage
 # so blocked recipe lineages (e.g. tag recipes that failed before a parser fix) can retry cleanly.
 #
-# Dispatch from the Actions tab → "Clear terminal failures" → Run workflow.
+# Dispatch from the Actions tab → "Maintenance: clear terminal failures" → Run workflow.
 # Leave `apply` unchecked first for a dry-run (prints matching markers without mutating storage),
 # then run with `apply` checked from main to delete matching markers.
 

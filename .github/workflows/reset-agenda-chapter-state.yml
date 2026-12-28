@@ -1,4 +1,4 @@
-name: Reset partial agenda chapter state
+name: "Maintenance: reset agenda chapter state"
 
 # One-time recovery for the legacy agenda artifact-pointer loss. Start with apply unchecked to
 # inspect the exact cohort, then run again with apply checked from main. The normal Audio and

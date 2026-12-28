@@ -1,4 +1,4 @@
-name: Audit Work Leases (manual)
+name: "Maintenance: audit work leases"
 
 # One-off diagnostic for GH#706 §6(b) close-out: lists the raw work-leases/ ledger directly
 # (bypassing compute reconcile's candidate-derived sweep) to confirm whether any lease is stuck

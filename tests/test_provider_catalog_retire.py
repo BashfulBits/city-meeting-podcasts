@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from citypods.provider_catalog.apply import SOURCE_PATHS, ApplyConfig, EditPlan
-from citypods.provider_catalog.config_edit import apply_config_edits, load_config
+from citypods.provider_catalog.config_edit import _set_lane_field, apply_config_edits, load_config
 from citypods.provider_catalog.evidence import digest
 from citypods.provider_catalog.reconcile import Anomaly, Report
 from citypods.provider_catalog.retire import _retirement_proven
@@ -719,3 +719,11 @@ def test_lane_repair_preserves_independent_run_cap():
     titles = lanes["chapter-titles"]
     derived = titles.reserved_write_units // titles.ingress_write_units_per_job
     assert derived != 1
+
+
+def test_lane_field_replaces_a_whole_flow_list():
+    """A repaired list is written in flow style, and repairing it again must not leave ``]]``."""
+    text = "llm_lanes:\n  a:\n    models: [x, 'y:free']  # kept\n    next: 1\n"
+    updated = _set_lane_field(text, "a", "models", ["z"])
+    assert load_config(updated)["llm_lanes"]["a"] == {"models": ["z"], "next": 1}
+    assert "# kept" in updated

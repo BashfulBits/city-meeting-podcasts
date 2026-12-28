@@ -350,6 +350,10 @@ def _set_lane_field(text, lane, field, value):
         start = node.start_mark.index
 
     def last(node):
+        # A flow collection ends at its own closing bracket; stopping at its last item would
+        # leave that bracket behind after the replacement.
+        if isinstance(node, (MappingNode, SequenceNode)) and node.flow_style:
+            return node
         if isinstance(node, MappingNode) and node.value:
             return last(node.value[-1][1])
         if isinstance(node, SequenceNode) and node.value:
