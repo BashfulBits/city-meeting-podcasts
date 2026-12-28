@@ -1,4 +1,4 @@
-name: Chapter agenda extraction
+name: "LLM: agenda chapters"
 
 on:
   schedule:

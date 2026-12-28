@@ -1,4 +1,4 @@
-name: Normalize durations
+name: "Maintenance: normalize durations"
 
 on:
   workflow_dispatch:

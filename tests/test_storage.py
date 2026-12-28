@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import threading
 from pathlib import Path
 
@@ -941,3 +942,36 @@ def test_get_file_retries_streaming_checksum_parser_failure_then_succeeds(tmp_pa
 
     assert store.get_file("state/k.json", tmp_path / "state.json") is True
     assert client.calls == 2
+
+
+@pytest.mark.parametrize("status", [503, 404])
+def test_error_response_with_checksum_header_keeps_its_error_code(status, monkeypatch):
+    """A 5xx/4xx carrying ``x-amz-checksum-*`` must parse as that error, not crash botocore."""
+    pytest.importorskip("boto3")
+    from botocore.awsrequest import AWSResponse
+    from botocore.exceptions import ClientError
+
+    monkeypatch.setattr("time.sleep", lambda _seconds: None)
+
+    class _Raw(io.BytesIO):
+        def stream(self, **_kwargs):
+            yield self.read()
+
+    def send(request, **_kwargs):
+        body = b"<Error><Code>SlowDown</Code><Message>busy</Message></Error>"
+        headers = {"x-amz-checksum-crc32": "AAAAAA=="}
+        return AWSResponse(request.url, status, headers, _Raw(body))
+
+    store = S3CompatibleStorage(
+        name="b2",
+        endpoint_url="https://example.invalid",
+        access_key_id="a",
+        secret_access_key="b",
+        bucket="bucket",
+        public_base_url="https://example.invalid",
+    )
+    store._client.meta.events.register("before-send.s3.GetObject", send)
+
+    with pytest.raises(ClientError) as excinfo:
+        store._client.get_object(Bucket="bucket", Key="state/k.json")
+    assert excinfo.value.response["Error"]["Code"] == "SlowDown"

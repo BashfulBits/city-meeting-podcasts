@@ -1,4 +1,4 @@
-name: ASR benchmark
+name: "ASR: benchmark"
 
 # Manual H6a benchmark for comparing ASR model speed/quality before catalog backfill.
 # Each case is `city-slug:episode-uid` for an episode with hosted audio and a stored

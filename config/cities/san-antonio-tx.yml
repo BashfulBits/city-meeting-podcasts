@@ -10,6 +10,7 @@ aux_source:
   portal_url: https://sanantonio.primegov.com
   backfill_since: 2014
 membership_sources:
-- provider: ballotpedia
+- provider: citycouncil
   source:
-    page_url: https://ballotpedia.org/San_Antonio,_Texas
+    page_url: https://www.sa.gov/Directory/Departments/Mayor-Council/City-Council
+    expected_seats: 11

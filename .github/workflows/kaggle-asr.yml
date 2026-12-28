@@ -1,4 +1,4 @@
-name: Kaggle ASR
+name: "ASR: Kaggle dispatch"
 
 # Review/73. Dispatch pushes one T4 x2 kernel run (claims leases, reserves weekly quota); harvest
 # pulls what the kernel staged through the ingest Worker, verifies it and adopts it. Both share one

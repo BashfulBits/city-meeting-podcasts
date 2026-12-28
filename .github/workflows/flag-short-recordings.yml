@@ -1,4 +1,4 @@
-name: Flag short recordings
+name: "Maintenance: flag short recordings"
 
 # Manual (GH#851): ask the next `Audio` runs to re-read hosted recordings that are far shorter than
 # the declared meeting length, by stamping the `timeline-replan` repair flag. See

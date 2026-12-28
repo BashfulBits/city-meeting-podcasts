@@ -1,4 +1,4 @@
-name: LLM queue latency probe
+name: "LLM: queue latency probe"
 
 # Review/54 §8.15.G route A: how long does one job take through the v2 Worker queue at priority 0
 # versus priority 1? Sequential, tiny, free-tier `city-onboarding` jobs (the lane interactive

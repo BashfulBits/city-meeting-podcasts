@@ -75,8 +75,10 @@ def test_estimate_diarize_rss_bytes_matches_the_documented_constants():
     the shipped 350MB + 650MB/hr overestimates it at every point past 5min. Left unchanged
     deliberately: that re-validation ran on local Apple Silicon, not the GH Actions Linux runners
     production uses, and this file's own §A.1a already documents a case where Apple Silicon
-    numbers gave the wrong answer against real runner hardware -- so the formula stays exactly
-    what it was, proven conservative rather than tightened on unvalidated-platform data.
+    numbers gave the wrong answer against real runner hardware.
+
+    It did here too: production peaks ran up to 43% over 350MB + 650MB/hr, so the per-hour term
+    is now 950MB (review/31 §A.4 addendum, 2026-12-27).
     """
     from citypods.diarize import (
         DIARIZE_RSS_BASE_BYTES,
@@ -85,7 +87,7 @@ def test_estimate_diarize_rss_bytes_matches_the_documented_constants():
     )
 
     assert DIARIZE_RSS_BASE_BYTES == 350 * 1024 * 1024
-    assert DIARIZE_RSS_PER_HOUR_BYTES == 650 * 1024 * 1024
+    assert DIARIZE_RSS_PER_HOUR_BYTES == 950 * 1024 * 1024
 
     # Spot-check at the durations actually measured (review/31 §A.4 addendum), converted to MiB
     # for readable tolerances. The formula only needs to stay at or above real measured usage.
@@ -103,6 +105,10 @@ def test_estimate_diarize_rss_bytes_matches_the_documented_constants():
             f"formula predicts {predicted_mb:.0f}MiB at {recording_seconds}s, "
             f"real measured usage was {measured}MiB -- formula should stay conservative"
         )
+
+    # Worst production peak (2026-12-27): 10.2GiB where 350MB + 650MB/hr predicted 7.3GiB.
+    seconds = (7.3 * 1024 - 350) / 650 * 3600
+    assert estimate_diarize_rss_bytes(seconds) >= 10.2 * 1024**3
 
 
 def test_ensure_embedding_model_rejects_unknown_recipe():

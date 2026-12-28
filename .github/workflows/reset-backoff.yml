@@ -1,4 +1,4 @@
-name: Reset materialization backoff
+name: "Maintenance: reset materialization backoff"
 
 # Manual recovery (#39/#120): clear the materialization backoff on un-hosted records so the next
 # `Audio` run retries them immediately. Use this after a bug that made encodes fail (Granicus 403s
@@ -7,7 +7,7 @@ name: Reset materialization backoff
 # were never hosted (no `audio encode done` line). This scans the record store and resets the
 # attempts/last_attempt/error of every record that is un-hosted AND in backoff.
 #
-# Dispatch from the Actions tab → "Reset materialization backoff" → Run workflow. Leave `apply`
+# Dispatch from the Actions tab → "Maintenance: reset materialization backoff" → Run workflow. Leave `apply`
 # unchecked first for a dry-run (prints exactly what it would reset), then run with `apply` checked.
 # Optionally scope to a provider (e.g. `granicus`) to verify one provider end-to-end first.
 

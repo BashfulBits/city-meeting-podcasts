@@ -9,6 +9,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -46,8 +47,11 @@ from citypods.remedy_queue import (
 )
 from citypods.storage import make_storage
 
-# Match the audit's generated-section reconciliation so human notes survive refreshes.
-from scripts.audit_feeds import (
+# Match the audit's generated-section reconciliation so human notes survive refreshes. The workflow
+# runs this file by path, so the repo root has to be put on ``sys.path`` for ``scripts``.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.audit_feeds import (  # noqa: E402
     _GENERATED_END,
     _GENERATED_START,
     _gh,

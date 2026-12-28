@@ -41,7 +41,12 @@ from citypods.records import load_records, records_path, source_key
 from citypods.state import resolve_state_dir
 from citypods.statesync import STATE_PREFIX
 from citypods.storage import make_storage
-from scripts.reset_agenda_chapter_state import reset_agenda_chapter_state
+
+# The workflow runs this file by path, so the repo root has to be put on ``sys.path`` for
+# ``scripts``.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.reset_agenda_chapter_state import reset_agenda_chapter_state  # noqa: E402
 
 
 def sync_targeted_sources(storage, state_dir: Path, source_keys: list[str]) -> int:

@@ -1,4 +1,4 @@
-name: ASR Quality Review
+name: "ASR: quality review"
 
 on:
   schedule:

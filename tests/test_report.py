@@ -300,14 +300,14 @@ def test_build_status_transcript_quality_empty(tmp_path):
 
 
 def test_build_status_last_deploy_uses_github_env(monkeypatch):
-    """LAST RUN block reports the Build & Deploy action that rendered the page, from the env."""
+    """LAST RUN block reports the Deploy: site build action that rendered the page, from the env."""
     monkeypatch.setenv("GITHUB_REPOSITORY", "example/repo")
     monkeypatch.setenv("GITHUB_RUN_ID", "424242")
-    monkeypatch.setenv("GITHUB_WORKFLOW", "Build & Deploy")
+    monkeypatch.setenv("GITHUB_WORKFLOW", "Deploy: site build")
 
     deploy = build_status([], site_config=SITE)["kpis"]["last_deploy"]
     assert deploy["status"] == "deployed"
-    assert deploy["workflow"] == "Build & Deploy"
+    assert deploy["workflow"] == "Deploy: site build"
     assert deploy["github_run_id"] == "424242"
     assert deploy["github_run_url"] == "https://github.com/example/repo/actions/runs/424242"
     assert deploy["ts"]
@@ -322,7 +322,7 @@ def test_build_status_last_deploy_off_ci(monkeypatch):
     deploy = build_status([], site_config=SITE)["kpis"]["last_deploy"]
     assert deploy["status"] == "local"
     assert deploy["github_run_url"] is None
-    assert deploy["workflow"] == "Build & Deploy"
+    assert deploy["workflow"] == "Deploy: site build"
 
 
 def test_build_status_episode_taxonomy(tmp_path):
