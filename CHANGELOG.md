@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Flip 4 remaining `evals/judge/decision/gold.json` verdicts from `true` to `false` where the
+  underlying item contradicts the `prompt_version="2"` rubric (follow-up to #3711):
+  - `decision-36c740608c97-supported` (informal direction request, no vote)
+  - `decision-46d4927420de-final` (failed substitute amendment vote)
+  - `decision-e40e12d5b958-final` (executive session)
+  - `decision-98433fe77368-final` (staff-requested deferral/postponement)
+
 - **The dispatch Worker's periodic work is periodic again.** It kept timers in memory, which the
   Durable Object loses within seconds of going idle, so hourly and five-minute passes ran on every
   claim. Timers, cursors and the stats breakdown are now stored.
