@@ -6,6 +6,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -1409,6 +1410,26 @@ def test_fetch_city_membership_helper(monkeypatch):
     monkeypatch.setattr("citypods.membership.get_provider", lambda name: provider)
     assert fetch_city_membership(city) == []
     assert provider.source == {"key": "value"}
+
+
+def test_ballotpedia_bot_challenge_is_an_error_not_an_empty_roster(monkeypatch):
+    class _Session:
+        def get(self, url, timeout=None):
+            return SimpleNamespace(
+                status_code=202, headers={"x-amzn-waf-action": "challenge"}, content=b""
+            )
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr("citypods.providers.ballotpedia.make_session", _Session)
+    with pytest.raises(ProviderError, match=r"202 \(bot challenge\)"):
+        BallotpediaProvider().fetch_membership(
+            {"page_url": "https://ballotpedia.org/Fort_Worth,_Texas"}
+        )
 
 
 def test_citycouncil_reads_the_person_beside_or_below_a_seat_title():
