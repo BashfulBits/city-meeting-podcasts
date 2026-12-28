@@ -1551,8 +1551,19 @@ def test_roll_calls_do_not_take_weak_evidence_for_membership(extra: dict) -> Non
     assert found.unlisted == ()
 
 
+def test_roll_calls_ignore_a_roster_naming_nobody_listed() -> None:
+    calls = [(day, _roll_call("Ann Lee")) for day in _MEETINGS]
+    calls += [(date(2026, month, 2), _roll_call("Dee Park")) for month in (9, 8)]
+
+    found = compare_roll_calls(_LISTED, calls, on=date(2026, 9, 15))
+
+    assert found is not None
+    assert found.meetings == 4
+    assert found.unlisted == ()
+
+
 def test_roll_calls_need_enough_recent_meetings() -> None:
-    calls = [(day, _roll_call("Dee Park")) for day in _MEETINGS]
+    calls = [(day, _roll_call("Ann Lee", "Dee Park")) for day in _MEETINGS]
 
     assert compare_roll_calls(_LISTED, calls[:3], on=date(2026, 9, 15)) is None
     assert compare_roll_calls(_LISTED, calls, on=date(2027, 6, 1)) is None

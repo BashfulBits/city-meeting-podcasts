@@ -44,6 +44,7 @@ from __future__ import annotations
 import copy
 import itertools
 import json
+import math
 import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -1266,7 +1267,6 @@ def check_roster_mismatch(
     listed: Iterable[MembershipRecord],
     *,
     body: BodySelector,
-    inclusions: Iterable[BodyInclusion] = (),
     now: datetime | None = None,
 ) -> Finding | None:
     """Warn when recent roll calls name a member the configured roster sources do not list."""
@@ -1288,12 +1288,19 @@ def check_roster_mismatch(
     roll_calls = []
     for record in records.values():
         roster = record.get("minutes_roster")
-        if not isinstance(roster, Mapping) or not record_matches_body(record, body, inclusions):
+        if not isinstance(roster, Mapping):
+            continue
+        # The feed's own selector, never its one-off inclusions: those can be another body's
+        # meetings. An unfiltered feed holds every body, so only this body's records count.
+        if body:
+            if not record_matches_body(record, body):
+                continue
+        elif body_key(canonical_body(str(record.get("body") or ""))) not in wanted:
             continue
         if _JOINT_MEETING_RE.search(str(record.get("body") or "")):
             continue
         published = _published_timestamp(record)
-        if published:
+        if math.isfinite(published):  # -inf marks an undated record
             day = datetime.fromtimestamp(published, UTC).date()
             roll_calls.append((day, roster.get("members") or []))
     comparison = compare_roll_calls(names, roll_calls, on=today)
@@ -3187,6 +3194,8 @@ def audit_all(
         else:  # a partial list would report every member of the missing part
             listed_by_entity[entity] = [row for outcome in outcomes for row in outcome.rows]
     for city in cities:
+        if not city.lifecycle.polls_provider():
+            continue
         listed = listed_by_entity.get(city.city_entity or city.slug)
         records = records_by_source.get(source_key(city))
         if not listed or not records:
@@ -3196,7 +3205,7 @@ def audit_all(
             records,
             listed,
             body=source_body_filter(city.source),
-            inclusions=source_body_inclusions(city.source),
+            now=now,
         )
         if finding:
             findings.append(finding)

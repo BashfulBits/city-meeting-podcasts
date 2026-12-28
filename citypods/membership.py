@@ -173,6 +173,7 @@ def compare_roll_calls(
     meeting. Returns ``None`` when there is no list or too few recent meetings to judge.
     """
     names = [name for name in listed if surname_key(name)]
+    listed_keys = {surname_key(name) for name in names}
     by_date: dict[date, list[Mapping[str, Any]]] = {}
     for day, rows in roll_calls:
         if not 0 <= (on - day).days <= ROLL_CALL_MAX_AGE_DAYS:
@@ -182,7 +183,12 @@ def compare_roll_calls(
             for row in rows
             if isinstance(row, Mapping) and _clean_text(row.get("section")).casefold() != "staff"
         ]
-        if members:
+        # A roster naming nobody listed was parsed from the wrong text, or is another body's.
+        # The audit derives that "disjoint" verdict and records do not keep it (#2782).
+        if any(
+            surname_key(_clean_text(row.get("name") or row.get("full_name"))) in listed_keys
+            for row in members
+        ):
             by_date.setdefault(day, []).extend(members)
     window = sorted(by_date, reverse=True)[:ROLL_CALL_WINDOW_MEETINGS]
     if not names or len(window) < ROLL_CALL_MIN_MEETINGS:
@@ -201,7 +207,6 @@ def compare_roll_calls(
             if _clean_text(row.get("status")).casefold() == "present" and len(name.split()) > 1:
                 attended.setdefault(key, set()).add(day)
                 spelled.setdefault(key, name)  # newest spelling wins
-    listed_keys = {surname_key(name) for name in names}
     newest = set(window[:ROLL_CALL_NEWEST_MEETINGS])
     return RollCallComparison(
         meetings=len(window),
@@ -1127,13 +1132,13 @@ def _roll_call_additions(
         key=lambda claim: claim.observed_on,
         reverse=True,
     )
+    meetings: dict[date, list[dict[str, str]]] = {}
+    for claim in minutes:
+        meetings.setdefault(claim.observed_on, []).append(
+            {"name": claim.full_name, "status": claim.status}
+        )
     comparison = compare_roll_calls(
-        [claim.full_name for claim in selected],
-        [
-            (claim.observed_on, [{"name": claim.full_name, "status": claim.status}])
-            for claim in minutes
-        ],
-        on=day,
+        [claim.full_name for claim in selected], meetings.items(), on=day
     )
     if comparison is None:
         return []

@@ -1925,3 +1925,31 @@ def test_roster_mismatch_reports_attendees_missing_from_current_listed_members()
         )
         is None
     )
+
+
+def test_roster_mismatch_skips_undated_records_and_other_bodies_on_unfiltered_feeds():
+    from citypods.audit import check_roster_mismatch
+    from citypods.models import MembershipRecord
+
+    listed = [MembershipRecord(body="City Council", full_name="Ann Lee")]
+    roster = {"members": [{"name": name, "status": "present"} for name in ("Ann Lee", "Dee Park")]}
+    records = {
+        f"uid{month}": {
+            "published": f"2026-{month:02d}-01T18:00:00+00:00",
+            "body": "Library Board",
+            "minutes_roster": roster,
+        }
+        for month in (6, 7, 8, 9)
+    }
+    records["undated"] = {"body": "City Council", "minutes_roster": roster}
+
+    assert (
+        check_roster_mismatch(
+            "demo-tx-city-council",
+            records,
+            listed,
+            body=None,
+            now=datetime(2026, 9, 15, tzinfo=UTC),
+        )
+        is None
+    )
