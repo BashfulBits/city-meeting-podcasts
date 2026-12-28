@@ -315,11 +315,9 @@ Grounded in the existing seams (`citypods/storage/`):
 
 ## §7. R2-CAS spike — acceptance criteria & run instructions
 
-*(2026-12-27: the spike script and its workflow were removed once H17 shipped;
-`validate-control-plane.yml` covers the live checks. Both are in git history.)*
-
-The spike lives in [`scripts/spike_r2_cas.py`](../scripts/spike_r2_cas.py) with a GHA workflow at
-[`.github/workflows/spike-r2-cas.yml`](../.github/workflows/spike-r2-cas.yml).
+*(2026-12-27: the spike script (`scripts/spike_r2_cas.py`) and its workflow (`spike-r2-cas.yml`)
+were removed once H17 shipped. `validate-control-plane.yml` covers the live checks. The criteria
+and results below are the record of the 2026-06-19 run.)*
 
 ### Acceptance criteria
 
@@ -343,43 +341,6 @@ Additionally captured:
 **Decision output (gates L3):** all four tests PASS ⇒ §5 CAS extension proceeds using the reported
 mechanism. Any FAIL ⇒ adopt the Worker-shim or lease-on-R2 fallback (§6). The spike is **independent of
 PR358** and can run in parallel.
-
-### Running the spike
-
-**Prerequisites:**
-
-```
-pip install -e ".[storage]"           # boto3 included in the storage extra
-```
-
-Required env vars (same set as `r2_from_env()`):
-
-| Var | Value |
-|---|---|
-| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID |
-| `R2_ACCESS_KEY_ID` | R2 token key ID |
-| `R2_SECRET_ACCESS_KEY` | R2 token secret |
-| `R2_BUCKET` | Target bucket (use a scratch bucket if available; spike prefixes all objects under `spike-r2-cas/<run-id>/` and deletes them on exit) |
-
-**Local run (CAS tests only, no latency):**
-
-```bash
-export CLOUDFLARE_ACCOUNT_ID=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... R2_BUCKET=...
-python scripts/spike_r2_cas.py --no-latency
-```
-
-**GHA run (CAS tests + GHA-runner latency — recommended for the L3 gate):**
-
-1. Ensure the four secrets are set in **repo Settings → Secrets and variables → Actions**.
-2. Go to **Actions → R2-CAS spike → Run workflow**.
-3. Leave `latency_iterations` at `20`; leave `skip_latency` unchecked.
-4. After the run completes, download the **`r2-cas-spike-results`** artifact (a JSON file).
-
-**Local run (full, with latency):**
-
-```bash
-python scripts/spike_r2_cas.py --latency-iterations 20 --output r2-cas-spike-results.json
-```
 
 ### Results (run 2026-06-19, GHA `ubuntu-latest`)
 
