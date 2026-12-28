@@ -507,7 +507,11 @@ def test_actual_city_configs_configure_membership_sources():
     assert [row["provider"] for row in sources["austin-tx"]] == ["legistar", "granicus"]
     assert [row["provider"] for row in sources["dallas-tx"]] == ["legistar", "citycouncil"]
     assert [row["provider"] for row in sources["denton-tx"]] == ["legistar", "granicus"]
-    assert [row["provider"] for row in sources["fort-worth-tx"]] == ["clerkbase", "ballotpedia"]
+    assert [row["provider"] for row in sources["fort-worth-tx"]] == [
+        "legistar",
+        "clerkbase",
+        "ballotpedia",
+    ]
     assert [row["provider"] for row in sources["gainesville-tx"]] == ["citycouncil"]
     assert [row["provider"] for row in sources["pflugerville-tx"]] == ["legistar"]
     assert [row["provider"] for row in sources["san-antonio-tx"]] == ["ballotpedia"]
