@@ -15,6 +15,15 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **LLM daily quotas follow the provider's day.** Compiled Worker routes carried no timezone, so a
+  Gemini daily-limit refusal was booked on the UTC day, not Google's Pacific day, and could keep a
+  route shut for a whole day of unused quota. `POST /v2/routes:unblock` also takes
+  `clear_daily_count` to recover a wrongly spent day.
+
+- **Locator replies with a long evidence label are kept.** `evidence_type` is a stored label nothing
+  reads; one over 40 characters now is shortened instead of rejecting the whole reply (18 of 30
+  invalid locator replies on 2026-12-27 and 28).
+
 - **The new-feed audit tests media.** It resolves and probes a spread of each feed's recordings,
   oldest to newest, and fails when they are not there, so a broken media path is found before it
   fills the `deferred-audio` tracker.
