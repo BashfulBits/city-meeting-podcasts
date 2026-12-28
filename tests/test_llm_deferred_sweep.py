@@ -1094,6 +1094,44 @@ def test_sweep_exits_non_zero_when_a_submission_is_rejected(monkeypatch, capsys)
     assert "they remain pending" in captured.err
 
 
+@pytest.mark.parametrize(
+    ("errors", "expected"),
+    [
+        (["quota", "quota", "quota"], 0),
+        # One refusal for any other reason still needs a person.
+        (["quota", "quota", "other"], 1),
+    ],
+)
+def test_sweep_treats_a_used_up_daily_worker_allowance_as_deferred_not_failed(
+    monkeypatch, capsys, errors, expected
+):
+    _stub_sweep_environment(monkeypatch, [_queue_only_handle(index) for index in range(3)])
+    messages = {
+        "quota": "HTTP 500: Exceeded allowed rows read or written in Durable Objects free tier.",
+        "other": "HTTP 500: coordinator_error",
+    }
+
+    class MockBackend:
+        name = "litellm"
+        config = SimpleNamespace(dispatch_v2_url="https://dispatch.example")
+
+        def enqueue_batch(self, jobs):
+            return [RuntimeError(messages[kind]) for kind in errors]
+
+        def poll_batch(self, poll_handles):
+            return {handle.ref: None for handle in poll_handles}
+
+        def reconcile(self, handle):  # pragma: no cover - the batch path handles every record
+            raise AssertionError("a refused submission must not fall through to reconcile()")
+
+    monkeypatch.setattr(llm_deferred_sweep, "LiteLLMBackend", lambda *_, **__: MockBackend())
+
+    assert llm_deferred_sweep.main([]) == expected
+    out = capsys.readouterr().out
+    assert "::warning title=LLM submissions deferred::" in out
+    assert f'"submit_failed": {errors.count("other")}' in out
+
+
 def test_sweep_retires_records_a_lane_registry_change_made_unadmissible(monkeypatch, capsys):
     """An unadmissible record is retired, not retried forever and not reported as failed.
 

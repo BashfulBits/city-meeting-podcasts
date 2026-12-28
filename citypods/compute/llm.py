@@ -385,6 +385,10 @@ def _pacing_wait_seconds(
     return min(wait, _PACING_POLL_CAP_SECONDS)
 
 
+# Cloudflare's wording when the Worker's Durable Object free-tier day is used up.
+DAILY_QUOTA_ERROR = "Exceeded allowed rows read or written"
+
+
 class LLMBackendError(RuntimeError):
     """A safe, provider-agnostic adapter error (provider response bodies are not exposed)."""
 
@@ -2796,8 +2800,10 @@ class LiteLLMBackend(Backend):
                 unknown=len(prepared_jobs),
                 http_status=response.status_code,
             )
+            # Only the known allowance wording is carried over, never the response text itself.
+            reason = f": {DAILY_QUOTA_ERROR}" if DAILY_QUOTA_ERROR in response.text else ""
             raise LLMBackendError(
-                f"LLM dispatch v2 enqueue-batch returned HTTP {response.status_code}"
+                f"LLM dispatch v2 enqueue-batch returned HTTP {response.status_code}{reason}"
             )
 
         try:

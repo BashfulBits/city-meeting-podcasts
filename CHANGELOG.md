@@ -15,6 +15,43 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Quieter, clearer workflow failure signals.** The LLM deferred sweep now counts records
+  refused by the dispatch Worker's daily Durable Object allowance as deferred, not failed. The
+  Workflow health issue shows failed runs against runs that executed, so a workflow that fails half
+  the time no longer reads the same as one that failed once.
+
+- **Fewer LLM workflows.** The no-route, token-budget and dispatch-health reports are one daily
+  `LLM: daily reports` workflow. Their issues and titles are unchanged; the no-route and
+  token-budget reports now run at 06:17 UTC. The finished queue latency probe is removed.
+
+- **Diarization state saves use far less memory.** The speaker-evidence file is no longer built as
+  one in-memory string when saved. That step added several GiB at the end of a run and repeatedly
+  lost the runner along with the run's work. The file's contents are unchanged.
+
+- **`deferred-audio` counts a recording after its third failed try.** Earlier failures are ordinary
+  retries. A real new fault reaches the tracker about three days later; the 8-try and
+  stopped-retrying warnings are unchanged.
+
+- **Kaggle dispatch timeout and cancellation cleanup.** `kaggle_dispatch.dispatch` now parses each
+  source's record file once per dispatch (trimming large fields unused by transcription selection),
+  stops selecting after 20 minutes so it can push what it has before the 45-minute workflow limit,
+  and releases already-claimed leases on cancellation (including `SIGTERM`).
+
+- Flip 4 remaining `evals/judge/decision/gold.json` verdicts from `true` to `false` where the
+  underlying item contradicts the `prompt_version="2"` rubric (follow-up to #3711):
+  - `decision-36c740608c97-supported` (informal direction request, no vote)
+  - `decision-46d4927420de-final` (failed substitute amendment vote)
+  - `decision-e40e12d5b958-final` (executive session)
+  - `decision-98433fe77368-final` (staff-requested deferral/postponement)
+
+- **The dispatch Worker's periodic work is periodic again.** It kept timers in memory, which the
+  Durable Object loses within seconds of going idle, so hourly and five-minute passes ran on every
+  claim. Timers, cursors and the stats breakdown are now stored.
+
+- **The `deferred-audio` issue says what happens next.** It opens with its warnings, lists open
+  failures by error code and source with the tries each needs to settle and the next retry, and
+  links the publisher's player page instead of a download link with its clip id removed.
+
 - **LLM daily quotas follow the provider's day.** Compiled Worker routes carried no timezone, so a
   Gemini daily-limit refusal was booked on the UTC day, not Google's Pacific day, and could keep a
   route shut for a whole day of unused quota. `POST /v2/routes:unblock` also takes

@@ -53,7 +53,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from citypods.agenda_text import (
     AGENDA_TEXT_QUALITY_VERSION,
@@ -106,7 +106,9 @@ from citypods.records import (
     SETTLED_PERSISTENT_ATTEMPTS,
     SETTLED_TRANSIENT_ATTEMPTS,
     audio_failure_settled,
+    audio_retry_due,
     audio_retry_stalled,
+    audio_tries_to_settle,
     open_audio_failure,
 )
 from citypods.remedy_dispositions import (
@@ -153,6 +155,8 @@ class Finding:
     message: str
     # Set on ``unreachable`` when the stored-data checks still had records to read.
     stored_checked: bool = False
+    # Markdown too long for the issue table's cell; the tracker gives it its own section.
+    detail: str = ""
 
 
 @dataclass(frozen=True)
@@ -633,14 +637,26 @@ def count_audio_failures(records: dict) -> tuple[int, int]:
 def count_audio_failure_codes(records: dict, now: datetime | None = None) -> Counter[str]:
     """Open audio failures per error code, for the ``deferred-audio`` breakdown.
 
-    Settled records are left out, matching the backlog count the breakdown explains.
+    Only backlog counts (:func:`audio_failure_is_backlog`), matching the total it explains.
     """
     now = now or datetime.now(UTC)
     return Counter(
-        code
+        str(open_audio_failure(rec))
         for rec in records.values()
-        if (code := open_audio_failure(rec)) and not audio_failure_settled(rec, now)
+        if audio_failure_is_backlog(rec, now)
     )
+
+
+# A failure is backlog once it has failed this often: earlier ones are ordinary retries, about
+# three days of them at the daily backoff.
+DEFERRED_AUDIO_MIN_ATTEMPTS = 3
+
+
+def audio_failure_is_backlog(rec: dict, now: datetime) -> bool:
+    """True when ``rec``'s open failure counts toward the ``deferred-audio`` tracker."""
+    if not open_audio_failure(rec) or audio_failure_settled(rec, now):
+        return False
+    return int((rec.get("audio") or {}).get("attempts") or 0) >= DEFERRED_AUDIO_MIN_ATTEMPTS
 
 
 _AUDIO_EXAMPLES_PER_CODE = 2
@@ -682,6 +698,73 @@ def unique_audio_records(records_by_source: Mapping[str, dict]) -> dict[str, dic
     }
 
 
+# Query keys that name a recording on a publisher's player page. Any other key is dropped: the
+# issue is public, and a query can carry a session or access token.
+_PLAYER_ID_KEYS = frozenset({"view_id", "clip_id", "event_id"})
+
+
+def _public_player_link(rec: dict) -> str:
+    """The publisher's watch page for a record, or ``""`` when unusable in an issue."""
+    link = str((rec.get("links") or {}).get("canonical_video") or "")
+    if not link.startswith(("https://", "http://")) or any(c in link for c in '<>" \n'):
+        return ""
+    page = _redact_agenda_source_url(link)
+    ids = [
+        (key, value)
+        for key, value in parse_qsl(urlsplit(link).query)
+        if key in _PLAYER_ID_KEYS and value.isdigit()
+    ]
+    return f"{page}?{urlencode(ids)}" if ids else page
+
+
+_AUDIO_BREAKDOWN_ROWS = 20
+
+
+def open_audio_breakdown(
+    records_by_source: Mapping[str, dict],
+    names: Mapping[str, str],
+    now: datetime | None = None,
+) -> str:
+    """A Markdown table of the open audio failures per error code and source.
+
+    It says how far each group is from settling, so the tracker shows whether it will close on its
+    own without anyone reading the record stores.
+    """
+    now = now or datetime.now(UTC)
+    groups: dict[tuple[str, str], list[tuple[int, int, datetime | None]]] = {}
+    for src_key, records in records_by_source.items():
+        for rec in records.values():
+            if not audio_failure_is_backlog(rec, now):
+                continue
+            code = str(open_audio_failure(rec))
+            tries = int((rec.get("audio") or {}).get("attempts") or 0)
+            groups.setdefault((code, names.get(src_key, src_key)), []).append(
+                (tries, audio_tries_to_settle(rec, now), audio_retry_due(rec))
+            )
+    if not groups:
+        return ""
+    lines = [
+        "| Error code | Source | Recordings | Tries so far | Settles at | Next retry |",
+        "|---|---|---|---|---|---|",
+    ]
+    ranked = sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+    for (code, name), rows in ranked[:_AUDIO_BREAKDOWN_ROWS]:
+        due = [when for _tries, _limit, when in rows if when is not None and when > now]
+        retry = "now" if len(due) < len(rows) else f"{min(due):%Y-%m-%d}"
+        lines.append(
+            f"| `{code}` | `{name}` | {len(rows)} | {_span(t for t, _, _ in rows)} "
+            f"| {_span(limit for _, limit, _ in rows)} | {retry} |"
+        )
+    if len(ranked) > _AUDIO_BREAKDOWN_ROWS:
+        lines.append(f"| _...and {len(ranked) - _AUDIO_BREAKDOWN_ROWS} more groups_ | | | | | |")
+    return "\n".join(lines)
+
+
+def _span(values: Iterable[int]) -> str:
+    seen = sorted(set(values))
+    return str(seen[0]) if len(seen) == 1 else f"{seen[0]}-{seen[-1]}"
+
+
 def open_audio_examples(
     records_by_source: Mapping[str, dict], now: datetime | None = None
 ) -> dict[str, list[str]]:
@@ -692,8 +775,9 @@ def open_audio_examples(
         for uid, rec in records.items():
             code = open_audio_failure(rec)
             attempts = int((rec.get("audio") or {}).get("attempts") or 0)
-            url = _redact_agenda_source_url(rec.get("video_url"))
-            if code and url.startswith("http") and not audio_failure_settled(rec, now):
+            # The player page first: redaction drops the query that names a Granicus clip.
+            url = _public_player_link(rec) or _redact_agenda_source_url(rec.get("video_url"))
+            if code and url.startswith("http") and audio_failure_is_backlog(rec, now):
                 found.setdefault(code, []).append((-attempts, uid, url))
     return {
         code: [url for _attempts, _uid, url in sorted(rows)[:_AUDIO_EXAMPLES_PER_CODE]]
@@ -833,13 +917,15 @@ def check_deferred_audio_aggregate(
     stalled: int = 0,
     codes: Mapping[str, int] | None = None,
     links: Mapping[str, list[str]] | None = None,
+    breakdown: str = "",
     threshold: int = DEFERRED_AUDIO_ALERT_THRESHOLD,
     issue: int = 122,
 ) -> Finding | None:
     """Project-wide prevalence tracker for deferred (recoverable) audio.
 
     Filed as ``severity:warn`` against pseudo-slug ``(all)``; the feed-health reconciler keeps it a
-    single deduplicated issue that auto-closes once the backlog drains. Fires when
+    single deduplicated issue that auto-closes once the backlog drains. ``deferred_total`` counts
+    only :func:`audio_failure_is_backlog` records. Fires when
     ``deferred_total`` reaches ``threshold``, when any episode is ``stuck`` past
     :data:`DEFERRED_AUDIO_STUCK_ATTEMPTS` retries, or when any failure is ``stalled`` (not retried
     for longer than any backoff, settled ones included) -- under that bar the backlog is ordinary
@@ -848,17 +934,11 @@ def check_deferred_audio_aggregate(
         return None
     # ``deferred_total`` leaves settled failures out, so it can be zero while one of those stalls.
     msg = (
-        f"{deferred_total} episode(s) across all feeds are failing audio materialization "
-        f"and waiting to retry."
+        f"{deferred_total} episode(s) across all feeds have failed audio materialization "
+        f"{DEFERRED_AUDIO_MIN_ATTEMPTS}+ times and are waiting to retry."
         if deferred_total
-        else "Settled audio failures are no longer being retried."
+        else "Audio failures are no longer being retried."
     )
-    if codes:
-        ranked = sorted(codes.items(), key=lambda kv: (-kv[1], kv[0]))
-        msg += " By error code: " + ", ".join(f"{c} ({n})" for c, n in ranked) + "."
-    if examples:
-        top = sorted(examples, key=lambda kv: kv[1], reverse=True)[:3]
-        msg += " Most affected sources: " + ", ".join(f"{s} ({n})" for s, n in top) + "."
     if stuck:
         msg += (
             f" {stuck} of them have already failed {DEFERRED_AUDIO_STUCK_ATTEMPTS}+ attempts "
@@ -869,12 +949,18 @@ def check_deferred_audio_aggregate(
             f" {stalled} have not been retried in over {RETRY_STALLED_AFTER.days} days, longer "
             "than any backoff: the audio job is not reaching them."
         )
+    if codes:
+        ranked = sorted(codes.items(), key=lambda kv: (-kv[1], kv[0]))
+        msg += " By error code: " + ", ".join(f"{c} ({n})" for c, n in ranked) + "."
+    if examples:
+        top = sorted(examples, key=lambda kv: kv[1], reverse=True)[:3]
+        msg += " Most affected sources: " + ", ".join(f"{s} ({n})" for s, n in top) + "."
     if links:
         # ``source=`` puts each link in the issue's Documents section.
         msg += " Examples: " + " ".join(
             f"{code} source={url};" for code in sorted(links) for url in links[code]
         )
-    return Finding("(all)", "deferred-audio", WARN, msg)
+    return Finding("(all)", "deferred-audio", WARN, msg, detail=breakdown)
 
 
 def check_media_too_large(slug: str, records: dict) -> list[Finding]:
@@ -3270,7 +3356,10 @@ def audit_all(
     if dead:
         findings.append(dead)
     # Settled episodes are reported on their own and are not open backlog.
-    open_by_source = {k: d - settled_by_source[k] for k, (d, _) in failures_by_source.items()}
+    open_by_source = {
+        key: sum(audio_failure_is_backlog(rec, now) for rec in records.values())
+        for key, records in counted.items()
+    }
     deferred_examples = [(slug_by_source[k], n) for k, n in open_by_source.items() if n > 0]
     deferred_stuck = sum(
         count_stuck_deferred(
@@ -3285,6 +3374,7 @@ def audit_all(
         stalled=sum(audio_retry_stalled(rec, now) for r in counted.values() for rec in r.values()),
         codes=sum((count_audio_failure_codes(r, now) for r in counted.values()), Counter()),
         links=open_audio_examples(counted, now),
+        breakdown=open_audio_breakdown(counted, slug_by_source, now),
     )
     if deferred:
         findings.append(deferred)

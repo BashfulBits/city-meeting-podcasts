@@ -2159,3 +2159,21 @@ def test_confirmation_state_failed_save_does_not_raise():
             raise OSError("upload refused")
 
     save_pending(_ReadOnly(), {"drift|a": "2026-12-13T00:00:00+00:00"})
+
+
+def test_grouped_body_keeps_a_findings_detail_through_a_scoped_run():
+    detail = "| Error code | Source |\n|---|---|\n| `truncated` | `testcity` |"
+    finding = Finding("(all)", "deferred-audio", WARN, "1 episode(s)", detail=detail)
+    rows = _group_by_check([finding])["deferred-audio"]
+    body = _render_grouped_body(
+        "deferred-audio",
+        rows=rows,
+        first_seen={"(all)": "2026-12-01T00:00:00+00:00"},
+        city_of={},
+        feed_context=None,
+        severity=WARN,
+        now=datetime(2026, 12, 2, tzinfo=UTC),
+    )
+
+    assert f"### Detail\n\n{detail}" in body
+    assert _mod._parse_state_rows(_mod._parse_state(body))["(all)"].detail == detail
