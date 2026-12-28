@@ -63,9 +63,9 @@ _SEAT_LABEL_RE = re.compile(
 )
 _HONORIFIC_RE = re.compile(r"^(?:(?:mayor|council\s*member|dr\.?|hon\.?)\s+)+", re.IGNORECASE)
 _PARAGRAPH_RE = re.compile(r"<p\b[^>]*>(.*?)</p>", re.IGNORECASE | re.DOTALL)
-# The name ends at the sentence's full stop, which is not the one after a middle initial.
+# The name ends at the sentence's full stop, not the one after an initial or an honorific.
 _NAMED_IN_SENTENCE_RE = re.compile(
-    r"council\s*member,\s+(.+?)(?<!\b[A-Z])\.(?:\s|$)", re.IGNORECASE
+    r"council\s*member,\s+(.+?)(?<!\b[A-Z])(?<!\bDr)(?<!\bHon)\.(?:\s|$)", re.IGNORECASE
 )
 
 

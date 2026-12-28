@@ -1430,9 +1430,12 @@ def test_citycouncil_reads_the_person_beside_or_below_a_seat_title():
         <article><a href="/c/D9"><h2 class="list-item-title">District 9</h2>
         <p>Learn about District 9's councilmember, Elizabeth M. Beck. Find resources.</p></a>
         </article>
+        <article><h2 class="list-item-title">District 10</h2>
+        <p>District 10's councilmember, Dr. Jane Smith. Find resources.</p></article>
         <article><h2 class="list-item-title">City Council Agendas</h2><p>Meetings.</p></article>"""
     assert [(row.full_name, row.title) for row in parse_council_page(below, url)] == [
         ("Elizabeth M. Beck", "District 9"),
+        ("Jane Smith", "District 10"),
         ("Gina Ortiz Jones", "Mayor"),
     ]
 
