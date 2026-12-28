@@ -2582,9 +2582,13 @@ export class LLMSchedulerDO extends DurableObjectBase {
       job.stranded_since = null;
       return 0;
     }
-    if (since) return now - since;
+    // A claim that skipped one of this job's models as busy saw it waiting, not stranded.
+    const interrupted = since && this._busySkippedAt &&
+      (parseQueueModels(job.queue_models) ?? this._modelsForQueuedJob(job))
+        .some((model) => this._busySkippedAt.get(model) >= since);
+    if (since && !interrupted) return now - since;
     this._getSql().exec(
-      "UPDATE jobs SET stranded_since = ? WHERE id = ? AND stranded_since IS NULL", now, job.id
+      "UPDATE jobs SET stranded_since = ? WHERE id = ?", now, job.id
     );
     job.stranded_since = now;
     return 0;
@@ -7144,7 +7148,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
         now - this._downPrimaryIdle.since < DOWN_PRIMARY_IDLE_SWEEP_MS) return 0;
     this._downPrimaryIdle = null;
     if (downModels.length === 0) return 0;
-    this._downPrimaryPass ||= { read: new Set(), activated: false };
+    if (this._downPrimaryPass?.key !== downKey) {
+      this._downPrimaryPass = { key: downKey, read: new Set(), activated: false };
+    }
     const reservations = this._ingressPurposeReservations();
     // Earlier maintenance in this transaction may hold writes the total does not include yet.
     this._drainRowCount();
@@ -8692,27 +8698,30 @@ export class LLMSchedulerDO extends DurableObjectBase {
       // structural fit, so a job whose only routes yield is held, never failed as unroutable.
       // One indexed single-row read per named model per claim (review/47 read budget).
       const queuedByModel = new Map();
+      const hasQueued = (model) => {
+        if (!queuedByModel.has(model)) {
+          let queued;
+          if (this._compactQueueEnabled()) {
+            queued = false;
+            for (const group of sql.exec("SELECT model_set FROM compact_groups WHERE model = ?", model)) {
+              if ([...sql.exec("SELECT 1 FROM compact_queue WHERE model_set = ? LIMIT 1", group.model_set)].length) {
+                queued = true;
+                break;
+              }
+            }
+          } else {
+            queued = [...sql.exec("SELECT 1 AS queued FROM job_models WHERE model = ? LIMIT 1", model)].length > 0;
+          }
+          queuedByModel.set(model, queued);
+        }
+        return queuedByModel.get(model);
+      };
       const yieldsNow = (route) => {
         const targets = Array.isArray(route.yields_to) ? route.yields_to : [];
         for (const targetId of targets) {
           const model = dispatchLimits.routes_by_id?.[targetId]?.model;
           if (!model) continue;
-          if (!queuedByModel.has(model)) {
-            let queued;
-            if (this._compactQueueEnabled()) {
-              queued = false;
-              for (const group of sql.exec("SELECT model_set FROM compact_groups WHERE model = ?", model)) {
-                if ([...sql.exec("SELECT 1 FROM compact_queue WHERE model_set = ? LIMIT 1", group.model_set)].length) {
-                  queued = true;
-                  break;
-                }
-              }
-            } else {
-              queued = [...sql.exec("SELECT 1 AS queued FROM job_models WHERE model = ? LIMIT 1", model)].length > 0;
-            }
-            queuedByModel.set(model, queued);
-          }
-          if (queuedByModel.get(model)) return true;
+          if (hasQueued(model)) return true;
         }
         return false;
       };
@@ -8755,6 +8764,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
           .filter(([, score]) => score > 0)
           .map(([routeId]) => [routeId, closedReason(routeId)]);
         if (!readBusy && closed.length > 0 && closed.every(([, reason]) => reason)) {
+          if (!hasQueued(modelPlan.model)) continue;
+          // Read again, a job ends any stranding timer older than this (_strandInterval).
+          (this._busySkippedAt ||= new Map()).set(modelPlan.model, now);
           for (const [routeId, reason] of closed) {
             diagnostics.rejections[reason] += 1;
             const byName = reason === "route_concurrency" ? diagnostics.routes.route_concurrency

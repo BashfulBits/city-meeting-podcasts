@@ -743,9 +743,14 @@ test("a model whose routes are all busy is skipped, not read", async (t) => {
   const [row] = [...f.sql.exec("SELECT * FROM scheduler WHERE id = 1")];
   assert.equal(row.last_claim_reason, "concurrency_limit");
   const diagnostics = JSON.parse(row.last_empty_claim_diagnostics_json);
-  assert.equal(diagnostics.models_skipped_busy, 2);
+  assert.equal(diagnostics.models_skipped_busy, 1);
   assert.equal(diagnostics.candidate_jobs, 0);
   assert.equal(timer(), 1);
+  // A skip also ends the older interval for a job judged before the next full read.
+  const [a3] = [...f.sql.exec("SELECT * FROM jobs WHERE id = 'a3'")];
+  assert.equal(f.coordinator._strandInterval({ ...a3 }, f.clock.value, true), 0);
+  assert.equal(timer(), f.clock.value);
+  f.sql.exec("UPDATE jobs SET stranded_since = 1 WHERE id = 'a3'");
   // The periodic full read sees the job is only waiting.
   f.clock.value += 600_000;
   await f.coordinator.claimDispatchWindow(f.clock.value, 25);
