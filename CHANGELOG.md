@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Council rosters for Arlington, Fort Worth and San Antonio come from each city's own page.**
+  Ballotpedia refuses GitHub's servers. A page that yields the wrong number of seats is now
+  reported instead of changing the roster.
+
 - **Dispatch Worker tests no longer fail near midnight.** Four tests that claim minutes apart now
   hold the clock at midday, so they no longer cross into the next quota day.
 
