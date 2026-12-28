@@ -5958,3 +5958,17 @@ test("an admits-on-estimate route reserves chars/4 and takes one request up to i
   const [row] = [...sql.exec("SELECT token_reservation FROM jobs WHERE id = 'big'")];
   assert.equal(row.token_reservation, 47001);
 });
+
+test("stats reuses the per-lane pending breakdown for ten minutes and keeps the total current", async (t) => {
+  pinNoon(t);
+  const { coordinator } = makeCoordinator();
+  await coordinator.enqueueBatch([makeJob("j1")]);
+  const start = Date.now();
+  const pendingOf = (stats) => stats.ingress.by_purpose.reduce((sum, lane) => sum + lane.pending, 0);
+  assert.equal(pendingOf(await coordinator.stats(start)), 1);
+  await coordinator.enqueueBatch([makeJob("j2")]);
+  const cached = await coordinator.stats(start + 60_000);
+  assert.equal(pendingOf(cached), 1);
+  assert.equal(cached.jobs.by_state.queued, 2);
+  assert.equal(pendingOf(await coordinator.stats(start + 600_000)), 2);
+});

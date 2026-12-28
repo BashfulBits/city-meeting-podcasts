@@ -1039,6 +1039,12 @@ modes are mutually exclusive. On 2026-10-13 an evaluation polling the detailed s
 each request read 4.65 million rows in three hours and exhausted the free tier's 5,000,000 daily
 rows, so the Worker refused every call until 00:00 UTC.
 
+The compact queue keeps one ordered list per set of models a job may use, and a model is named by
+many sets. Reading a model's next jobs merges those lists, fetching from each only as far as the
+merge consumes it. The default `/v2/stats` reuses its per-lane pending breakdown for ten minutes,
+because building it reads every queued job; its queued total stays current. The
+`do_row_write_budget` log line carries `rows_read`, so a heavy call is visible in a live tail.
+
 The every-minute claim is the other large reader, so it does not read the queued jobs of a model
 whose routes all have no lane, bundle or concurrency slot left this tick; a job that can go
 elsewhere is indexed under that model too and is read there. Every ten minutes busy models are
