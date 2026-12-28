@@ -448,3 +448,16 @@ def test_a_success_on_another_branch_does_not_mark_a_finding_recovered():
     findings, _tally = health.build_findings(runs, jobs_for=lambda _id: _jobs("x"))
 
     assert findings[0].recovered is False
+
+
+def test_a_finding_shows_how_many_of_the_runs_that_executed_failed():
+    runs = [
+        _run(1, "R7", "failure", created="2026-12-05T00:00:00Z"),
+        _run(2, "R7", "success", created="2026-12-06T00:00:00Z"),
+        _run(3, "R7", "failure", created="2026-12-07T00:00:00Z"),
+        _run(4, "R7", "cancelled", created="2026-12-08T00:00:00Z"),
+    ]
+    findings, tally = health.build_findings(runs, jobs_for=lambda _id: _jobs("x"))
+
+    assert (findings[0].count, findings[0].ran) == (2, 3)
+    assert "| 2/3 (2) |" in health.render(findings, tally=tally, since="2026-12-01")

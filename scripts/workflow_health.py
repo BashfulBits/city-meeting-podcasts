@@ -214,6 +214,8 @@ class Finding:
     workflow: str
     branch: str = "-"
     count: int = 0
+    # Runs of this workflow on this branch that executed, so a repeat offender reads as "10/19".
+    ran: int = 0
     commits: int = 0
     latest: str = ""
     sample: str = ""
@@ -263,6 +265,7 @@ def build_findings(
     tally = Tally(lookup_cap=lookup_cap)
     reported: list[tuple[dict, str, str]] = []
     latest_success: dict[tuple[str, str], str] = {}
+    succeeded: Counter[tuple[str, str]] = Counter()
     for item in runs:
         conclusion = item.get("conclusion")
         if conclusion in REPORTED:
@@ -273,6 +276,9 @@ def build_findings(
             branch = str(item.get("head_branch") or "-")
             created = str(item.get("created_at") or "")
             key = (workflow, branch)
+            # Same population as the failures, which leave pull request checks out.
+            if not (item.get("event") == "pull_request" and workflow in PR_CHECKS):
+                succeeded[key] += 1
             if created > latest_success.get(key, ""):
                 latest_success[key] = created
             continue
@@ -335,6 +341,7 @@ def build_findings(
     findings = list(found.values())
     for finding in findings:
         finding.commits = len(finding.shas) or finding.count
+        finding.ran = finding.count + succeeded[(finding.workflow, finding.branch)]
         finding.recovered = (
             latest_success.get((finding.workflow, finding.branch), "") > finding.latest
         )
@@ -417,7 +424,7 @@ def render(findings, *, tally: Tally, since: str, truncated: bool = False) -> st
         )
     else:
         lines.append(
-            "| Workflow | Branch | Outcome | Failing step | Runs (commits) | Latest (UTC) "
+            "| Workflow | Branch | Outcome | Failing step | Failed/ran (commits) | Latest (UTC) "
             "| Status | Example |"
         )
         lines.append("| --- | --- | --- | --- | --- | --- | --- | --- |")
@@ -425,10 +432,11 @@ def render(findings, *, tally: Tally, since: str, truncated: bool = False) -> st
             latest = _cell(finding.latest.replace("T", " ").replace("Z", ""))
             example = _link("run", finding.sample)
             status = "recovered" if finding.recovered else "active"
+            rate = f"{finding.count}/{finding.ran} ({finding.commits})"
             lines.append(
                 f"| {_cell(finding.workflow)} | {_cell(finding.branch)} | "
                 f"{_counts(finding.conclusions, code=True)} | {_counts(finding.steps)} | "
-                f"{finding.count} ({finding.commits}) | {latest} | {status} | {example} |"
+                f"{rate} | {latest} | {status} | {example} |"
             )
         if tally.unchecked:
             lines.extend(

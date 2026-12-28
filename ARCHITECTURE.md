@@ -831,7 +831,7 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   per model (`llm_lanes[...].reasoning`), which the route expresses through `reasoning_controls`
   (e.g. NVIDIA DeepSeek v4.1's thinking switch); models without an entry keep their provider
   default. A reply that stops at its output limit (`finish_reason: length`) is never stored: it is
-  `output_budget_exhausted`, counted, and uses up that route's turn without cooling the route. `llm-budget-monitor.yml`
+  `output_budget_exhausted`, counted, and uses up that route's turn without cooling the route. The daily `llm-reports.yml`
   turns those counts, empty/invalid JSON, own-rate 429s and oversized inputs -- plus `usage_today`
   (per lane/route output percentiles, reservation, slow calls, from the per-day `attempt_usage`
   cells each completion folds its calls into; reservation findings only on routes with a `tpm`/`tpd`
@@ -1064,7 +1064,7 @@ whole pass over their queues has changed nothing, until the set of down models c
 arrives during the longer wait gets its backups at the next sweep.
 
 `/v2/stats?health=1` is the bounded categorized health view used by the daily
-`llm-worker-health-report.yml` workflow (`scripts/llm_worker_health.py`). It reuses the same
+`llm-reports.yml` workflow (`scripts/llm_worker_health.py`). It reuses the same
 snapshot, route inventory and today's failure cells: each catalog route is classified as healthy,
 backoff (route gone, rate-limit or capacity buffer, account/health/authority pause), exhausted
 (daily or provider-pool quota), paused (operator route/provider pause), stood down (`rpd: 0`),
@@ -1267,7 +1267,7 @@ a rate-quota limit is never read as a request-size bound. `POST /v2/routes:unblo
 and each claim reports the queued jobs it read that no route would take
 (`no_eligible_route` in the claim diagnostics and the `scheduled_claim` log; cloud batch jobs
 are not counted). `GET /v2/stats?no_route=1` scans every queued job and states why each route
-refuses the unroutable ones; `.github/workflows/llm-no-route-report.yml` publishes it daily as
+refuses the unroutable ones; `.github/workflows/llm-reports.yml` publishes it daily as
 one rolling issue.
 In a `per_model` lane, a job that names more than one model stays on the first and uses the others
 only while none of the first model's routes can take it (route health cooling, or excluded for that
