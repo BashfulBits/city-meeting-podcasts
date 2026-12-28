@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Kaggle dispatch timeout and cancellation cleanup.** `kaggle_dispatch.dispatch` now parses each
+  source's record file once per dispatch (trimming large fields unused by transcription selection),
+  stops selecting after 20 minutes so it can push what it has before the 45-minute workflow limit,
+  and releases already-claimed leases on cancellation (including `SIGTERM`).
+
 - Flip 4 remaining `evals/judge/decision/gold.json` verdicts from `true` to `false` where the
   underlying item contradicts the `prompt_version="2"` rubric (follow-up to #3711):
   - `decision-36c740608c97-supported` (informal direction request, no vote)
