@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **The dispatch Worker stops over-reading its queue.** Finding a model's next jobs read a full
+  page from every group naming it. It now reads about one page. The queue breakdown in
+  `/v2/stats` is rebuilt every ten minutes, not on every call, and each call logs its rows read.
+
 - **Roster cross-check against roll calls.** Members who attend recent meetings but are missing
   from a city's roster source are added to the membership roster and reported by the daily audit
   (`roster-mismatch`). Roll calls already on stored meetings are now recorded in the roster ledger.
