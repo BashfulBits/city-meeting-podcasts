@@ -57,23 +57,28 @@ def test_only_a_packet_declared_splittable_is_splittable():
     assert splittable({}) is False
 
 
-def test_answered_items_counts_distinct_judge_answers():
+def test_answered_items_counts_only_ids_that_were_asked():
     from citypods.compute.base import JobResult
     from citypods.compute.llm import _answered_items
     from citypods.judging.backends import JUDGE_REQUEST_CONTRACT, ensure_contract
 
     ensure_contract()
+    # Three items asked. "q9" and the made-up id were not.
     content = (
-        '{"checks": [{"id": "a", "verdict": true, "reason": "r"}],'
-        ' "grades": [{"id": "b", "level": 2, "reason": "r"}], "picks": []}'
+        '{"checks": [{"id": "q1", "verdict": true, "reason": "r"},'
+        ' {"id": "q9", "verdict": true, "reason": "r"}],'
+        ' "grades": [{"id": "q2", "level": 2, "reason": "r"},'
+        ' {"id": "other", "level": 1, "reason": "r"}], "picks": []}'
     )
     result = JobResult(
         task="judge", recipe_hash="r", output={"choices": [{"message": {"content": content}}]}
     )
 
-    assert _answered_items(JUDGE_REQUEST_CONTRACT, result) == 2
-    # No contract, an unreadable reply or a failure has no count.
-    assert _answered_items(None, result) is None
-    assert _answered_items(JUDGE_REQUEST_CONTRACT, ValueError("failed")) is None
+    assert _answered_items(JUDGE_REQUEST_CONTRACT, result, 3) == 2
+    # No numbered contract, no packet size, an unreadable reply or a failure has no count.
+    assert _answered_items(None, result, 3) is None
+    assert _answered_items("judge-answers-v4", result, 3) is None
+    assert _answered_items(JUDGE_REQUEST_CONTRACT, result, None) is None
+    assert _answered_items(JUDGE_REQUEST_CONTRACT, ValueError("failed"), 3) is None
     broken = JobResult(task="judge", recipe_hash="r", output={})
-    assert _answered_items(JUDGE_REQUEST_CONTRACT, broken) is None
+    assert _answered_items(JUDGE_REQUEST_CONTRACT, broken, 3) is None

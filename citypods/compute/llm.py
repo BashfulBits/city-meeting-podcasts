@@ -595,19 +595,25 @@ def _dispatched_failure_diagnostic(
     return diagnostic
 
 
-def _answered_items(structured_output: str | None, result: Any) -> int | None:
-    """How many of a packet's items a completed reply answered (review/78 §9.4).
+def _answered_items(structured_output: str | None, result: Any, items: Any) -> int | None:
+    """How many of a packet's ``items`` a completed reply answered (review/78 §9.4).
 
-    Only contracts whose reply is a list of ``answers`` keyed by id have a count; every other
-    result, and any reply that cannot be re-read, gives ``None``.
+    Only a judge request that numbers its items ``q1`` to ``qN`` has a count, because only there
+    can an id that was never asked be told apart. Every other result, a packet of unknown size and
+    any reply that cannot be re-read give ``None``.
     """
-    if not structured_output or not isinstance(result, JobResult):
+    from citypods.judging.backends import JUDGE_REQUEST_CONTRACT
+
+    if structured_output != JUDGE_REQUEST_CONTRACT or not isinstance(result, JobResult):
+        return None
+    if not isinstance(items, int):
         return None
     try:
         content = result.output["choices"][0]["message"]["content"]
         parsed = parse_structured_json(content, context="outcome record")
         answers = getattr(response_model(structured_output).model_validate(parsed), "answers", None)
-        return None if answers is None else len({answer.id for answer in answers})
+        asked = {f"q{number}" for number in range(1, items + 1)}
+        return None if answers is None else len(asked & {answer.id for answer in answers})
     except Exception:  # noqa: BLE001 -- a count in a record is never worth failing a poll
         return None
 
@@ -3063,7 +3069,9 @@ class LiteLLMBackend(Backend):
                 )
             rows.append(
                 outcome_row(
-                    answered_items=_answered_items(handle.structured_output, value),
+                    answered_items=_answered_items(
+                        handle.structured_output, value, (packet or {}).get("items")
+                    ),
                     recipe_hash=handle.recipe_hash,
                     job_id=handle.ref,
                     result=outcome,
