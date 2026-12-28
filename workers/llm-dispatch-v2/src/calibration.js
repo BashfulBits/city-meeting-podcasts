@@ -194,8 +194,10 @@ export function inputSizeRefusal(
     return "learned_rejected_size";
   }
   const tpm = Number(route?.tpm);
-  // Burst credit above tpm is only usable with a tokenizer count; uncounted jobs cap at tpm.
-  const quotaCap = !counted && Number.isFinite(tpm) && tpm > 0 ? tpm : Number.POSITIVE_INFINITY;
+  // Burst credit above tpm needs an exact size: a tokenizer count, or a provider that admits on
+  // the estimate itself. Other uncounted jobs cap at tpm.
+  const quotaCap = !counted && !route?.admits_on_estimate && Number.isFinite(tpm) && tpm > 0
+    ? tpm : Number.POSITIVE_INFINITY;
   const ceiling = Math.min(
     hardInputCeilingLimit(route, { tolerant, reasoningLevel, outputReserve }),
     quotaCap

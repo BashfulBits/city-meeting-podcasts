@@ -5,11 +5,13 @@ import RESERVATIONS from "../src/ingress_reservations.json" with { type: "json" 
 import {
   backupModelsActive,
   countedInputRatio,
+  countedInputTokens,
   withoutTokenCounts,
   modelForRouteId,
   modelsForJob,
   routesEligibleFor,
 } from "../src/routes.js";
+import { inputSizeRefusal } from "../src/calibration.js";
 
 // Native Mistral (Codestral-only, account-tier restricted and monthly metered) was removed from the
 // catalog on 2026-09-30. A `mistral/*` model name may still be served by another provider's route.
@@ -798,4 +800,24 @@ test("an untried route that is too small does not hold back a timed-out route's 
     (route) => ({ route, skipSizeGate: true }));
   assert.ok(eligible.some((route) => route.route_id === "big-a"),
     "the only route the job fits must stay eligible");
+});
+
+test("a route that admits on the estimate is sized at chars/4, whatever the token count", () => {
+  const limits = {
+    model_aliases: {}, model_routes_map: { "acme/decide": ["decide-a"] },
+    routes_by_id: { "decide-a": { model: "acme/decide", admits_on_estimate: true } },
+  };
+  const job = { input_token_estimate: 1000,
+    policy_json: JSON.stringify({ input_tokens_by_model: { "acme/decide": 800 } }) };
+  assert.equal(countedInputTokens(job, { route_id: "decide-a" }, limits), null);
+  delete limits.routes_by_id["decide-a"].admits_on_estimate;
+  assert.equal(countedInputTokens(job, { route_id: "decide-a" }, limits), 800);
+});
+
+test("only an exactly sized request may use burst credit above tpm", () => {
+  const route = { tpm: 45000, burst_tokens: 49000, hard_input_ceiling: 49000,
+    input_context_limit: 262144 };
+  const sized = { inputRatio: 1, admitRatio: 1 };
+  assert.equal(inputSizeRefusal(route, 47000, sized), "over_input_ceiling");
+  assert.equal(inputSizeRefusal({ ...route, admits_on_estimate: true }, 47000, sized), null);
 });

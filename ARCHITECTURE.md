@@ -1985,8 +1985,11 @@ same shadow state; JEV's route and family entry stay for its stored judgments. A
 shape, `decisions`, reads the same `payload.systemone` the producer already sends and posts
 `{model, input, questions}` to `/v1beta/decisions` (`x-goog-api-key`; AI Gateway path
 `…/google-ai-studio/v1beta/decisions`) on routes `gemini_decision_1_primary` / `_secondary` (the
-existing two Gemini keys, `output_context_limit: 1`, `hard_input_ceiling` 45,000 = 90% of the
-published 50,000 TPM). It maps question keys to Google's `[A-Za-z0-9_-]{1,64}` charset and back,
+existing two Gemini keys, `output_context_limit: 1`). Google admits a Decision request on its
+characters / 4, not its real tokens, so these routes set `admits_on_estimate`: the Worker ignores
+tokenizer counts and learned ratios for them, the judge packer sizes in characters / 4, and one
+request may use 49,000 of the published 50,000 a minute (`hard_input_ceiling`, `burst_tokens`)
+while calls sharing a minute are held to 45,000. It maps question keys to Google's `[A-Za-z0-9_-]{1,64}` charset and back,
 drops `criteria` from `noul`, and reads `total_input_tokens`. Shapes may define `authHeaders`,
 `normalizeReply` and `normalizeStatus`; `decisions` uses the last to report a quota 400 as 429 so it
 takes the rate path, while `classifyDecisions400` makes a safety block `content_policy_violation`
