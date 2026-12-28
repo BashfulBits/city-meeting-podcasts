@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Workflow caches are no longer crowded out by build state.** Deploy and search save a
+  build-state cache at most every six hours instead of on every run.
+
 - **The daily audit reads chapter tags concurrently.** One storage read at a time across
   about 18,000 recordings was nearly the whole run. The audit log now shows where time goes.
 
