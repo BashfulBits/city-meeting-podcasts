@@ -77,7 +77,7 @@ from citypods.media import (
     SourceCache,
     probe_hosted_audio_duration_seconds,
 )
-from citypods.membership import sync_city_membership
+from citypods.membership import backfill_roll_calls, sync_city_membership
 from citypods.models import (
     DEFAULT_FULL_ARTIFACT_EPISODES,
     DEFAULT_METADATA_RETENTION_EPISODES,
@@ -424,6 +424,18 @@ class SourcePipeline:
                 flush=True,
             )
 
+    def _backfill_roll_calls(self, city: City, records: dict) -> None:
+        """Best-effort copy of stored minutes roll calls into the city's membership ledger."""
+        if not self.persist_records or self.ctx.dry_run or self.ctx.storage is None:
+            return
+        entity = city.city_entity or city.slug
+        try:
+            added = backfill_roll_calls(self.state_dir, entity, records)
+            if added:
+                print(f"[enrich] roll calls recorded entity={entity} added={added}", flush=True)
+        except Exception as exc:  # noqa: BLE001 — membership is additive and best-effort
+            print(f"[enrich] roll calls failed entity={entity} error={exc}", flush=True)
+
     def _refresh_meta(
         self,
         key: str,
@@ -529,6 +541,7 @@ class SourcePipeline:
         provider = get_provider(city.provider)
         self._sync_membership(city)
         persisted = load_records(self.state_dir, key)
+        self._backfill_roll_calls(city, persisted)
         # Snapshot BEFORE any stage below can touch it — see ``agenda_link_baseline``'s docstring
         # at __init__. `enrich()` calls `fetch_merge` at most once per source per run (cache-guarded
         # by `self._cache`), so this always reflects the state this run actually started from.
