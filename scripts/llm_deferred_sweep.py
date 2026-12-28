@@ -34,6 +34,7 @@ from pathlib import Path
 from citypods.compute.base import InferenceJob, JobHandle, JobResult
 from citypods.compute.llm import (
     _WORKER_BATCH_LIMIT,
+    DAILY_QUOTA_ERROR,
     LiteLLMBackend,
     LLMBackendConfig,
     LLMDispatchMissingError,
@@ -436,6 +437,9 @@ def main(argv: list[str] | None = None) -> int:
     # and no later run picks it up on its own, so a sweep that reports success while silently
     # dropping submissions is the same defect the producer lanes were just fixed for.
     submit_failed = 0
+    # The subset refused because the Worker's Durable Object free-tier day was used up. It resets
+    # at 00:00 UTC and a later sweep submits the same records, so it is not a fault to act on.
+    submit_deferred_on_quota = 0
     # Records retired because the Worker says this record can never be admitted (its own policy
     # capsule names a purpose/model the lane registry has since changed). Retiring is not a
     # submission failure: nothing is left to retry, and the producer re-plans the item under the
@@ -730,6 +734,9 @@ def main(argv: list[str] | None = None) -> int:
                             f"record ({result.reason}); marker writes={discarded}",
                             file=sys.stderr,
                         )
+                    elif isinstance(result, Exception) and DAILY_QUOTA_ERROR in str(result):
+                        # Deferred, not failed: the record stays pending for a later sweep.
+                        submit_deferred_on_quota += 1
                     elif isinstance(result, Exception):
                         failed += 1
                         submit_failed += 1
@@ -921,6 +928,12 @@ def main(argv: list[str] | None = None) -> int:
         )
     if stop_state.requested:
         print("llm-deferred-sweep: graceful stop requested; finished work has been persisted")
+    if submit_deferred_on_quota:
+        print(
+            f"::warning title=LLM submissions deferred::{submit_deferred_on_quota} record(s) were "
+            "not submitted because the dispatch Worker's daily Durable Object allowance is used "
+            "up. They stay pending for a later sweep."
+        )
     if submit_failed:
         # Everything above is already persisted -- resolved work is never lost -- but the run must
         # not report success while some of its records were never queued. They stay pending, so a
