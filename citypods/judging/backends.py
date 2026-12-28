@@ -1031,7 +1031,7 @@ def _shortened_answer(answers: Sequence[Any], packet: Packet, item: Item) -> Any
         answer
         for answer in answers
         if answer.id not in asked
-        and getattr(answer, field_name) is not None
+        and getattr(answer, field_name, None) is not None
         and [qid for qid in rivals if _shortens(answer.id, qid)] == [item.qid]
     ]
     return hits[0] if len({getattr(answer, field_name) for answer in hits}) == 1 else None

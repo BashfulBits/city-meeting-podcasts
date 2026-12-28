@@ -1964,12 +1964,15 @@ evidence is checked mechanically (`quote_valid`; false rows are kept but ignored
 per-pass parsed transcript cache retains eight episodes in memory and spills older snapshots to
 private temporary storage; the existing quote-check read budget remains unchanged. 2% of
 subjects are also re-asked, worded differently, as stability probes. New chat packets request the
-typed `judge-answers-v4` reply contract: one list per value field (`verdicts`, `levels`, `choices`),
-each entry requiring its field. A union of per-kind objects left Nemotron unable to answer `choose`,
+typed `judge-answers-v5` reply contract: one list per value field (`checks`, `grades`, `picks`),
+each entry requiring its field, over items numbered `q1`, `q2` in the packet's order. A union of per-kind objects left Nemotron unable to answer `choose`,
 and one flat object with optional fields had it writing `verdict` for `grade` and `choose`
 (review/78 §9.1). An entry that fails its list's rules, or an id answered two ways, is dropped and
-asked again; the rest of the reply is kept. Historical v1 to v3 replies remain readable. Chat packet
-request revision 5 prevents a newly planned packet from reusing an older completed result; it does
+asked again; the rest of the reply is kept. Historical v1 to v4 replies remain readable, and there
+a shortened item id counts when only one question in the packet can be meant. The list names sort in
+this order on purpose: the request is serialized with sorted keys, a guided decoder writes lists in
+schema order, and the free-text list must not come first. Chat packet
+request revision 6 (which also puts the item order in the packet's identity) prevents a newly planned packet from reusing an older completed result; it does
 not invalidate stored judgments or existing pending pointers, and JEV identities do not change.
 `scripts/eval_judge_contract.py` validates the frozen input set with local direct provider calls,
 compiled schema shaping and the real parser; raw replies and quote checks are separate evidence.

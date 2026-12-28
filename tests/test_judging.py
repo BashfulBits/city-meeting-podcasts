@@ -686,7 +686,7 @@ def test_an_array_reply_keeps_its_good_answers_and_drops_conflicts():
         }
     )
     assert sorted(answer.id for answer in reply.answers) == ["c", "g", "v"]
-    for empty in ({"checks": [], "grades": [], "choices": []}, {"answers": []}):
+    for empty in ({"checks": [], "grades": [], "picks": []}, {"answers": []}):
         with pytest.raises(ValueError):
             contract.model_validate(empty)
 
@@ -913,6 +913,15 @@ def test_a_v4_reply_to_a_request_already_sent_is_still_read():
         ("supported", True),
         ("usefulness", 1),
     ]
+
+
+def test_a_shortened_id_in_a_v3_reply_skips_answers_of_another_kind():
+    ensure_contract()
+    packet = _numbered_packet()
+    content = {"answers": [{"id": "a" * 8, "kind": "grade", "reason": "e", "level": 1}]}
+    backend = ChatJudgeBackend(max_total_tokens=1, max_items=3)
+    rows = backend.parse(packet, {"choices": [{"message": {"content": json.dumps(content)}}]})
+    assert [(row["question_id"], row["value"]) for _, row in rows] == [("usefulness", 1)]
 
 
 # ---- ledger ------------------------------------------------------------------------------------
