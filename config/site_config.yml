@@ -201,7 +201,7 @@ llm_lanes:
     # model in `models` or `backup_models` stay reusable.
     models:
       - "nvidia/nemotron-3-ultra-550b-a55b:free"
-      - "tencent/hy3"
+      - "hy4.1-flash"
       - "gemini/gemini-3.1-flash-lite"
     # Ultra reasoning off on all three legs (each route declares its own `off` switch). Golden set
     # 2026-11-15 (review/58 section 12.5, #2689): F1 0.749 / 0.825, valid 100% / 100%, 0 of 56
@@ -217,7 +217,7 @@ llm_lanes:
     # Lite is not a fallback here: it is weaker on this task and better used as the locator's
     # primary. Dropping it re-dispatches the agenda artifacts it produced (approved backfill).
     backup_models:
-      - "tencent/hy3"
+      - "hy4.1-flash"
       - "gemini/gemini-3.1-flash-lite"
     backup_after_attempts: 12
     # Reservation ratio (review/58 section 12.11) = the jobs/day reserved and tested in #2677.
@@ -486,6 +486,7 @@ llm_families:
   # anchor it takes the Google-produced entries, whose sibling is then Nemotron (review/58 12.9).
   "perplexity/pplx-decider-v1.3": qwen
   "tencent/hy3": tencent
+  "hy4.1-flash": tencent
   # review/62 chapter-titles lane. Particle's base model is not published, so it is its own family.
   "particle-ai/particle-1": particle
   "openai/gpt-6-astra": unverified-beatapi-gpt

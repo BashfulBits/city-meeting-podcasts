@@ -69,6 +69,11 @@ tokenizers:
     revision: a960ebc3da325ba167f069f76c41eb62c9280d22
     overhead: 227
     models: [tencent/hy3]
+  hy4.1:
+    repo: tencent/Hy4.1-flash
+    revision: e08355106a4203e212bc512c809912a28d2509ff
+    overhead: 256 # not measured
+    models: [hy4.1-flash]
   minimax:
     repo: MiniMaxAI/MiniMax-M3.1-Flash
     revision: ce7f4df87d2e05262f5775f373dac4772f134041

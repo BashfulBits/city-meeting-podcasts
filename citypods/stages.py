@@ -11421,6 +11421,7 @@ class AgendaChapterCandidatesStage(LLMProducerStage):
             AGENDA_BACKUP_MODELS,
             AGENDA_PRODUCTION_MODEL,
             AGENDA_PRODUCTION_MODELS,
+            AGENDA_REUSABLE_MODELS,
         )
         from citypods.compute.base import JobHandle, JobResult
         from citypods.compute.llm import dispatch_job_batch
@@ -11533,7 +11534,7 @@ class AgendaChapterCandidatesStage(LLMProducerStage):
             # _mark_stage_complete would then re-stamp it under the fresh fingerprint --
             # permanently laundering stale output as current.
             is_current_artifact = agenda_status == "not_applicable" or (
-                raw_agenda.get("model") in {*AGENDA_PRODUCTION_MODELS, *AGENDA_BACKUP_MODELS}
+                raw_agenda.get("model") in AGENDA_REUSABLE_MODELS
                 and raw_agenda.get("pipeline_version") == CHAPTER_AGENDA_PIPELINE_VERSION
             )
             if agenda_status in {"completed", "accepted", "not_applicable"} and is_current_artifact:
@@ -13554,10 +13555,10 @@ def episode_needs_chapter_agenda(ep: Episode) -> bool:
         return True
     if status == "not_applicable":
         return False
-    from citypods.chapter_titles import AGENDA_BACKUP_MODELS, AGENDA_PRODUCTION_MODELS
+    from citypods.chapter_titles import AGENDA_REUSABLE_MODELS
 
     is_current_artifact = (
-        raw_agenda.get("model") in {*AGENDA_PRODUCTION_MODELS, *AGENDA_BACKUP_MODELS}
+        raw_agenda.get("model") in AGENDA_REUSABLE_MODELS
         and raw_agenda.get("pipeline_version") == CHAPTER_AGENDA_PIPELINE_VERSION
     )
     return not is_current_artifact

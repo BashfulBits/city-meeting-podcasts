@@ -49,6 +49,14 @@ AGENDA_PRODUCTION_MODEL = _AGENDA_LANE.primary_model
 AGENDA_PRODUCTION_MODELS = _AGENDA_LANE.models
 AGENDA_BACKUP_MODELS = _AGENDA_LANE.backup_models
 AGENDA_BACKUP_AFTER_ATTEMPTS = _AGENDA_LANE.backup_after_attempts
+# Left the lane, but what they produced is still current: without this, dropping a model would
+# re-extract every agenda it had done. tencent/hy3: OrcaRouter withdrew its free route 2026-12-28.
+AGENDA_RETIRED_REUSABLE_MODELS: tuple[str, ...] = ("tencent/hy3",)
+AGENDA_REUSABLE_MODELS = (
+    *AGENDA_PRODUCTION_MODELS,
+    *AGENDA_BACKUP_MODELS,
+    *AGENDA_RETIRED_REUSABLE_MODELS,
+)
 
 # The 30-episode benchmark that qualified Nemotron as AGENDA_PRODUCTION_MODEL (see the lane's own
 # comment in site_config.yml) ran at max_tokens=32768 to get 97% valid JSON; every primary/backup

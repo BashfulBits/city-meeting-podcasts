@@ -26,12 +26,12 @@ def test_agenda_job_is_pinned_and_idempotent():
     # A same-priority pool; Nemotron stays first because it alone is in the recipe hash.
     assert first.inputs["llm_policy"].allowed_models == (
         "nvidia/nemotron-3-ultra-550b-a55b:free",
-        "tencent/hy3",
+        "hy4.1-flash",
         "gemini/gemini-3.1-flash-lite",
     )
     # Repeated as backups only for the Worker's extended retry budget (see site_config.yml).
     assert first.inputs["llm_policy"].backup_models == (
-        "tencent/hy3",
+        "hy4.1-flash",
         "gemini/gemini-3.1-flash-lite",
     )
     assert first.inputs["llm_policy"].backup_after_attempts == 12
