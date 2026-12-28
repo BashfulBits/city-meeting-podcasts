@@ -2710,9 +2710,11 @@ export class LLMSchedulerDO extends DurableObjectBase {
    * Operator repair: clear one route's stored blocked_until cooldown (legacy or packed ledger).
    * The route health ladder entry keeps its rung and failure counts, but a running cooldown ends
    * now so the route takes its single half-open probe and its first success resets the ladder
-   * and every backoff signal. No job, quota or config changes.
+   * and every backoff signal. No job or config changes. `clearDailyCount` also zeroes the route's
+   * daily request count, for a day marked spent that the provider did not spend; if it was spent,
+   * the next 429 marks it again.
    */
-  async unblockRoute(routeId, now = Date.now(), { clearInputLimit = false } = {}) {
+  async unblockRoute(routeId, now = Date.now(), { clearInputLimit = false, clearDailyCount = false } = {}) {
     const invalid = this._validatePauseTarget("route", routeId);
     if (invalid) return { ok: false, error: "unknown_target", detail: invalid };
     return this._transactionSync(() => {
@@ -2729,6 +2731,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
           routeId
         ));
       }
+      const dailyCount = Number(this._routeRow(routeId)?.rpd_count) || 0;
+      if (clearDailyCount && dailyCount > 0) this._updateRoute(routeId, { rpd_count: 0 });
       let releasedHealthCooldown = false;
       const health = this._routeHealth();
       const entry = health[routeId];
@@ -2744,6 +2748,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         previous_blocked_until: previous || null,
         released_health_cooldown: releasedHealthCooldown,
         cleared_input_rejected_min: clearInputLimit && rejectedMin > 0 ? rejectedMin : null,
+        cleared_rpd_count: clearDailyCount && dailyCount > 0 ? dailyCount : null,
       };
       console.info(JSON.stringify({ event: "route_unblock", ...result, now }));
       return result;

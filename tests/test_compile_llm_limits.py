@@ -55,6 +55,18 @@ def test_default_compile_never_touches_the_network(monkeypatch):
     assert "gemini/gemini-3-flash-preview" in compiled["model_routes_map"]
 
 
+def test_worker_routes_inherit_the_provider_daily_reset_timezone():
+    """A null route timezone reads as UTC in the Worker, which moves Gemini's quota day."""
+    compiled = compile_llm_limits.compile_limits()
+    worker = compile_llm_limits._worker_catalog(compiled)
+
+    for route_id, route in worker["routes_by_id"].items():
+        provider = worker["providers"][route["provider"]]
+        assert route["reset_timezone"] == provider.get("reset_timezone", "UTC"), route_id
+    gemini = worker["routes_by_id"]["gemini_3_1_flash_lite_primary"]
+    assert gemini["reset_timezone"] == "America/Los_Angeles"
+
+
 def test_worker_catalog_omits_duplicate_and_non_worker_route_data():
     compiled = compile_llm_limits.compile_limits()
     worker = compile_llm_limits._worker_catalog(compiled)

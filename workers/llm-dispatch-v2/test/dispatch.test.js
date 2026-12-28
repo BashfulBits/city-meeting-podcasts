@@ -5631,6 +5631,19 @@ test("unblockRoute can also drop a wrongly learned input-size refusal", async ()
   assert.equal(stored(), 0);
 });
 
+test("unblockRoute clears a wrongly spent daily count only when asked", async () => {
+  const { coordinator, sql } = makeCoordinator();
+  const now = Date.now();
+  sql.exec("INSERT INTO routes (route_id, rpd_count, rpd_day_key) VALUES ('route-a', 500, '2026-12-28')");
+  const stored = () => [...sql.exec("SELECT rpd_count AS n FROM routes WHERE route_id = 'route-a'")][0].n;
+  const kept = await coordinator.unblockRoute("route-a", now);
+  assert.equal(kept.cleared_rpd_count, null);
+  assert.equal(stored(), 500);
+  const cleared = await coordinator.unblockRoute("route-a", now, { clearDailyCount: true });
+  assert.equal(cleared.cleared_rpd_count, 500);
+  assert.equal(stored(), 0);
+});
+
 test("a queued job that no route will take is reported in the claim diagnostics", async () => {
   const { coordinator, sql } = makeCoordinator({ COUNTED_ADMISSION: "1" });
   const model = "gemini/gemini-flash-lite";

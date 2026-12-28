@@ -700,6 +700,12 @@ def _worker_catalog(compiled: dict[str, Any]) -> dict[str, Any]:
         provider: {key: config[key] for key in _WORKER_PROVIDER_FIELDS if key in config}
         for provider, config in compiled.get("providers", {}).items()
     }
+    # The Worker reads the daily-quota timezone off the route. A route that names none inherits its
+    # provider's: left null it was read as UTC, so a Gemini daily 429 spent the wrong day's quota.
+    for route in worker_routes.values():
+        route["reset_timezone"] = route.get("reset_timezone") or providers.get(
+            route.get("provider"), {}
+        ).get("reset_timezone", "UTC")
     worker_aliases = dict(compiled.get("model_aliases", {}))
     for selector, canonical_model in _worker_legacy_model_map(routes).items():
         worker_aliases.setdefault(selector, canonical_model)
