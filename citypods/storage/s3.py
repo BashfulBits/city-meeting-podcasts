@@ -232,8 +232,17 @@ class S3CompatibleStorage:
 
     def _new_client(self, *, config=None):
         import boto3
+        from botocore.config import Config
 
-        return boto3.client("s3", config=config, **self._client_options)
+        # Only validate response checksums when a call asks for one. By default botocore wraps the
+        # body of any response that carries an ``x-amz-checksum-*`` header in a streaming checksum
+        # reader -- including a 5xx error from B2/R2 -- and then crashes parsing it
+        # (``'StreamingChecksumBody' object has no attribute 'strip'``). That crash happens before
+        # botocore's own retries and hides the real status and error code.
+        base = Config(response_checksum_validation="when_required")
+        if config is not None:
+            base = base.merge(config)
+        return boto3.client("s3", config=base, **self._client_options)
 
     def _client_with_deadline_timeout(self, remaining_seconds: float):
         """Return a cached client whose socket timeout cannot outlive a sweep deadline."""
