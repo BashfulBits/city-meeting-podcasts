@@ -1,10 +1,11 @@
-name: "LLM: dispatch health report"
+name: "LLM: daily reports"
 
-# Reads the v2 dispatch Worker's read-only categorized health view (GET /v2/stats?health=1) and
-# keeps one rolling issue with route categories, stuck queued lanes, empty-claim diagnostics,
-# expired leases, today's failures and prioritized remediation actions. The Worker report reuses
-# the bounded stats snapshot and route inventory instead of scanning retained job history, and
-# this workflow never changes Worker or provider state.
+# The three read-only reports on the v2 dispatch Worker. Each keeps one rolling issue, opened when
+# it has findings and closed when it has none; none of them changes Worker or config state.
+#   no-route  queued jobs that no route would take, with each route's reason
+#   budget    the previous complete UTC day's output-limit, empty-JSON, token-rate and oversized
+#             failures, with the config key that would correct each
+#   health    route categories, stuck lanes, empty claims, expired leases and today's failures
 on:
   schedule:
     - cron: "17 6 * * *" # daily at 06:17 UTC
@@ -15,13 +16,31 @@ permissions:
   issues: write
 
 concurrency:
-  group: llm-worker-health-report
+  group: llm-reports
   cancel-in-progress: false
 
 jobs:
   report:
+    name: ${{ matrix.report }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    strategy:
+      # One report failing must not stop the others.
+      fail-fast: false
+      matrix:
+        include:
+          - report: no-route
+            script: scripts/llm_no_route_report.py
+            title: LLM jobs with no route
+            closed: Every queued job has a route.
+          - report: budget
+            script: scripts/llm_budget_monitor.py
+            title: LLM token-budget monitor
+            closed: No token-budget findings on the previous UTC day.
+          - report: health
+            script: scripts/llm_worker_health.py
+            title: LLM dispatch Worker health
+            closed: No actionable Worker health findings.
     env:
       LLM_DISPATCH_V2_URL: ${{ secrets.LLM_DISPATCH_V2_URL }}
       LLM_DISPATCH_V2_AUTH_TOKEN: ${{ secrets.LLM_DISPATCH_V2_AUTH_TOKEN }}
@@ -43,31 +62,31 @@ jobs:
       - name: Build report
         id: report
         shell: bash
+        env:
+          SCRIPT: ${{ matrix.script }}
         run: |
-          python scripts/llm_worker_health.py --out worker-health | tee "$GITHUB_STEP_SUMMARY"
-          echo "has_findings=$(cat worker-health/has_findings)" >> "$GITHUB_OUTPUT"
+          python "$SCRIPT" --out report | tee "$GITHUB_STEP_SUMMARY"
+          echo "has_findings=$(cat report/has_findings)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: worker-health
-          path: |
-            worker-health/report.md
-            worker-health/report.json
-            worker-health/has_findings
+          name: llm-report-${{ matrix.report }}
+          path: report/
           retention-days: 14
 
       - name: Open, update or close the rolling issue
         env:
           GH_TOKEN: ${{ github.token }}
           HAS_FINDINGS: ${{ steps.report.outputs.has_findings }}
+          TITLE: ${{ matrix.title }}
+          CLOSED_COMMENT: ${{ matrix.closed }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          TITLE="LLM dispatch Worker health"
           existing=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
-            --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n1)
+            --jq ".[] | select(.title == env.TITLE) | .number" | head -n1)
           if [ "$HAS_FINDINGS" = "true" ]; then
-            { cat worker-health/report.md; echo; echo "Run: $RUN_URL"; } > body.md
+            { cat report/report.md; echo; echo "Run: $RUN_URL"; } > body.md
             if [ -n "$existing" ]; then
               gh issue edit "$existing" --body-file body.md
             else
@@ -75,9 +94,10 @@ jobs:
             fi
           elif [ "$HAS_FINDINGS" = "false" ]; then
             if [ -n "$existing" ]; then
-              gh issue close "$existing" --comment "No actionable Worker health findings. Run: $RUN_URL"
+              gh issue close "$existing" --comment "$CLOSED_COMMENT Run: $RUN_URL"
             fi
           else
+            # A missing answer must not close an issue.
             echo "Unexpected HAS_FINDINGS value: '$HAS_FINDINGS'" >&2
             exit 1
           fi

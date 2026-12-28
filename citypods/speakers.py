@@ -913,7 +913,11 @@ def public_turn(turn: Mapping[str, Any]) -> dict[str, Any]:
 def _save_json(path: Path, value: Mapping[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(json.dumps(dict(value), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    # Streamed, not built as one string: the turn-evidence ledger holds every turn's embedding,
+    # and `json.dumps` of it added several GiB at the end of a diarize run, which lost the runner.
+    with temporary.open("w", encoding="utf-8") as handle:
+        json.dump(dict(value), handle, indent=2, sort_keys=True)
+        handle.write("\n")
     temporary.replace(path)
 
 
