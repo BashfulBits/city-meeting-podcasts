@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **`chapter-agenda` uses Hy4.1 Flash in place of Hy3.** OrcaRouter withdrew the free
+  `tencent/hy3` route. BeatAPI's free `hy4.1-flash` (both accounts) takes its place as spill
+  capacity. Agenda results Hy3 already produced stay current.
+
 - **Recordings that no longer exist are no longer retried as throttled.** Granicus's archive
   answers 403 for a missing file; such a recording is now marked missing.
 
