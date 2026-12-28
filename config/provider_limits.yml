@@ -1828,9 +1828,10 @@ routes:
     upstream_model: hy4.1-flash-free
     account_id: primary
     input_context_limit: 128000
-    # Verified 2026-12-28: reasoning alone hit 17,277 tokens (21,900 total) on holdout
-    # 8577385da9f4aa7d; 16,384 truncated before JSON finished, 32,768 returned stop + valid.
-    output_context_limit: 32768
+    # Verified 2026-12-28: all 5 long-agenda failures at 16,384 passed at 32,768 (thinking alone
+    # hit 16,561-24,033 tokens; total hit 30,354 on fddc80c2f5479eb8). Set to 65,536 (matching
+    # MAX_ROUTE_OUTPUT_TOKENS) for headroom on longer meetings.
+    output_context_limit: 65536
     structured_output_method: json_object
     structured_output_verified_on: '2026-12-28'
     rpm: 1
@@ -1848,7 +1849,7 @@ routes:
     account_id: primary
     input_context_limit: 128000
     # Same limits as beatapi_hy4_1_flash_free above (reasoning tokens share output budget).
-    output_context_limit: 32768
+    output_context_limit: 65536
     structured_output_method: json_object
     structured_output_verified_on: '2026-12-28'
     rpm: 1
