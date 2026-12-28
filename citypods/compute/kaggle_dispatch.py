@@ -13,9 +13,12 @@ import hashlib
 import json
 import os
 import random
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -143,6 +146,18 @@ def _spendable(worker: ExternalTranscribeWorker, policy, cycle: str, cli: kg.Kag
 # Extra lease probes beyond Kaggle's own item bound, like the pull workers' ``max_claims + 50``: a
 # run that finds nothing claimable cannot walk the whole queue (R2B-01).
 _PROBE_HEADROOM = 50
+# Stop choosing after this long and push what there is: the workflow job is cancelled at 45 min,
+# which also has to fit the state pull and the push.
+_SELECT_SECONDS = 20 * 60
+# Large record fields that selecting a transcription never reads (most of a source's record file).
+_SELECTION_UNUSED = (
+    "judging",
+    "generated_agenda_candidates",
+    "llm_tag_candidates",
+    "tags_llm_call_attempts",
+    "tags",
+    "generated_chapters",
+)
 
 
 def _phased_candidates(worker: ExternalTranscribeWorker, state: dict):
@@ -167,6 +182,25 @@ def _phased_candidates(worker: ExternalTranscribeWorker, state: dict):
         state["phase"], state["drained"] = name, True
         _log(f"[kaggle-dispatch] phase={name} candidates={len(items)}")
         yield from worker._ordered(items)
+
+
+def _cache_source_records(worker: ExternalTranscribeWorker) -> None:
+    """Parse each source's record file once per dispatch instead of several times per candidate.
+
+    Only for a worker that never saves records: the cached copies are trimmed."""
+    load = worker._load_source_records
+    cache: dict[str, dict] = {}
+
+    def cached(source_key: str) -> dict:
+        if source_key not in cache:
+            records = load(source_key)
+            for record in records.values():
+                for field_name in _SELECTION_UNUSED:
+                    record.pop(field_name, None)
+            cache[source_key] = records
+        return cache[source_key]
+
+    worker._load_source_records = cached
 
 
 def _abandon_all(worker: ExternalTranscribeWorker, owner: str, items) -> None:
@@ -196,6 +230,7 @@ def dispatch(
     token_for: Callable[[str, str, int], str] = kg.mint_token,
     shuffle: random.Random | None = None,
     precompute: bool | None = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> DispatchResult:
     """Plan, claim, reserve and push one run. Returns what happened; never leaves a half-run.
 
@@ -252,9 +287,21 @@ def dispatch(
     claimed: list[kg.KaggleRunItem] = []
 
     reserved = False
+    _cache_source_records(worker)
+    select_until = clock() + _SELECT_SECONDS
+    prev_term = None
+    if threading.current_thread() is threading.main_thread():
+
+        def _on_term(signum, _frame):
+            raise SystemExit(128 + signum)
+
+        prev_term = signal.signal(signal.SIGTERM, _on_term)
     try:
         for work_item in _phased_candidates(worker, phase_state):
             if len(chosen) >= settings.max_items:
+                break
+            if clock() >= select_until:
+                _log(f"[kaggle-dispatch] selection time spent; pushing {len(chosen)} items")
                 break
             try:
                 city, ep, _records = worker._episode_for(work_item)
@@ -357,9 +404,9 @@ def dispatch(
             max_inflight=policy.dispatch.max_inflight,
             cycle=cycle,
         )
-    except Exception:
-        # A claim or the reservation raised (R2 error): hand every lease already taken back instead
-        # of holding them for the TTL, and return a reservation if one was made.
+    except BaseException:
+        # A claim or the reservation raised (R2 error), or the job was cancelled: hand every lease
+        # already taken back instead of holding them for the TTL, and return any reservation.
         _abandon_all(worker, owner, claimed)
         if reserved:
             try:
@@ -367,6 +414,9 @@ def dispatch(
             except Exception as exc:  # noqa: BLE001 - the reaper returns an orphaned reservation
                 _log(f"[kaggle-dispatch] release failed for {owner}: {exc}")
         raise
+    finally:
+        if prev_term is not None:
+            signal.signal(signal.SIGTERM, prev_term)
     if not reserved:
         _abandon_all(worker, owner, claimed)
         return DispatchResult(

@@ -604,3 +604,79 @@ def test_lease_probing_is_bounded_like_the_pull_workers(tmp_path, monkeypatch):
     result = _run_dispatch(worker, _cli()[0], tmp_path, settings=settings)
     assert result.status == "no-work"
     assert len(probes) == max(worker._scan_limit(), 3 + kd._PROBE_HEADROOM) < 500
+
+
+def test_source_records_are_loaded_once_and_trimmed(tmp_path):
+    store = MemCAS()
+    worker = _Worker(store, {"a": 1.0, "b": 1.0})
+    loads = []
+
+    def load(source_key):
+        loads.append(source_key)
+        return {
+            "a": {"uid": "a", "judging": {"huge": 1}, "tags": ["x"]},
+            "b": {"uid": "b", "generated_chapters": [{"t": 0}]},
+        }
+
+    worker._load_source_records = load
+    kd._cache_source_records(worker)
+
+    first = worker._load_source_records("austin")
+    second = worker._load_source_records("austin")
+    assert loads == ["austin"]
+    assert first is second
+    assert first["a"] == {"uid": "a"}
+    assert first["b"] == {"uid": "b"}
+
+
+def test_selection_stops_at_time_budget_and_pushes_what_it_has(tmp_path):
+    store = MemCAS()
+    worker = _Worker(store, {"a": 1.0, "b": 1.0, "c": 1.0})
+    ticks = iter([0.0, 1.0, kd._SELECT_SECONDS + 1.0])
+    result = _run_dispatch(worker, _cli()[0], tmp_path, clock=lambda: next(ticks))
+    assert result.status == "pushed"
+    assert result.selected == ["austin/a"]
+
+
+def test_cancellation_releases_already_claimed_leases(tmp_path, monkeypatch):
+    store = MemCAS()
+    worker = _Worker(store, {"a": 1.0, "b": 1.0})
+    orig_admit = worker._admit_claim
+
+    def cancel_on_second(item, *, metadata, estimated_runtime_seconds):
+        if item.episode_uid == "b":
+            raise KeyboardInterrupt
+        return orig_admit(
+            item, metadata=metadata, estimated_runtime_seconds=estimated_runtime_seconds
+        )
+
+    worker._admit_claim = cancel_on_second
+    with pytest.raises(KeyboardInterrupt):
+        _run_dispatch(worker, _cli()[0], tmp_path)
+
+    lease, _ = work_leases.read_lease(store, "austin", "a")
+    assert lease is None or lease.state != "leased"
+
+
+def test_sigterm_releases_already_claimed_leases(tmp_path):
+    import os
+    import signal
+
+    store = MemCAS()
+    worker = _Worker(store, {"a": 1.0, "b": 1.0})
+    orig_admit = worker._admit_claim
+
+    def term_on_second(item, *, metadata, estimated_runtime_seconds):
+        if item.episode_uid == "b":
+            os.kill(os.getpid(), signal.SIGTERM)
+        return orig_admit(
+            item, metadata=metadata, estimated_runtime_seconds=estimated_runtime_seconds
+        )
+
+    worker._admit_claim = term_on_second
+    with pytest.raises(SystemExit) as exc_info:
+        _run_dispatch(worker, _cli()[0], tmp_path)
+
+    assert exc_info.value.code == 128 + signal.SIGTERM
+    lease, _ = work_leases.read_lease(store, "austin", "a")
+    assert lease is None or lease.state != "leased"
