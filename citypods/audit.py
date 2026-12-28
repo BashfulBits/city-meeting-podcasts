@@ -46,8 +46,10 @@ import itertools
 import json
 import math
 import re
+import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -1602,6 +1604,11 @@ def _redact_agenda_source_url(value: object) -> str:
         return "[invalid-url]"
 
 
+# Matches the S3 client's default connection pool.
+_TAG_READ_WORKERS = 10
+_SLOW_FEED_SECONDS = 30
+
+
 def check_embedded_chapters_sync(
     slug: str,
     episodes: Iterable[Episode],
@@ -1611,11 +1618,13 @@ def check_embedded_chapters_sync(
     """Verify each chaptered MP3's ID3 tag, JSON sidecar and notes TOC agree (review/62 §13.5)."""
     from citypods.embedded_chapters import audit_episode_sync
 
+    embedded = [ep for ep in episodes if getattr(ep, "embedded_audio", None)]
+    # Each recording costs a storage round trip or two, and there are tens of thousands: read them
+    # concurrently. One at a time was nearly the whole run.
+    with ThreadPoolExecutor(max_workers=_TAG_READ_WORKERS) as pool:
+        results = list(pool.map(lambda ep: audit_episode_sync(ep, storage=storage), embedded))
     findings: list[Finding] = []
-    for ep in episodes:
-        if not getattr(ep, "embedded_audio", None):
-            continue
-        issues = audit_episode_sync(ep, storage=storage)
+    for ep, issues in zip(embedded, results, strict=True):
         if issues:
             label = ep.uid or ep.guid
             findings.append(
@@ -3130,7 +3139,9 @@ def audit_all(
     stale_notes: dict[str, str] = {}
     dispositions = load_dispositions()
     listings: dict = {}
+    started = time.monotonic()
     for city in cities:
+        city_started = time.monotonic()
         src_key = source_key(city)
         if (
             unexpected_evidence_only or body_coverage_only
@@ -3239,6 +3250,8 @@ def audit_all(
         # it independently in this same sequential loop, so the last one reflects every prior
         # sibling's self-heal by the time we get here.
         records_by_source[src_key] = records
+        if (elapsed := time.monotonic() - city_started) >= _SLOW_FEED_SECONDS:
+            print(f"audit timing: {city.slug} took {elapsed:.0f}s", flush=True)
 
     if stale_notes:
         findings = [
@@ -3300,6 +3313,8 @@ def audit_all(
         if finding:
             findings.append(finding)
 
+    print(f"audit timing: feed checks {time.monotonic() - started:.0f}s", flush=True)
+    started = time.monotonic()
     cross_findings, cross_touched = reconcile_cross_source_audio(
         records_by_source,
         entity_of_source,
@@ -3369,6 +3384,7 @@ def audit_all(
     if settled_audio:
         findings.append(settled_audio)
 
+    print(f"audit timing: cross-source and enclosure checks {time.monotonic() - started:.0f}s")
     findings.extend(check_provider_error_rates(run_history))
 
     # meetings_url health — one probe per unique URL, attributed to the shortest slug so

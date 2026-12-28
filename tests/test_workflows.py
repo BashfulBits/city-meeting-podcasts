@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ast
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -1313,7 +1314,7 @@ def test_reset_backoff_workflow_exposes_targeted_hosted_filters():
     assert inputs["apply"]["type"] == "boolean"
     assert inputs["apply"]["default"] is False
 
-    reset_step = next(s for s in job["steps"] if s.get("name") == "Reset materialization backoff")
+    reset_step = next(s for s in job["steps"] if s.get("name") == "Reset materialization")
     run = reset_step["run"]
     assert 'ARGS+=(--provider "$PROVIDER")' in run
     assert 'ARGS+=(--source "$SOURCE")' in run
@@ -1479,23 +1480,58 @@ def test_duration_normalize_workflow_is_manual_bounded_and_archived():
     assert "duration-normalize/summary.json" in upload["with"]["path"]
 
 
-def test_clear_materialization_workflow_avoids_injection_and_guards_apply():
-    """CR2-GH-07/C1: `run_id` is a free-form string dispatch input; interpolating it directly
-    into `run:` shell text is a script-injection shape. MR-GH-01: `apply`/`delete_objects` mutate
-    production state and must be refused off `main`."""
-    wf, job = _job("clear-materialization.yml")
-    inputs = _on(wf)["workflow_dispatch"]["inputs"]
-    assert inputs["run_id"]["required"] is True
+def _run_reset_materialization(tmp_path, **env):
+    """Run the workflow's shell with a stand-in `python` that records the command it was given."""
+    _wf, job = _job("reset-backoff.yml")
+    step = next(s for s in job["steps"] if s.get("name") == "Reset materialization")
+    calls = tmp_path / "calls"
+    (tmp_path / "python").write_text(f'#!/bin/sh\necho "$@" > "{calls}"\n')
+    (tmp_path / "python").chmod(0o755)
+    base = dict.fromkeys(step["env"], "")
+    base |= {"MODE": "backoff", "GIT_REF": "refs/heads/main", "PATH": f"{tmp_path}:/usr/bin:/bin"}
+    result = subprocess.run(
+        ["bash", "-e", "-c", step["run"]], env=base | env, capture_output=True, text=True
+    )
+    return result.returncode, calls.read_text().split() if calls.exists() else None
 
-    step = next(s for s in job["steps"] if s.get("name") == "Clear run materializations")
-    run = step["run"]
-    assert "${{ inputs.run_id }}" not in run
+
+@pytest.mark.parametrize(
+    ("env", "command"),
+    [
+        ({"RECORD_UID": "abc"}, ["scripts/reset_materialize_backoff.py", "--uid", "abc"]),
+        (
+            {"MODE": "run", "RUN_ID": "12", "DELETE_OBJECTS_INPUT": "true", "APPLY_INPUT": "true"},
+            ["scripts/clear_run_materializations.py", "12", "--delete-objects", "--apply"],
+        ),
+    ],
+)
+def test_reset_materialization_runs_the_script_for_its_mode(tmp_path, env, command):
+    assert _run_reset_materialization(tmp_path, **env) == (0, command)
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"RUN_ID": "12"},
+        {"DELETE_OBJECTS_INPUT": "true"},
+        {"MODE": "run"},
+        {"MODE": "run", "RUN_ID": "12; id"},
+        {"MODE": "run", "RUN_ID": "12", "SOURCE": "abc"},
+        {"MODE": "run", "RUN_ID": "12", "INCLUDE_HOSTED_INPUT": "true"},
+        {"APPLY_INPUT": "true", "GIT_REF": "refs/heads/feat/x"},
+    ],
+)
+def test_reset_materialization_refuses_before_touching_state(tmp_path, env):
+    assert _run_reset_materialization(tmp_path, **env) == (1, None)
+
+
+def test_reset_materialization_never_interpolates_inputs_into_shell_text():
+    """CR2-GH-07/C1: `run_id` and the filters are free-form dispatch inputs."""
+    wf, job = _job("reset-backoff.yml")
+    step = next(s for s in job["steps"] if s.get("name") == "Reset materialization")
+    assert "${{" not in step["run"]
     assert step["env"]["RUN_ID"] == "${{ inputs.run_id }}"
-    assert step["env"]["GIT_REF"] == "${{ github.ref }}"
-    assert '"$GIT_REF" != "refs/heads/main"' in run
-    assert "ARGS+=(--apply)" in run
-    assert "ARGS+=(--delete-objects)" in run
-    assert 'python scripts/clear_run_materializations.py "${ARGS[@]}"' in run
+    assert _on(wf)["workflow_dispatch"]["inputs"]["mode"]["options"] == ["backoff", "run"]
 
 
 def test_reclaim_transcript_workflow_guards_write_to_main():

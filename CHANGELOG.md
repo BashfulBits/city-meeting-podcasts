@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **One workflow for materialization resets.** "Maintenance: clear materialization" is now
+  `mode=run` of "Maintenance: reset materialization" (`reset-backoff.yml`). Inputs that belong to
+  the other mode are refused, and storage secrets are passed only to the step that uses them.
+
 - **Quieter, clearer workflow failure signals.** The LLM deferred sweep now counts records
   refused by the dispatch Worker's daily Durable Object allowance as deferred, not failed. The
   Workflow health issue shows failed runs against runs that executed, so a workflow that fails half
