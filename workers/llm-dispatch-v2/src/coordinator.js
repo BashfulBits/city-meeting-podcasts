@@ -539,6 +539,8 @@ const RETIREMENT_ROWS_PER_JOB = 4;
 const DOWN_ROUTE_RUNG = 3;
 // A missing, withdrawn or forbidden model blocks its route's ledger and climbs no ladder rung.
 const DOWN_ROUTE_STATUSES = new Set([403, 404, 410]);
+// How often a claim reads the queued jobs of busy models too, so their stranding timers stay true.
+const BUSY_MODEL_READ_MS = 600_000;
 const DOWN_PRIMARY_SCAN_LIMIT = 50;
 const DOWN_PRIMARY_SWEEP_MS = 300_000;
 // Once a whole pass over every down model's queue switches nothing on, only new arrivals can need
@@ -8739,16 +8741,20 @@ export class LLMSchedulerDO extends DurableObjectBase {
         }
         return null;
       };
+      const readBusy = !this._busyReadAt || now - this._busyReadAt >= BUSY_MODEL_READ_MS;
+      if (readBusy) this._busyReadAt = now;
       for (const modelPlan of modelPlans) {
         if (chosen.length >= bundleJobLimit) break;
         // A model none of whose routes can take a call is not read at all: its queued jobs are
         // indexed under every model they may use, so any that can go elsewhere are read there.
         // Reading them every tick was most of the day's row reads (2026-12-27). Health cooldowns
-        // are not treated as closed: the stranded check below needs those jobs read.
+        // are not treated as closed: the stranded check below needs those jobs read. Every
+        // BUSY_MODEL_READ_MS they are read anyway, because a job waiting on a busy route ends its
+        // stranding timer only when read.
         const closed = [...modelPlan.routeScores]
           .filter(([, score]) => score > 0)
           .map(([routeId]) => [routeId, closedReason(routeId)]);
-        if (closed.length > 0 && closed.every(([, reason]) => reason)) {
+        if (!readBusy && closed.length > 0 && closed.every(([, reason]) => reason)) {
           for (const [routeId, reason] of closed) {
             diagnostics.rejections[reason] += 1;
             const byName = reason === "route_concurrency" ? diagnostics.routes.route_concurrency

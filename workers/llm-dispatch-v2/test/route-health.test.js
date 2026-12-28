@@ -730,6 +730,10 @@ test("a model whose routes are all busy is skipped, not read", async (t) => {
   await f.coordinator.enqueueBatch([job("a1", "acme/pair"), job("a2", "acme/pair")]);
   await f.coordinator.claimDispatchWindow(f.clock.value, 25);
   await f.coordinator.enqueueBatch([job("a3", "acme/pair"), job("s1", "solo/one")]);
+  // An old stranding timer on a job that is now only waiting for a busy route.
+  f.sql.exec("UPDATE jobs SET stranded_since = 1 WHERE id = 'a3'");
+  const timer = () => [...f.sql.exec("SELECT stranded_since FROM jobs WHERE id = 'a3'")][0]
+    .stranded_since;
   f.clock.value += 60_000;
   const busy = await f.coordinator.claimDispatchWindow(f.clock.value, 25);
   assert.deepEqual(busy.jobs.map((claimed) => claimed.id), ["s1"]);
@@ -741,4 +745,9 @@ test("a model whose routes are all busy is skipped, not read", async (t) => {
   const diagnostics = JSON.parse(row.last_empty_claim_diagnostics_json);
   assert.equal(diagnostics.models_skipped_busy, 2);
   assert.equal(diagnostics.candidate_jobs, 0);
+  assert.equal(timer(), 1);
+  // The periodic full read sees the job is only waiting.
+  f.clock.value += 600_000;
+  await f.coordinator.claimDispatchWindow(f.clock.value, 25);
+  assert.equal(timer(), null);
 });

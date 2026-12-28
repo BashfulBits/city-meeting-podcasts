@@ -1041,8 +1041,9 @@ rows, so the Worker refused every call until 00:00 UTC.
 
 The every-minute claim is the other large reader, so it does not read the queued jobs of a model
 whose routes all have no lane, bundle or concurrency slot left this tick; a job that can go
-elsewhere is indexed under that model too and is read there. Cooling and out-of-quota routes are
-still read, because the stranded-job check needs those rows. The sweep that switches backups on
+elsewhere is indexed under that model too and is read there. Every ten minutes busy models are
+read anyway, so a job waiting for a busy route still ends its stranding timer. Cooling and
+out-of-quota routes are always read, because the stranded-job check needs those rows. The sweep that switches backups on
 for models whose primary routes are all down runs every five minutes, and every thirty once a
 whole pass over their queues has changed nothing, until the set of down models changes. A job that
 arrives during the longer wait gets its backups at the next sweep.
