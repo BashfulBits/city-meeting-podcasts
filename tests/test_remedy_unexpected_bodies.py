@@ -540,3 +540,35 @@ def test_main_does_not_reconcile_spelling_variant_with_blocking_disposition(tmp_
     report = comments[0]["report_md"]
     assert "Recorded maintainer dispositions for spelling variants (no proposal)" in report
     assert "Joint Education Taskforce: not_pursued (2026-10-07)" in report
+
+
+def test_classification_batches_wait_concurrently_and_report_in_order(tmp_path, monkeypatch):
+    import json
+    import threading
+
+    from citypods.audit_remedy import RemedyOutput
+
+    findings = [{"unexpected_body": f"Body {n:02d}", "episodes": []} for n in range(24)]
+    evidence = tmp_path / "evidence.json"
+    evidence.write_text(
+        json.dumps({"sources": [{"source_key": "s", "unexpected_findings": findings}]})
+    )
+    monkeypatch.setattr(_mod, "load_site_config", lambda path: {})
+    monkeypatch.setattr(_mod, "make_storage", lambda *args: None)
+    monkeypatch.setattr(_mod, "load_city_configs", lambda *args: [])
+    monkeypatch.setattr(_mod, "feed_paths_by_slug", lambda *args: {})
+    barrier = threading.Barrier(2, timeout=5)
+
+    def classify(bundle, **kwargs):
+        barrier.wait()  # only passes if both batches are in flight at once
+        first = bundle["unexpected_findings"][0]["unexpected_body"]
+        return RemedyOutput(proposals=[], unresolved={first: "why"}, model="m")
+
+    monkeypatch.setattr(_mod, "classify_unexpected_bodies", classify)
+    report = tmp_path / "report.md"
+    code = _mod.main(
+        ["--evidence-file", str(evidence), "--repo-root", str(tmp_path), "--output", str(report)]
+    )
+    assert code == 0
+    text = report.read_text()
+    assert text.index("Body 00") < text.index("Body 12")
