@@ -2796,8 +2796,9 @@ class LiteLLMBackend(Backend):
                 unknown=len(prepared_jobs),
                 http_status=response.status_code,
             )
+            error_body = response.text.replace("\n", " ")[:300]
             raise LLMBackendError(
-                f"LLM dispatch v2 enqueue-batch returned HTTP {response.status_code}"
+                f"LLM dispatch v2 enqueue-batch returned HTTP {response.status_code}: {error_body}"
             )
 
         try:
