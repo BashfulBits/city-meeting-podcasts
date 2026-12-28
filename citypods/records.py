@@ -230,27 +230,32 @@ PUBLISHER_ARCHIVE_AGE = timedelta(days=2 * 365)
 PUBLISHER_ARCHIVE_ATTEMPTS = 3
 
 
+def audio_tries_to_settle(rec: dict, now: datetime) -> int:
+    """How many failed tries settle ``rec``'s open failure (see :func:`audio_failure_settled`)."""
+    code = open_audio_failure(rec)
+    limit = (
+        SETTLED_TRANSIENT_ATTEMPTS
+        if code in TRANSIENT_MATERIALIZE_CODES
+        else SETTLED_PERSISTENT_ATTEMPTS
+    )
+    publisher_error = code == "rate_limited" or str(code).startswith("source-http-")
+    published = _parse_iso_utc(rec.get("published"))
+    if publisher_error and published is not None and now - published > PUBLISHER_ARCHIVE_AGE:
+        return min(limit, PUBLISHER_ARCHIVE_ATTEMPTS)
+    return limit
+
+
 def audio_failure_settled(rec: dict, now: datetime) -> bool:
     """True when an open failure is no longer backlog worth a tracker.
 
-    Either it is :func:`materialize_settled`, or it is a publisher error on a recording older than
-    :data:`PUBLISHER_ARCHIVE_AGE`. This changes what feed health counts, not how often the audio
-    job retries.
+    Either it has had :func:`materialize_settled`'s tries, or it is a publisher error on a
+    recording older than :data:`PUBLISHER_ARCHIVE_AGE`. This changes what feed health counts, not
+    how often the audio job retries.
     """
-    code = open_audio_failure(rec)
-    if not code:
+    if not open_audio_failure(rec):
         return False
     attempts = int((rec.get("audio") or {}).get("attempts") or 0)
-    if materialize_settled(code, attempts):
-        return True
-    if code != "rate_limited" and not code.startswith("source-http-"):
-        return False
-    published = _parse_iso_utc(rec.get("published"))
-    return (
-        attempts >= PUBLISHER_ARCHIVE_ATTEMPTS
-        and published is not None
-        and now - published > PUBLISHER_ARCHIVE_AGE
-    )
+    return attempts >= audio_tries_to_settle(rec, now)
 
 
 # No open failure waits longer than BACKOFF_MAX between tries. One untouched for much longer than
@@ -266,27 +271,47 @@ def audio_retry_stalled(rec: dict, now: datetime) -> bool:
     return last is not None and now - last > RETRY_STALLED_AFTER
 
 
+def _audio_backoff_until(
+    code: str | None, attempts: int, last_attempt: str | None, revision: str | None
+) -> datetime | None:
+    """When a stored audio failure may be tried again, or ``None`` when it is due now."""
+    if attempts <= 0:
+        return None
+    last = _parse_iso_utc(last_attempt)
+    if last is None:
+        return None
+    if revision not in (None, AUDIO_HANDLING_REVISION):
+        return None  # failed under older handling: retry once, which restamps it
+    cap = TRANSIENT_BACKOFF_MAX if code in TRANSIENT_MATERIALIZE_CODES else BACKOFF_MAX
+    cycle = attempts
+    if code in TRANSIENT_MATERIALIZE_CODES:
+        cycle = (attempts - 1) % TRANSIENT_BACKOFF_CYCLE + 1
+    delay = _capped_exponential_backoff(BACKOFF_BASE, cap, cycle)
+    if materialize_settled(code, attempts):
+        delay = BACKOFF_MAX
+    return last + delay
+
+
+def audio_retry_due(rec: dict) -> datetime | None:
+    """:func:`_audio_backoff_until` for a stored record, for reporting."""
+    audio = rec.get("audio") or {}
+    return _audio_backoff_until(
+        audio.get("error"),
+        int(audio.get("attempts") or 0),
+        audio.get("last_attempt"),
+        _stored_error_revision(audio),
+    )
+
+
 def _in_backoff(ep: Episode, now: datetime) -> bool:
     """True if ``ep`` failed recently enough to still be inside its materialization backoff."""
-    if ep.materialize_attempts <= 0:
-        return False
-    last = _parse_iso_utc(ep.materialize_last_attempt)
-    if last is None:
-        return False
-    if ep.materialize_error_revision not in (None, AUDIO_HANDLING_REVISION):
-        return False  # failed under older handling: retry once, which restamps it
-    cap = (
-        TRANSIENT_BACKOFF_MAX
-        if ep.materialize_error in TRANSIENT_MATERIALIZE_CODES
-        else BACKOFF_MAX
+    until = _audio_backoff_until(
+        ep.materialize_error,
+        ep.materialize_attempts,
+        ep.materialize_last_attempt,
+        ep.materialize_error_revision,
     )
-    attempts = ep.materialize_attempts
-    if ep.materialize_error in TRANSIENT_MATERIALIZE_CODES:
-        attempts = (attempts - 1) % TRANSIENT_BACKOFF_CYCLE + 1
-    delay = _capped_exponential_backoff(BACKOFF_BASE, cap, attempts)
-    if materialize_settled(ep.materialize_error, ep.materialize_attempts):
-        delay = BACKOFF_MAX
-    return now < last + delay
+    return until is not None and now < until
 
 
 def confirmed_dead_recheck_due(ep: Episode, now: datetime) -> bool:

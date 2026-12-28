@@ -33,6 +33,7 @@ from citypods.audit import (
     compute_archive_diff,
     count_audio_failure_codes,
     count_audio_failures,
+    open_audio_breakdown,
     open_audio_examples,
     unique_audio_records,
 )
@@ -40,7 +41,7 @@ from citypods.bodies import BodyInclusion
 from citypods.membership import MembershipRecord, MembershipSourceResult
 from citypods.models import Episode, FeedLifecycle
 from citypods.providers.base import ProviderError
-from citypods.records import audio_retry_stalled
+from citypods.records import AUDIO_HANDLING_REVISION, audio_retry_stalled
 from citypods.security import MediaSourceTooLargeError
 
 NOW = datetime(2026, 5, 30, tzinfo=UTC)
@@ -1887,4 +1888,53 @@ def test_old_publisher_failures_stop_counting_as_backlog():
         "rate_limited": 1,
         "source-http-500": 2,
         "ffmpeg-error": 1,
+    }
+
+
+def test_deferred_audio_warnings_lead_the_message():
+    """The tracker's table cell is cut short, so the bug signal cannot sit after the breakdown."""
+    message = check_deferred_audio_aggregate(
+        7, stuck=1, stalled=2, codes={"timeline-cache": 7}
+    ).message
+
+    assert message.index("not been retried") < message.index("By error code")
+    assert message.index("8+ attempts") < message.index("By error code")
+
+
+def test_audio_breakdown_says_when_each_group_settles():
+    now = datetime(2026, 12, 28, tzinfo=UTC)
+
+    def failing(code, attempts, published):
+        return {
+            "published": published,
+            "audio": {
+                "error": code,
+                "attempts": attempts,
+                "last_attempt": "2026-12-27T00:00:00+00:00",
+                "error_revision": AUDIO_HANDLING_REVISION,
+            },
+        }
+
+    records = {
+        "old-403": failing("rate_limited", 2, "2015-01-01T00:00:00+00:00"),
+        "new-file": failing("timeline-cache", 4, "2026-11-01T00:00:00+00:00"),
+        "settled": failing("source-http-500", 3, "2009-01-01T00:00:00+00:00"),
+    }
+
+    table = open_audio_breakdown({"k": records}, {"k": "city-council"}, now)
+
+    assert "| `rate_limited` | `city-council` | 1 | 2 | 3 | 2026-12-29 |" in table
+    assert "| `timeline-cache` | `city-council` | 1 | 4 | 8 | 2027-01-04 |" in table
+    assert "source-http-500" not in table
+
+
+def test_audio_examples_keep_the_query_that_names_a_player_page():
+    record = {
+        "video_url": "https://x.granicus.com/DownloadFile.php?clip_id=7",
+        "links": {"canonical_video": "https://x.granicus.com/MediaPlayer.php?view_id=1&clip_id=7"},
+        "audio": {"error": "truncated", "attempts": 1},
+    }
+
+    assert open_audio_examples({"k": {"a": record}}) == {
+        "truncated": ["https://x.granicus.com/MediaPlayer.php?view_id=1&clip_id=7"]
     }
