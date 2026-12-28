@@ -121,3 +121,19 @@ def test_accounts_with_different_chat_paths_are_not_siblings():
     candidates = [_candidate("host", None), _candidate("host_2", None)]
 
     assert sibling_keys(candidates, limits, {"host_2/creator/new"}) == {"host_2/creator/new"}
+
+
+def test_a_sibling_output_limit_that_disappears_defers_instead_of_shrinking():
+    applied_config = _config()
+    smaller = {**DISCOVERY, "axes": [*DISCOVERY["axes"], {**OUTPUT_AXIS, "admitted": 400}]}
+    report = Report(candidates=[_candidate("host", smaller), _candidate("host_2", MEASURED)])
+    share_sibling_limits(report, applied_config.limits)
+    body = f"{DECISION_BLOCK_START}\n- [x] `host/creator/new`: add\n{DECISION_BLOCK_END}"
+    decisions = parse_decisions(body, report)
+
+    result = plan_apply(
+        replace(report, candidates=report.candidates[:1]), decisions, applied_config
+    )
+
+    assert not result.routes
+    assert "output limit you ticked" in result.deferred[0]

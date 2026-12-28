@@ -53,6 +53,8 @@ class Decision:
     route_id: str | None = None
     route_digest: str | None = None
     discovery_digest: str | None = None
+    # An output limit the tick took from a sibling account; a smaller one defers the addition.
+    shared_output: int | None = None
 
     @property
     def key(self):
@@ -138,6 +140,10 @@ def parse_decisions(body: str, snapshot: Report) -> tuple[Decision, ...]:
                 stamp = input_evidence.get("evidence_digest")
                 if isinstance(stamp, str) and re.fullmatch(r"[a-f0-9]{64}", stamp):
                     discovery_digest = stamp
+        shared_output = None
+        if ADD in selected and candidate.shared_limits:
+            if candidate.shared_limits.get("output_source") == "sibling":
+                shared_output = candidate.shared_limits.get("output")
         if ADD in selected and _needs_another_test(candidate):
             # Automatic tries are spent and no cap was found: `add` asks for one more bounded
             # test (the former `test again` box). The add itself follows once it is measured.
@@ -153,6 +159,7 @@ def parse_decisions(body: str, snapshot: Report) -> tuple[Decision, ...]:
                 candidate.evidence_digest,
                 candidate.lanes,
                 discovery_digest=discovery_digest,
+                shared_output=shared_output,
             )
         )
     for anomaly in snapshot.anomalies:
@@ -560,6 +567,12 @@ def plan_apply(report: Report, decisions: tuple[Decision, ...], config: ApplyCon
                 deferred.append(
                     f"{decision.key}: input limit is tested; the output limit is not. The next "
                     "daily run measures it -- comment `/apply` again after that (your tick stays)"
+                )
+                continue
+            if decision.shared_output and output_context_limit < decision.shared_output:
+                deferred.append(
+                    f"{decision.key}: the other account's output limit you ticked was not "
+                    "available this time; comment `/apply` again (your tick stays)"
                 )
                 continue
             account = proof.account_id
