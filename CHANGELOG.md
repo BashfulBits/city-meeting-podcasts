@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **A blocked Ballotpedia page is reported as blocked.** Its bot challenge to GitHub's runners was
+  read as a page with no council members; the feed-health finding now names the refusal.
+
 - **Council rosters for Arlington, Fort Worth and San Antonio come from each city's own page.**
   Ballotpedia refuses GitHub's servers. A page that yields the wrong number of seats is now
   reported instead of changing the roster.
