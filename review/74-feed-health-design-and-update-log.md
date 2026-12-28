@@ -531,6 +531,15 @@ Antonio (their official sources cover boards), so the stored rosters stop updati
 replacement is chosen. Merging a pull request whose text says "close #N", even as "will not close
 #N", closes the issue: #2781 closed that way and was reopened.
 
+**Council rosters move to the cities' own pages (decided 2026-12-27, #3723).** Rejected, after
+checking each: Legistar (Fort Worth's list was stale), city map layers (accurate, but a second kind
+of source to maintain), Ballotpedia's and Cicero's paid APIs, CivicPatch (Texas data from March
+2026), Open States and Wikidata (mayors only), OpenCity Record (terms forbid caching), county
+election offices (no council lists). Five of the 12 configured sites are Granicus OpenCities with
+three card layouts. `expected_seats` makes a wrong count an error; a vacancy therefore needs the
+number edited. Denton (403) and Pflugerville (401) refuse their council pages. Not yet done: a
+check of rosters against recent roll calls.
+
 **Lesson for onboarding:** an exclusion only counts when it is in `config/remedy_dispositions.yml`.
 A coverage doc that lists exclusions should add the matching entries in the same pull request.
 
@@ -779,3 +788,4 @@ Rules for entries:
 | 2026-12-27 | Publisher errors on meetings over two years old are settled after three attempts | `deferred-audio` count, `records` | #3698 (open) | #2781 can close; settled ones are listed in the report-only finding. Retry timing and stored data unchanged |
 | 2026-12-27 | A Granicus recording whose Swagit object is missing resolves to Granicus's archive copy | Swagit resolver, media proxy Worker, `AUDIO_HANDLING_REVISION` 5 | #3707 (open) | About 167 San Antonio recordings can host instead of becoming `missing`. Stored failures retry once; hosted audio is not re-encoded |
 | 2026-12-27 | The archive fallback also covers Denton's keys and San Antonio's 32-digit ones | Swagit resolver, media proxy Worker, `AUDIO_HANDLING_REVISION` 6 | #3713 (open) | More migrated recordings can host. Stored failures retry once; `missing` ones wait for their 30-day recheck |
+\n| 2026-12-27 | Arlington, Fort Worth and San Antonio council rosters come from city pages; a wrong seat count is an error; a page snapshot replaces Ballotpedia | `citycouncil` provider, `query_members`, `membership-source-empty` | #3723 (open) | #3702 closes on merge. Stored claims are kept; earlier dates answer as before |\n
