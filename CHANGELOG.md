@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **The dispatch Worker reads fewer rows.** The claim skips models whose routes are all busy, and
+  the sweep that switches backups on waits thirty minutes once a whole pass changes nothing. The
+  Worker ran out of its daily row reads on 2026-12-27 and refused calls until the reset.
+
 - **More migrated Swagit recordings download.** The Granicus archive fallback now also covers
   Denton's 2009-2010 recordings and San Antonio's oldest ones, whose storage keys differ in shape.
 
