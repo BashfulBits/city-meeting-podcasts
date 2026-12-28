@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Fewer judge answers are thrown away.** Questions in a judge packet are numbered, so a model can
+  no longer cut a long id short, and the answer lists are named so that GLM on NVIDIA no longer
+  writes grades into the wrong one.
+
 - **Fewer workflows, grouped by area.** Removed four finished one-offs (the three audited tag
   marker repairs and the R2 compare-and-swap spike). Manual and scheduled workflows now have
   `ASR:`, `LLM:`, `Deploy:` or `Maintenance:` display-name prefixes; file names are unchanged.
