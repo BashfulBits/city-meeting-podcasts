@@ -604,3 +604,180 @@ def test_lease_probing_is_bounded_like_the_pull_workers(tmp_path, monkeypatch):
     result = _run_dispatch(worker, _cli()[0], tmp_path, settings=settings)
     assert result.status == "no-work"
     assert len(probes) == max(worker._scan_limit(), 3 + kd._PROBE_HEADROOM) < 500
+
+
+def test_source_records_are_loaded_once_and_trimmed(tmp_path):
+    store = MemCAS()
+    worker = _Worker(store, {"a": 1.0, "b": 1.0})
+    loads = []
+
+    def load(source_key):
+        loads.append(source_key)
+        return {
+            "a": {"uid": "a", "judging": {"huge": 1}, "tags": ["x"]},
+            "b": {"uid": "b", "generated_chapters": [{"t": 0}]},
+        }
+
+    worker._load_source_records = load
+    kd._cache_source_records(worker)
+
+    first = worker._load_source_records("austin")
+    second = worker._load_source_records("austin")
+    assert loads == ["austin"]
+    assert first is second
+    assert first["a"] == {"uid": "a"}
+    assert first["b"] == {"uid": "b"}
+
+
+def test_selection_stops_at_time_budget_and_pushes_what_it_has(tmp_path):
+    store = MemCAS()
+    worker = _Worker(store, {"a": 1.0, "b": 1.0, "c": 1.0})
+    ticks = iter([0.0, 0.5, 1.0, kd._SELECT_SECONDS + 1.0])
+    result = _run_dispatch(worker, _cli()[0], tmp_path, clock=lambda: next(ticks))
+    assert result.status == "pushed"
+    assert result.selected == ["austin/a"]
+
+
+def test_cancellation_releases_already_claimed_leases(tmp_path, monkeypatch):
+    store = MemCAS()
+    worker = _Worker(store, {"a": 1.0, "b": 1.0})
+    orig_admit = worker._admit_claim
+
+    def cancel_on_second(item, *, metadata, estimated_runtime_seconds):
+        if item.episode_uid == "b":
+            raise KeyboardInterrupt
+        return orig_admit(
+            item, metadata=metadata, estimated_runtime_seconds=estimated_runtime_seconds
+        )
+
+    worker._admit_claim = cancel_on_second
+    with pytest.raises(KeyboardInterrupt):
+        _run_dispatch(worker, _cli()[0], tmp_path)
+
+    lease, _ = work_leases.read_lease(store, "austin", "a")
+    assert lease is None or lease.state != "leased"
+
+
+def test_sigterm_releases_already_claimed_leases(tmp_path):
+    import os
+    import signal
+
+    store = MemCAS()
+    worker = _Worker(store, {"a": 1.0, "b": 1.0})
+    orig_admit = worker._admit_claim
+
+    def term_on_second(item, *, metadata, estimated_runtime_seconds):
+        if item.episode_uid == "b":
+            os.kill(os.getpid(), signal.SIGTERM)
+        return orig_admit(
+            item, metadata=metadata, estimated_runtime_seconds=estimated_runtime_seconds
+        )
+
+    worker._admit_claim = term_on_second
+    with pytest.raises(SystemExit) as exc_info:
+        _run_dispatch(worker, _cli()[0], tmp_path)
+
+    assert exc_info.value.code == 128 + signal.SIGTERM
+    lease, _ = work_leases.read_lease(store, "austin", "a")
+    assert lease is None or lease.state != "leased"
+
+
+def test_dispatch_restores_record_loader_after_return(tmp_path):
+    store = MemCAS()
+    worker = _Worker(store, {"a": 1.0})
+    original = worker._load_source_records
+
+    result = _run_dispatch(worker, _cli()[0], tmp_path, dry_run=True)
+
+    assert result.status == "dry-run"
+    assert worker._load_source_records == original
+
+
+def test_deadline_stops_before_building_next_phase(tmp_path):
+    store = MemCAS()
+    worker = _phased_worker(store)
+    calls = []
+    orig_refresh = worker._refresh_candidates
+
+    def tracked_refresh():
+        calls.append("refresh")
+        return orig_refresh()
+
+    worker._refresh_candidates = tracked_refresh
+    # Expire the deadline right after the first phase starts so later phases are never built.
+    ticks = iter([0.0, kd._SELECT_SECONDS + 1.0])
+    result = _run_dispatch(
+        worker,
+        _cli()[0],
+        tmp_path,
+        settings=kd.replace(kd.KaggleSettings.from_site_config(SITE), max_items=10),
+        dry_run=True,
+        clock=lambda: next(ticks),
+    )
+    assert result.status == "no-work"
+    assert calls == []
+
+
+def test_pre_submit_cancellation_rolls_back_and_mid_push_preserves(tmp_path):
+    import os
+    import signal
+
+    # 1. Cancelled during manifest put_cas (before cli.push): rolls back leases, reservation, run.
+    store = MemCAS()
+    orig_put = store.put_cas
+
+    def term_on_manifest(key, *args, **kwargs):
+        if key.endswith("manifest.json"):
+            os.kill(os.getpid(), signal.SIGTERM)
+        return orig_put(key, *args, **kwargs)
+
+    store.put_cas = term_on_manifest
+    with pytest.raises(SystemExit):
+        _run_dispatch(_Worker(store, {"a": 1.0}), _cli()[0], tmp_path)
+    lease, _ = work_leases.read_lease(store, "austin", "a")
+    assert lease is None or lease.state != "leased"
+    budget, _ = load_budget_cas(store)
+    assert budget.current_ledger("kaggle", cycle="2026-12-19").inflight_count == 0
+    assert all(r.status == "error" for r in kg.load_runs(store).values())
+
+    # 2. Cancelled during cli.push: preserves leases and run so harvest/reaper can reconcile.
+    store2 = MemCAS()
+
+    def term_runner(args):
+        if args[1] == "quota":
+            row = {
+                "resource": "GPU",
+                "used": "0.00h",
+                "remaining": "30.00h",
+                "total": "30.00h",
+                "refreshAt": "2026-12-26T00:00:00+00:00",
+            }
+            return _ok(json.dumps([row]))
+        if args[1:3] == ["kernels", "push"]:
+            os.kill(os.getpid(), signal.SIGTERM)
+        return _ok()
+
+    with pytest.raises(SystemExit):
+        _run_dispatch(_Worker(store2, {"a": 1.0}), kg.KaggleCli(term_runner), tmp_path)
+    lease2, _ = work_leases.read_lease(store2, "austin", "a")
+    assert lease2 is not None and lease2.state == "leased"
+    budget2, _ = load_budget_cas(store2)
+    assert budget2.current_ledger("kaggle", cycle="2026-12-19").inflight_count == 1
+
+
+def test_cancellation_after_budget_write_before_return_releases_reservation(tmp_path, monkeypatch):
+    store = MemCAS()
+    orig_reserve = kd.reserve_if_available
+
+    def reserve_then_interrupt(*args, **kwargs):
+        orig_reserve(*args, **kwargs)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(kd, "reserve_if_available", reserve_then_interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        _run_dispatch(_Worker(store, {"a": 1.0}), _cli()[0], tmp_path)
+
+    lease, _ = work_leases.read_lease(store, "austin", "a")
+    assert lease is None or lease.state != "leased"
+    budget, _ = load_budget_cas(store)
+    assert budget.current_ledger("kaggle", cycle="2026-12-19").inflight_count == 0

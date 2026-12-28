@@ -2860,11 +2860,21 @@ def test_asr_audit_workflow_is_scheduled_and_writes_only_from_main():
     )
 
 
-def test_llm_worker_health_report_runs_once_daily():
-    wf, _ = _job("llm-worker-health-report.yml")
+def test_llm_reports_run_once_daily_and_fail_independently():
+    wf, job = _job("llm-reports.yml")
     schedules = _on(wf).get("schedule", [])
     assert {item.get("cron") for item in schedules} == {"17 6 * * *"}
     assert "workflow_dispatch" in _on(wf)
+    assert job["strategy"]["fail-fast"] is False
+    reports = job["strategy"]["matrix"]["include"]
+    root = WORKFLOWS.parent.parent
+    assert all((root / report["script"]).is_file() for report in reports)
+    # The titles are how each report finds the issue it already opened.
+    assert [report["title"] for report in reports] == [
+        "LLM jobs with no route",
+        "LLM token-budget monitor",
+        "LLM dispatch Worker health",
+    ]
 
 
 def test_city_logo_workflow_publishes_selected_city_and_applies_closed_review():
