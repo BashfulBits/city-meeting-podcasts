@@ -9,7 +9,10 @@ This blocks on:
 
 * ``stale`` or ``drift`` on a new feed: declare its ``lifecycle`` or fix its selector;
 * ``unexpected-body`` on a source that only new feeds use: claim each label with a feed, or record
-  the exclusion in ``config/remedy_dispositions.yml``.
+  the exclusion in ``config/remedy_dispositions.yml``;
+* ``unfetchable-media``: a few recordings of each new feed, spread from oldest to newest, are
+  resolved and probed. A feed blocks when two are not there (404/410 or an error page), or all of
+  the ones it could tell about. Otherwise they are warnings.
 
 It reads the live provider listing and no stored records. It files no issue and writes nothing. A
 provider it cannot reach is reported and does not block.
@@ -22,14 +25,23 @@ from __future__ import annotations
 import argparse
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 
 from citypods.audit import Finding, audit_all
+from citypods.bodies import filter_by_body, source_body_filter, source_body_inclusions
 from citypods.config import load_city_configs, load_site_config
-from citypods.models import City
+from citypods.http import make_session, probe_source_media
+from citypods.models import City, Episode
+from citypods.providers import get_provider
+from citypods.providers.base import MediaUnavailable, ProviderError
 from citypods.records import source_key
+from citypods.security import redact_subprocess_text
 
 _FEED_CHECKS = frozenset({"stale", "drift"})
+_SAMPLES_PER_FEED = 5
+# Keeps a city with dozens of feeds inside the job's time limit.
+_MAX_PROBES = 200
 
 
 def added_slugs(paths: list[str]) -> tuple[set[str], set[str]]:
@@ -72,6 +84,99 @@ def split_findings(
     return blocking, inconclusive
 
 
+def spread_sample(episodes: list[Episode], size: int = _SAMPLES_PER_FEED) -> list[Episode]:
+    """Up to ``size`` episodes spaced evenly by date, always the oldest and the newest.
+
+    Publishers lose or move recordings by era (a platform migration), which the newest few miss.
+    """
+    ordered = sorted(episodes, key=lambda e: e.published)
+    if len(ordered) <= size:
+        return ordered
+    return [ordered[round(i * (len(ordered) - 1) / (size - 1))] for i in range(size)]
+
+
+def probe_feed_media(
+    city: City,
+    provider,
+    episodes: list[Episode],
+    probe: Callable[[str], str],
+    seen: dict[str, str],
+) -> list[Finding]:
+    """Resolve and probe a sample of ``city``'s recordings. ``seen`` caches answers by guid."""
+    selected = filter_by_body(
+        episodes, source_body_filter(city.source), source_body_inclusions(city.source)
+    )
+    gone: list[str] = []
+    answers: list[str] = []
+    for episode in spread_sample(selected):
+        answer = seen.get(episode.guid)
+        if answer is None:
+            if len(seen) >= _MAX_PROBES:
+                break
+            try:
+                answer = probe(provider.resolve_media_url(episode, city.source))
+            except MediaUnavailable as exc:
+                # ``deferred`` is a multi-part meeting the pipeline plans separately.
+                answer = "gone" if exc.code == "dead" else "skip"
+            except (ProviderError, ValueError):
+                answer = "unknown"
+            seen[episode.guid] = answer
+        answers.append(answer)
+        if answer == "gone":
+            page = episode.links.get("canonical_video") or episode.video_url
+            gone.append(f"{episode.published:%Y-%m-%d} {redact_subprocess_text(page)}")
+    findings: list[Finding] = []
+    known = sum(answer in ("ok", "gone") for answer in answers)
+    if gone:
+        blocking = len(gone) >= 2 or len(gone) == known
+        findings.append(
+            Finding(
+                city.slug,
+                "unfetchable-media",
+                "error" if blocking else "warn",
+                f"{len(gone)} of {len(answers)} sampled recordings are not there: "
+                + "; ".join(gone),
+            )
+        )
+    unknown = answers.count("unknown")
+    if unknown:
+        findings.append(
+            Finding(
+                city.slug,
+                "unfetchable-media",
+                "warn",
+                f"{unknown} of {len(answers)} sampled recordings could not be checked "
+                "(refused or unreachable from here)",
+            )
+        )
+    return findings
+
+
+def check_media(cities: list[City], feeds: set[str]) -> list[Finding]:
+    """:func:`probe_feed_media` for every new feed that polls its provider."""
+    session = make_session()
+    seen: dict[str, str] = {}
+    findings: list[Finding] = []
+    for city in cities:
+        if city.slug not in feeds or not city.lifecycle.polls_provider():
+            continue
+        provider = get_provider(city.provider)
+        try:
+            episodes = provider.fetch_episodes(city.source)
+        except ProviderError:
+            continue  # ``audit_all`` already reports it as unreachable
+        findings.extend(
+            probe_feed_media(
+                city,
+                provider,
+                episodes,
+                lambda url: probe_source_media(url, session=session),
+                seen,
+            )
+        )
+    return findings
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("added", nargs="*", help="config files this change adds")
@@ -92,6 +197,11 @@ def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         findings = audit_all(scope, site_config=site_config, output_dir=Path(tmp) / "docs")
     blocking, inconclusive = split_findings(findings, scope, feeds)
+    media = check_media(scope, feeds)
+    blocking += [f for f in media if f.severity == "error"]
+    for f in media:
+        if f.severity != "error":
+            print(f"::warning::{f.slug} [{f.check}] {f.message}")
 
     for f in inconclusive:
         print(f"::warning::{f.slug}: provider unreachable, not checked: {f.message}")
@@ -104,7 +214,10 @@ def main(argv: list[str] | None = None) -> int:
         "\nstale: set the feed's `lifecycle` (paused, dormant or retired) with a reason.\n"
         "drift: the selector or source returns nothing; fix it.\n"
         "unexpected-body: add the label to a feed, or record a decision or rule in "
-        "config/remedy_dispositions.yml."
+        "config/remedy_dispositions.yml.\n"
+        "unfetchable-media: open the linked pages. Find the publisher's other copy or fix the "
+        "provider's resolver before onboarding; a recording the publisher really removed is fine "
+        "to merge past."
     )
     return 1
 
