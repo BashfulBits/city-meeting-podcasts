@@ -195,6 +195,41 @@ def fetch_closed_pr_branches(repository, runs, *, run_fn=run) -> set[str]:
     return closed
 
 
+def failure_reason(repository, jobs: dict, *, run_fn=run) -> str:
+    """Why the first failed job failed, from its annotations, or ``""`` when they do not say.
+
+    A lost or killed runner leaves no failing step and often no log, so this is the only place the
+    cause shows. A lookup that fails only costs the reason, never the report.
+    """
+    job = next(
+        (j for j in jobs.get("jobs") or [] if j.get("conclusion") in ("failure", "timed_out")),
+        None,
+    )
+    if job is None or not job.get("id"):
+        return ""
+    try:
+        payload = run_fn(["gh", "api", f"repos/{repository}/check-runs/{job['id']}/annotations"])
+        annotations = json.loads(payload or "[]")
+    except (subprocess.CalledProcessError, ValueError):
+        return ""
+    fallback = ""
+    for note in annotations:
+        if note.get("annotation_level") != "failure":
+            continue
+        message = " ".join(str(note.get("message") or "").split())
+        if "lost communication with the server" in message or "shutdown signal" in message:
+            return "runner lost (often out of memory or disk)"
+        if "exceeded the maximum execution time" in message or "has timed out after" in message:
+            return "timed out"
+        if message.rstrip(".") == "Process completed with exit code 1":
+            continue  # every failing command says this; it names no cause
+        if message.startswith(("Process completed with exit code", "The operation was canceled")):
+            fallback = fallback or message.rstrip(".")
+        elif message:
+            return message
+    return fallback
+
+
 def failing_step(jobs: dict) -> str:
     """Name the failing step, so a grouped finding points at something a person can open."""
     for job in jobs.get("jobs") or []:
@@ -220,6 +255,7 @@ class Finding:
     latest: str = ""
     sample: str = ""
     steps: dict[str, int] = field(default_factory=dict)
+    reasons: dict[str, int] = field(default_factory=dict)
     conclusions: dict[str, int] = field(default_factory=dict)
     recovered: bool = False
     shas: set[str] = field(default_factory=set, repr=False, compare=False)
@@ -252,6 +288,7 @@ def build_findings(
     jobs_for,
     max_lookups: int = MAX_JOB_LOOKUPS,
     closed_branches=frozenset(),
+    reason_for=lambda _jobs: "",
 ):
     """Group reported runs by (workflow, branch) and count everything else.
 
@@ -309,10 +346,13 @@ def build_findings(
     for item, workflow, branch in ordered:
         conclusion = str(item.get("conclusion"))
         step = "-"
+        reason = ""
         if conclusion != "startup_failure":
             if max_lookups > 0:
                 max_lookups -= 1
-                step = failing_step(jobs_for(item.get("id")))
+                jobs = jobs_for(item.get("id"))
+                step = failing_step(jobs)
+                reason = reason_for(jobs)
             else:
                 step = UNCHECKED_STEP
                 tally.unchecked += 1
@@ -329,6 +369,8 @@ def build_findings(
             found[key] = current
         current.count += 1
         current.steps[step] = current.steps.get(step, 0) + 1
+        if reason:
+            current.reasons[reason] = current.reasons.get(reason, 0) + 1
         current.conclusions[conclusion] = current.conclusions.get(conclusion, 0) + 1
         sha = str(item.get("head_sha") or "")
         if sha:
@@ -424,10 +466,10 @@ def render(findings, *, tally: Tally, since: str, truncated: bool = False) -> st
         )
     else:
         lines.append(
-            "| Workflow | Branch | Outcome | Failing step | Failed/ran (commits) | Latest (UTC) "
-            "| Status | Example |"
+            "| Workflow | Branch | Outcome | Failing step | Reason | Failed/ran (commits) "
+            "| Latest (UTC) | Status | Example |"
         )
-        lines.append("| --- | --- | --- | --- | --- | --- | --- | --- |")
+        lines.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
         for finding in findings:
             latest = _cell(finding.latest.replace("T", " ").replace("Z", ""))
             example = _link("run", finding.sample)
@@ -436,6 +478,7 @@ def render(findings, *, tally: Tally, since: str, truncated: bool = False) -> st
             lines.append(
                 f"| {_cell(finding.workflow)} | {_cell(finding.branch)} | "
                 f"{_counts(finding.conclusions, code=True)} | {_counts(finding.steps)} | "
+                f"{_counts(finding.reasons) or '-'} | "
                 f"{rate} | {latest} | {status} | {example} |"
             )
         if tally.unchecked:
@@ -529,6 +572,7 @@ def check(repository, *, days: int = 7, dry_run: bool = False, run_fn=run, now=N
         runs,
         jobs_for=lambda run_id: fetch_jobs(repository, run_id, run_fn=run_fn),
         closed_branches=closed_branches,
+        reason_for=lambda jobs: failure_reason(repository, jobs, run_fn=run_fn),
     )
     body = render(
         findings,
@@ -564,6 +608,7 @@ def check(repository, *, days: int = 7, dry_run: bool = False, run_fn=run, now=N
                 "count": finding.count,
                 "commits": finding.commits,
                 "steps": dict(sorted(finding.steps.items())),
+                "reasons": dict(sorted(finding.reasons.items())),
                 "conclusions": dict(sorted(finding.conclusions.items())),
                 "latest": finding.latest,
                 "recovered": finding.recovered,

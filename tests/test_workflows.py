@@ -2818,7 +2818,12 @@ def test_workflow_health_reports_only_executed_failures_on_a_staggered_schedule(
     # Off the hour tick, and a minute no other scheduled workflow claims.
     assert _on(wf)["schedule"] == [{"cron": "41 6 * * *"}]
     assert set(_on(wf)) == {"schedule", "workflow_dispatch"}
-    assert job["permissions"] == {"contents": "read", "issues": "write", "actions": "read"}
+    assert job["permissions"] == {
+        "contents": "read",
+        "issues": "write",
+        "actions": "read",
+        "checks": "read",
+    }
     step = next(s for s in job["steps"] if s.get("name") == "Report executed failures")
     assert step["timeout-minutes"] == 10 and job["timeout-minutes"] == 15
     # Free-form dispatch inputs are read from the environment, never interpolated into shell text.
