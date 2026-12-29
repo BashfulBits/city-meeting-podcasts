@@ -1,6 +1,6 @@
 import json
 
-from citypods.compute.llm_deferred import deferred_failure_key
+from citypods.compute.llm_deferred import deferred_failure_key, terminal_failure_retry_allowed
 from scripts.llm_release_split_markers import release
 from tests._cas_fake import MemStorage
 
@@ -10,7 +10,7 @@ def _marker(storage, recipe, **fields):
     storage.put_cas(deferred_failure_key(recipe), json.dumps(body).encode(), "application/json")
 
 
-def test_release_deletes_only_blocked_markers_another_route_could_fix():
+def test_release_resets_only_blocked_markers_another_route_could_fix():
     storage = MemStorage()
     _marker(storage, "invalid", status="exhausted", failure_class="structured_output_invalid")
     _marker(storage, "timeout", status="exhausted", failure_class="provider_response_timeout")
@@ -30,3 +30,8 @@ def test_release_deletes_only_blocked_markers_another_route_could_fix():
     assert release(storage, apply=True)["released"] == 4
     after = release(storage)
     assert (after["eligible"], after["kept"]) == (0, 3)
+    reset = json.loads(storage.get_bytes(deferred_failure_key("invalid")))
+    assert (reset["status"], reset["failure_count"]) == ("retryable", 0)
+    # A new generation gives the resubmission its own Worker key.
+    assert len(reset["retry_generation"]) == 32
+    assert terminal_failure_retry_allowed(storage, "invalid")

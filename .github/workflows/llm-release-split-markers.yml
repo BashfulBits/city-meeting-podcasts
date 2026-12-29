@@ -1,12 +1,12 @@
 name: "LLM: release blocked recipes"
 
-# Explicit manual execution only. Deletes the permanent-failure markers that predate "every eligible
-# route gets a turn" (review/78), so producers submit those recipes again. Reports only by default.
+# Explicit manual execution only. Resets the permanent-failure markers left by route limits or reply
+# faults since fixed, so producers submit those recipes again. Reports only by default.
 on:
   workflow_dispatch:
     inputs:
       apply:
-        description: Delete the markers (false reports how many are eligible)
+        description: Reset the markers (false reports how many are eligible)
         required: true
         type: boolean
         default: false

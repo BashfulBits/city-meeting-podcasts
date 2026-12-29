@@ -2,14 +2,18 @@
 """Release recipes blocked for good by failures that other routes, or a smaller packet, can fix.
 
 Before "every eligible route gets a turn" (review/78), three invalid replies, output cuts or
-response timeouts blocked a recipe permanently, often after trying only some of its routes. This
-deletes those markers so the next producer run submits the recipe again under the current rules.
-Reports what it would release unless ``--apply`` is given.
+response timeouts blocked a recipe permanently, often after trying only some of its routes; a
+reply fault fixed since leaves a recipe blocked the same way. This resets those markers so the next
+producer run submits the recipe again. The reset carries a new ``retry_generation``, which gives the
+submission a new Worker idempotency key: an identical request under the old key only returns the old
+failed job. Reports what it would release unless ``--apply`` is given.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
+import uuid
 from collections import Counter
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
@@ -19,7 +23,6 @@ from citypods.compute.llm_deferred import (
     DEFERRED_FAILURE_PREFIX,
     _deferred_record_lock,
     _read_json,
-    clear_terminal_failure,
 )
 from citypods.storage import StorageReadUnavailable, make_storage
 
@@ -78,12 +81,18 @@ def release(storage, *, apply: bool = False, limit: int = 0) -> Counter:
         try:
             with _deferred_record_lock(storage, recipe):
                 # Read again under the lock: a running producer may have changed it.
-                if not releasable(_read_json(storage, key)):
+                current = _read_json(storage, key)
+                if not releasable(current):
                     counts["changed"] += 1
-                elif clear_terminal_failure(storage, recipe):
-                    counts["released"] += 1
-                else:
-                    counts["delete_failed"] += 1
+                    continue
+                reset = {
+                    **current,
+                    "status": "retryable",
+                    "failure_count": 0,
+                    "retry_generation": uuid.uuid4().hex,
+                }
+                storage.put_cas(key, json.dumps(reset).encode(), "application/json")
+                counts["released"] += 1
         except StorageReadUnavailable:
             counts["unreadable"] += 1
     return counts
