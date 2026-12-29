@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Board rosters.** Members a Granicus board page still lists after their term ends are counted as
+  members, and minutes older than a list's newest term no longer report it as stale.
+- **Feed-health noise.** A membership source that returns nothing must do so on two runs before a
+  ticket opens.
+
 - **Separate silent / no-speech ASR outputs from `invalid-word-sidecar`.** External ASR workers
   and Kaggle harvest/kernel now distinguish valid-empty word sidecars (e.g. `{"segments": []}`
   after VAD drops silent audio) from malformed JSON or bad timestamps via
