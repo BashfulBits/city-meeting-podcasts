@@ -3473,6 +3473,10 @@ def _build_impl(
     # branch of the time-bounded budget setup below.
     enrich_phase_start = time.monotonic()
 
+    # Only the two R7 ledger lanes (and a full local run) use the multi-gigabyte turn-evidence
+    # file; every other run leaves it in the bucket.
+    reads_turn_evidence = phase != "render" and lane in {None, "diarize", "speaker-identity"}
+
     # Restore the durable state snapshot from the bucket (canonical) before loading any state,
     # so a missing/evicted actions/cache self-heals instead of losing derived artifacts.
     if not dry_run and not state_snapshot_restored:
@@ -3484,7 +3488,7 @@ def _build_impl(
                 storage, state_dir, only_prefixes=shard_pull_prefixes(owned_sources)
             )
         else:
-            restored = pull_state(storage, state_dir)
+            restored = pull_state(storage, state_dir, include_on_demand=reads_turn_evidence)
         if restored:
             from citypods.events import emit_event
 
@@ -4657,6 +4661,7 @@ def _build_impl(
                     storage,
                     state_dir,
                     exclude_prefixes=["membership/"],
+                    include_on_demand=reads_turn_evidence,
                     log=lambda msg: print(msg, flush=True),
                 )
             if pushed:

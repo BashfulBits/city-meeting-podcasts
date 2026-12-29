@@ -279,6 +279,14 @@ GLOBAL_CONTROL_PREFIXES: tuple[str, ...] = (
 )
 
 
+# State files that only the R7 ledger lanes and reviewer read, and that are too large to move with
+# every whole-snapshot sync (the turn-evidence ledger is gigabytes of embedding vectors). A pull or
+# push that names no paths or prefixes leaves them out unless the caller passes
+# ``include_on_demand=True``. Leaving them out of the push as well stops a stale cached copy that
+# was never refreshed from overwriting the durable one.
+ON_DEMAND_STATE_PATHS: frozenset[str] = frozenset({"r7_speaker_turn_evidence.json"})
+
+
 def shard_pull_prefixes(owned_sources: Iterable[str]) -> list[str]:
     """Prefix list for shard-scoped sparse state fetching (Review/45 Initiative 1)."""
     return [f"sources/{k}/" for k in sorted(owned_sources)] + list(GLOBAL_CONTROL_PREFIXES)
@@ -440,6 +448,7 @@ def pull_state(
     only_paths=None,
     only_prefixes=None,
     apply_tombstones: bool = True,
+    include_on_demand: bool = False,
     log=None,
 ) -> int:
     """Download the durable state snapshot from the bucket into ``state_dir`` (bucket wins).
@@ -456,6 +465,9 @@ def pull_state(
 
     ``apply_tombstones`` (default True): whether to delete local files matching remote tombstones.
     When False, provides a download-only restore contract for reporting/read-only consumers.
+
+    ``include_on_demand`` (default False): also restore :data:`ON_DEMAND_STATE_PATHS` in an unscoped
+    pull. A caller that names such a file in ``only_paths``/``only_prefixes`` always gets it.
 
     All restored objects and tombstones are strictly confined to ``state_dir``. Any malicious,
     absolute, escaping ('..'), or symlinked paths targeting files outside ``state_dir`` are
@@ -554,6 +566,8 @@ def pull_state(
         keys = [k for k in keys if k in wanted]
     elif prefixes is not None:
         keys = [k for k in keys if (k[len(STATE_PREFIX) + 1 :]).startswith(prefixes)]
+    elif not include_on_demand:
+        keys = [k for k in keys if k[len(STATE_PREFIX) + 1 :] not in ON_DEMAND_STATE_PATHS]
 
     # Materialize the key list first (a single paginated LIST on fallback), then fan the per-object
     # GETs out across a bounded pool. Filtering here keeps the pool doing only real work.
@@ -669,6 +683,7 @@ def push_state(
     only_prefixes=None,
     only_paths=None,
     exclude_prefixes=None,
+    include_on_demand: bool = False,
     log=None,
 ) -> int:
     """Upload state files under ``state_dir`` to the bucket's ``state/`` prefix.
@@ -683,6 +698,9 @@ def push_state(
     ``only_prefixes=["sources/<key>/"]`` — or it would re-upload its now-stale copy of a sibling
     shard's record (the cross-shard clobber, review/12 §H6). ``None`` (default) pushes the whole
     snapshot, which is correct for the single-writer (unsharded enrich) case.
+
+    ``include_on_demand`` (default False): also push :data:`ON_DEMAND_STATE_PATHS` in an unscoped
+    push; naming the file in ``only_paths``/``only_prefixes`` always pushes it.
 
     ``only_paths`` is an exact relative-path scope for callers that know the one file they just
     created. It is mutually exclusive with ``only_prefixes`` and avoids rescanning/re-uploading
@@ -764,6 +782,8 @@ def push_state(
             if excludes and rel.startswith(excludes):
                 continue
             if prefixes is not None and not rel.startswith(prefixes):
+                continue
+            if prefixes is None and not include_on_demand and rel in ON_DEMAND_STATE_PATHS:
                 continue
             if rel.startswith(f"{PRUNED_UIDS_PREFIX}/"):
                 continue
@@ -2016,6 +2036,8 @@ def reconcile_state(
             continue  # only manage the JSON snapshot push_state writes
         if _is_cas_managed(storage, key):
             continue  # CAS-managed on R2; never bulk-reconcile/delete
+        if rel in ON_DEMAND_STATE_PATHS:
+            continue  # most runs never restore these, so a missing local copy means nothing
         if (state_dir / rel).exists():
             continue  # still has a local counterpart — canonical, keep it
         if last_modified is not None and last_modified > cutoff:

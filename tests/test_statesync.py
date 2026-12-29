@@ -2090,3 +2090,29 @@ def test_pull_state_restores_a_record_file_the_manifest_does_not_list(tmp_path, 
 
     assert set(load_records(restored, "new")) == {"u2"}
     assert bool(load_records(restored, "old")) is (not scope)
+
+
+def test_full_sync_leaves_on_demand_state_in_the_bucket(tmp_path):
+    name = "r7_speaker_turn_evidence.json"
+    storage = LocalStorage(root=tmp_path / "bucket", url_prefix="https://x")
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / name).write_text('{"version": 1}')
+    (source / "run_summary.json").write_text("{}")
+    statesync.push_state(storage, source, include_on_demand=True, log=lambda _msg: None)
+
+    plain = tmp_path / "plain"
+    statesync.pull_state(storage, plain, log=lambda _msg: None)
+    assert (plain / "run_summary.json").exists()
+    assert not (plain / name).exists()
+
+    # A stale cached copy is not pushed back, and a missing one is not reaped as an orphan.
+    (plain / name).write_text('{"version": 0}')
+    statesync.push_state(storage, plain, log=lambda _msg: None)
+    (plain / name).unlink()
+    statesync.reconcile_state(storage, plain, min_age_days=0, log=lambda _msg: None)
+
+    for kwargs in ({"include_on_demand": True}, {"only_paths": [name]}):
+        wanted = tmp_path / next(iter(kwargs))
+        statesync.pull_state(storage, wanted, log=lambda _msg: None, **kwargs)
+        assert (wanted / name).read_text() == '{"version": 1}'

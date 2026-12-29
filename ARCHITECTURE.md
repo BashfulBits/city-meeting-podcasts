@@ -703,6 +703,9 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   The remote manifest's digests for record files are only refreshed by whole-file pushes (the merge
   pushes never update it), so a pull rewrites the local copy with the digests of the bytes it
   downloaded; that local copy is the "changed since this pull" baseline for dirty selection.
+- **On-demand state** — `statesync.ON_DEMAND_STATE_PATHS` (the multi-gigabyte R7 turn-evidence
+  ledger) is left out of whole-snapshot pulls, pushes and the orphan sweep. Only the diarize and
+  speaker-identity lanes, a full local run, and callers that name the file (speaker review) move it.
 - **Fail-soft durable restore** — `pull_state()` retries recognized transient per-object download
   failures, keeps successfully restored objects, and retains the failed object's existing local or
   cache copy for later self-healing instead of aborting the Audio run.
