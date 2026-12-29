@@ -568,3 +568,13 @@ def test_the_weekly_run_and_apply_share_one_concurrency_group():
     assert weekly["concurrency"]["group"] == job["concurrency"]["group"]
     assert weekly["concurrency"]["cancel-in-progress"] is False
     assert job["concurrency"]["cancel-in-progress"] is False
+
+
+def test_apply_is_accepted_with_a_trailing_line_break():
+    import yaml
+
+    commands = yaml.safe_load(Path(".github/workflows/commands.yml").read_text())
+    condition = commands["jobs"]["asr-low-confidence-apply"]["if"]
+    assert "github.event.comment.body == '/apply'" in condition
+    listed = condition.split("contains(fromJSON('", 1)[1].split("'), github.event.comment.body)")[0]
+    assert json.loads(listed) == ["/apply\n", "/apply\r\n"]
