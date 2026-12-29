@@ -232,6 +232,17 @@ def _accept_zai_waf_block(provider: str, status: int, body: str) -> bool:
     return True
 
 
+def _skip_slow_upstream(provider: str):
+    """A read timeout on both attempts says the provider is slow, not that routing broke.
+
+    A routing regression answers at once with a 404 page, so failing here only turned the weekly
+    run red for something nobody could act on. Skip, and leave a warning in the log.
+    """
+    message = f"{provider}: no response in time on {PROBE_ATTEMPTS} attempts; routing unverified."
+    warnings.warn(message, RuntimeWarning, stacklevel=2)
+    pytest.skip(message)
+
+
 def _gateway_base() -> str:
     account = os.environ.get("CLOUDFLARE_ACCOUNT_ID")
     if not account or not os.environ.get("AI_GATEWAY_AUTH_TOKEN"):
@@ -271,15 +282,18 @@ def test_custom_provider_route_reaches_its_upstream(route):
         return
 
     url = f"{base}/{route.ai_gateway_slug}{route.ai_gateway_chat_path}"
-    status, body = _post_with_retry(
-        url,
-        api_key,
-        {
-            "model": route.upstream_model,
-            "messages": [{"role": "user", "content": "Say OK"}],
-            "max_tokens": 8,
-        },
-    )
+    try:
+        status, body = _post_with_retry(
+            url,
+            api_key,
+            {
+                "model": route.upstream_model,
+                "messages": [{"role": "user", "content": "Say OK"}],
+                "max_tokens": 8,
+            },
+        )
+    except TimeoutError:
+        _skip_slow_upstream(route.provider)
 
     _reject_edge_block(route.provider, status, body)
     if _accept_zai_waf_block(route.provider, status, body):
@@ -316,15 +330,18 @@ def test_gateway_honors_the_base_url_path_for_nvidia():
     if not api_key:
         pytest.skip("NVIDIA_API_KEY not set")
 
-    status, body = _post_with_retry(
-        f"{base}/custom-nvidia/chat/completions",
-        api_key,
-        {
-            "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
-            "messages": [{"role": "user", "content": "Say OK"}],
-            "max_tokens": 8,
-        },
-    )
+    try:
+        status, body = _post_with_retry(
+            f"{base}/custom-nvidia/chat/completions",
+            api_key,
+            {
+                "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+                "messages": [{"role": "user", "content": "Say OK"}],
+                "max_tokens": 8,
+            },
+        )
+    except TimeoutError:
+        _skip_slow_upstream("nvidia")
 
     _reject_edge_block("nvidia", status, body)
     assert status != 404 or not any(marker in body for marker in ROUTING_FAILURE_BODIES), (
@@ -394,3 +411,8 @@ def test_zai_waf_block_becomes_an_explicit_warning():
     body = "<html>errors.aliyun.com: potential threats to the server's security</html>"
     with pytest.warns(RuntimeWarning, match="Alibaba WAF"):
         assert _accept_zai_waf_block("zai", 405, body)
+
+
+def test_a_timeout_on_both_attempts_skips_with_a_warning():
+    with pytest.warns(RuntimeWarning, match="zai"), pytest.raises(pytest.skip.Exception):
+        _skip_slow_upstream("zai")

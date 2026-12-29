@@ -89,6 +89,7 @@ jobs:
       # throttling (GH#300). Polls every 2 minutes for up to 2 hours; always proceeds after the
       # timeout so a stuck run does not permanently block the weekly contracts check.
       - name: Wait for active audio runs to finish
+        id: wait
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -146,6 +147,8 @@ jobs:
         run: python -m pytest tests/live/test_ai_gateway_contract.py -m live -v
 
       - name: Probe endpoints + reconcile issues
+        # A gateway probe failure above must not also hide a broken provider endpoint.
+        if: ${{ !cancelled() && steps.wait.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
           GRANICUS_PROXY_BASE_URL: ${{ secrets.GRANICUS_PROXY_BASE_URL }}
