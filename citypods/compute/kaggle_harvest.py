@@ -29,7 +29,7 @@ from citypods.compute.kaggle_dispatch import (
     DEFAULT_STOP_MARGIN_SECONDS,
     KaggleSettings,
 )
-from citypods.diarize import has_valid_timed_words
+from citypods.diarize import has_valid_timed_words, is_valid_empty_word_sidecar
 from citypods.ops import work_leases
 from citypods.ops.workqueue import WorkItem
 from citypods.security import redact_subprocess_text
@@ -42,7 +42,7 @@ SPOOL_MEMBER_MAX_BYTES = 64 * 1024 * 1024
 # kernel vanished is given up on this long after its hard deadline.
 GRACE = timedelta(hours=1)
 PLANNED_STALE_AFTER = timedelta(hours=1)
-FAILURE_REASONS = frozenset({"decode-error", "oom", "invalid-words", "timeout"})
+FAILURE_REASONS = frozenset({"decode-error", "oom", "invalid-words", "no-speech", "timeout"})
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -167,8 +167,24 @@ def _record_failure(
 ) -> None:
     """Map a kernel-reported failure onto the existing backoff/quarantine state, then requeue."""
     work_item = _work_item(item)
-    if reason == "decode-error":
-        worker._quarantine_media_decode(work_item, RuntimeError("kaggle kernel: decode error"))
+    if reason in ("decode-error", "no-speech"):
+        _city, ep, _records = worker._episode_for(work_item)
+        # Only quarantine if the episode still points at the audio this Kaggle run processed;
+        # replacement audio must remain eligible.
+        if item.audio_url and getattr(ep, "hosted_audio_url", None) == item.audio_url:
+            if reason == "decode-error":
+                worker._quarantine_media_decode(
+                    work_item,
+                    RuntimeError("kaggle kernel: decode error"),
+                    strict=True,
+                )
+            else:
+                worker._quarantine_media_decode(
+                    work_item,
+                    RuntimeError("kaggle kernel: no speech detected"),
+                    error="no-speech",
+                    strict=True,
+                )
     elif reason in ("oom", "timeout", "invalid-words"):
         _city, ep, records = worker._episode_for(work_item)
         if reason == "invalid-words":
@@ -236,6 +252,9 @@ def _process_item(
         _abandon(worker, run, item)
         return "rejected:checksum"
     if not has_valid_timed_words(words):
+        if is_valid_empty_word_sidecar(words):
+            _record_failure(worker, run, item, "no-speech")
+            return "failed:no-speech"
         _record_failure(worker, run, item, "invalid-words")
         return "failed:invalid-words"
 
