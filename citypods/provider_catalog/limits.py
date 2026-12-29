@@ -757,6 +757,16 @@ def context_choice(change):
     return f"`{rid}`: set `{field}` from {before} to {new} <!-- context {stamp} -->"
 
 
+def edit_key(change):
+    """What a tick approves: route, field, old and new value, plus a window raise's ceiling.
+
+    A window raise's digest starts with a digest of the ceiling it also sets, so that companion
+    edit is part of the approval while newer evidence for the same edit is not.
+    """
+    rid, field, old, new, stamp = change
+    return rid, field, old, new, stamp[:16] if field == "input_context_limit" else ""
+
+
 def context_cap_changes(history, config, *, now):
     """Explicit reviewed cap offers from two compatible successful weekly runs, without a buffer."""
     from dataclasses import asdict
@@ -935,11 +945,16 @@ def context_edit_plan(
     ``details`` is the re-measure review's per-choice record; a window raise reads the ceiling it
     also sets from there.
     """
-    from citypods.provider_catalog.apply import SOURCE_PATHS, EditPlan
+    # A tick approves an edit (edit_key). The digest changes whenever a newer measurement
+    # supports the same edit, so it does not have to match.
+    from citypods.provider_catalog.apply import SOURCE_PATHS, EditPlan, parse_context_choice
     from citypods.provider_catalog.evidence import digest
 
-    chosen = tuple(c for c in changes if context_choice(c) in set(selected))
-    missing = sorted(set(selected) - {context_choice(c) for c in chosen})
+    wanted = {edit_key(parse_context_choice(s)): s for s in selected}
+    chosen = tuple(c for c in changes if edit_key(c) in wanted)
+    missing = sorted(
+        choice for key, choice in wanted.items() if key not in {edit_key(c) for c in chosen}
+    )
     routes_by_id = {
         r.get("route_id"): r for r in config.limits.get("routes", []) if isinstance(r, Mapping)
     }
@@ -1387,6 +1402,21 @@ def _raise_value(result, cap):
     return max(above) if len(above) >= 2 else None
 
 
+def _recent_raise(recent, cap):
+    """(value, session) from the newest recent session that shows a raise, or None.
+
+    A later session that learned less (a quota error, one admission) does not withdraw it; a later
+    refusal or typed limit at or below the value does.
+    """
+    refused = math.inf
+    for session in sorted(recent, key=lambda r: (r.observed_at, r.session_id), reverse=True):
+        value = _raise_value(session, cap)
+        refused = min(refused, *(b for b in (session.refused, session.hint) if b), math.inf)
+        if value is not None and value < refused:
+            return value, session
+    return None
+
+
 def remeasure_review(history, config, *, now):
     """Raises from one session, reductions from two consistent sessions on different days."""
     from citypods.provider_catalog.evidence import digest
@@ -1420,6 +1450,7 @@ def remeasure_review(history, config, *, now):
             if waiting is not None:
                 pending.append((route["route_id"], axis, cap, waiting))
             last = max(recent, key=lambda r: r.observed_at) if recent else None
+            raised = _recent_raise(recent, cap)
             due.append(
                 (
                     0 if waiting is not None else 1,
@@ -1434,14 +1465,14 @@ def remeasure_review(history, config, *, now):
                 kind = "reduction"
                 value = max(o.candidate for o in confirmed)
                 sessions = confirmed
-            elif last is not None and (raised := _raise_value(last, cap)) is not None:
-                kind, value, sessions = "raise", raised, (last,)
+            elif raised is not None:
+                kind, value, sessions = "raise", raised[0], (raised[1],)
             if kind is None:
                 continue
             ceiling = None
             window = route["input_context_limit"]
             if kind == "raise" and axis == "input":
-                generated = _served_output(history, identity, last.session_id, value)
+                generated = _served_output(history, identity, sessions[0].session_id, value)
                 if generated is not None and value + generated > window:
                     # More was served than the configured window holds, so the window is wrong.
                     # Offer what a new route gets: admitted input plus generated output.
@@ -1488,6 +1519,8 @@ def remeasure_review(history, config, *, now):
                     **({"ceiling": ceiling} if ceiling is not None else {}),
                 }
             )
+            if ceiling is not None:
+                stamp = digest({"ceiling": ceiling})[:16] + stamp[:48]
             change = (route["route_id"], field, old, value, stamp)
             changes.append(change)
             details[context_choice(change)] = {

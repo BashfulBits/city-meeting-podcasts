@@ -17,7 +17,9 @@ from citypods.provider_catalog.apply import (
     proposal_body,
 )
 from citypods.provider_catalog.config_edit import apply_config_edits
+from citypods.provider_catalog.decisions import Decisions
 from citypods.provider_catalog.discovery import DiscoveryObservation, DiscoveryRequest
+from citypods.provider_catalog.issue import fulfilled_choices, render_body
 from citypods.provider_catalog.limits import (
     context_choice,
     context_edit_plan,
@@ -30,6 +32,7 @@ from citypods.provider_catalog.limits import (
     remeasure_review,
     session_axis_results,
 )
+from citypods.provider_catalog.reconcile import Report
 
 NOW = datetime.now(UTC) - timedelta(hours=1)
 ROUTE = {
@@ -442,6 +445,81 @@ def test_weekly_script_merges_offers_and_records_pending_state():
     ((rid, field, old, new, _stamp),) = report.context_changes
     assert (rid, field, old, new) == ("r", "hard_input_ceiling", 100000, 80000)
     assert report.state["last_full"]["context_changes"] == report.context_changes
+
+
+def test_a_later_weaker_session_does_not_hide_a_raise():
+    history = [
+        *(obs("s1", 3, "admitted", size) for size in (110000, 115000)),
+        obs("s2", 1, "admitted", 20000),
+    ]
+    (change,) = remeasure_cap_changes(history, CONFIG, now=NOW)
+    assert change[3] == 115000
+    refused = [*history, obs("s3", 0.5, "admitted", 90000), obs("s3", 0.5, "refused", 105000)]
+    assert not remeasure_cap_changes(refused, CONFIG, now=NOW)
+
+
+def test_apply_accepts_a_tick_whose_evidence_digest_has_moved_on():
+    ticked = ("r", "hard_input_ceiling", 100000, 115000, "a" * 64)
+    current = (*ticked[:4], "b" * 64)
+    cfg = ApplyConfig(CONFIG, {}, {p: "" for p in SOURCE_PATHS}, "main", NOW.date())
+    plan = context_edit_plan((current,), cfg, selected=[context_choice(ticked)])
+    assert plan.context_changes == (current,) and not plan.deferred
+    changed = ("r", "hard_input_ceiling", 100000, 116000, "b" * 64)
+    plan = context_edit_plan((changed,), cfg, selected=[context_choice(ticked)])
+    assert not plan.context_changes and plan.deferred
+
+
+def test_a_window_raise_tick_does_not_carry_to_a_different_ceiling():
+    def offer(admitted, generated):
+        history = [obs("s1", 2, "admitted", admitted, generated=generated) for _ in range(2)]
+        review = remeasure_review(history, {**CONFIG, "routes": [NO_CEILING]}, now=NOW)
+        return review.changes[0], review.details
+
+    ticked, _ = offer(145000, 100)
+    cfg = ApplyConfig(CONFIG, {}, {p: "" for p in SOURCE_PATHS}, "main", NOW.date())
+    for (current, details), accepted in ((offer(145000, 100), True), (offer(145050, 50), False)):
+        assert current[:4] == ticked[:4]
+        plan = context_edit_plan(
+            (current,), cfg, selected=[context_choice(ticked)], details=details
+        )
+        assert bool(plan.context_changes) == accepted
+
+
+def _ticked_body(change):
+    body = render_body(
+        Report(context_changes=[change], state={"last_full": {"context_changes": [change]}}),
+        run_date="2026-12-28",
+    )
+    return body.replace(f"- [ ] {context_choice(change)}", f"- [x] {context_choice(change)}")
+
+
+@pytest.mark.parametrize("authoritative", [False, True])
+def test_a_tick_follows_its_edit_to_a_refreshed_offer(authoritative):
+    old = ("r", "hard_input_ceiling", 100000, 115000, "a" * 64)
+    new = (*old[:4], "b" * 64)
+    report = Report(context_changes=[new], state={"last_full": {"context_changes": [new]}})
+    report.context_authoritative = authoritative
+    body = render_body(report, run_date="2026-12-29", previous_body=_ticked_body(old))
+    assert f"- [x] {context_choice(new)}" in body
+    assert context_choice(old) not in body and "Ticks removed" not in body
+
+
+def test_a_rebuild_drops_a_ticked_box_apply_could_not_honor():
+    old = ("r", "hard_input_ceiling", 100000, 115000, "a" * 64)
+    report = Report(state={"last_full": {"context_changes": []}})
+    kept = render_body(report, run_date="2026-12-29", previous_body=_ticked_body(old))
+    assert f"- [x] {context_choice(old)}" in kept
+    report.context_authoritative = True
+    body = render_body(report, run_date="2026-12-29", previous_body=_ticked_body(old))
+    assert context_choice(old) not in body and "**Ticks removed**" in body
+
+
+@pytest.mark.parametrize("ceiling,obsolete", [(100000, False), (116000, True), (115000, True)])
+def test_a_box_is_obsolete_once_main_moves_off_its_starting_value(ceiling, obsolete):
+    change = ("r", "hard_input_ceiling", 100000, 115000, "a" * 64)
+    limits = {"routes": [{**ROUTE, "hard_input_ceiling": ceiling}]}
+    done = fulfilled_choices(_ticked_body(change), limits, {}, Decisions(), NOW.date())
+    assert (context_choice(change) in done) == obsolete
 
 
 def test_sessions_one_job_length_apart_across_midnight_do_not_confirm():

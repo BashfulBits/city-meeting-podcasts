@@ -100,6 +100,9 @@ guard: Gemma AI Studio's 14,400 ceiling (compiled from its 16,000 TPM quota, `tp
 `token_estimate_buffer` x `split_cap_multiplier`) cannot rise on context evidence, even after a
 measured reduction (review/48 Slice 5).
 
+**A later session does not hide a raise.** The offer comes from the newest session within 28 days
+that shows one, unless a later refusal or typed limit is at or below it.
+
 **Window raise.** `input_context_limit` is sometimes a default rather than a measured or published
 value. When the admitted input plus the output generated with it (pure `input` or `prompt_tokens`
 basis) exceeds the window, the offer is on `input_context_limit` instead of the ceiling: admitted
@@ -314,7 +317,10 @@ provider's daily request limit). Delivered in order:
    providers the run already visits (so it adds no extra pause), and only for routes the day's
    health check proved or whose provider publishes no daily limit (the existing quota gate skips
    the rest). Its sessions are saved as discovery evidence, so the weekly review counts them as
-   history, including for the two-day reduction rule; offers are still made only by the weekly run.
+   history, including for the two-day reduction rule. The daily run also rebuilds the offers, as
+   `/apply` does, so the issue never lists one that cannot be applied; a tick follows the same
+   (route, field, old, new, and for a window raise its ceiling) edit to its refreshed box, and
+   `/apply` matches on the same.
    Each session is limited by a hard call cap: 10% (`REMEASURE_DAILY_RPD_SHARE`) of the route's own
    daily limit and, where the provider has a shared pool (`rpd` on the provider), 10% of the pool,
    less what the slice already spent that day (both axes of a route share its allowance, and
