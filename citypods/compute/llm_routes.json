@@ -1683,9 +1683,9 @@
       "input_context_limit": 128000,
       "output_context_limit": 65536,
       "account_id": "primary",
-      "rpm": 1,
+      "rpm": 10,
       "rpd": 1000,
-      "concurrency": 1,
+      "concurrency": 4,
       "free": true,
       "input_per_token": 0.0,
       "output_per_token": 0.0,
@@ -1710,8 +1710,8 @@
       "chat_path": "/chat/completions",
       "api_key_env": "BEATAPI_API_KEY",
       "reset_timezone": "UTC",
-      "provider_rpm": 1,
-      "provider_concurrency": 1
+      "provider_rpm": 10,
+      "provider_concurrency": 4
     },
     {
       "route_id": "beatapi_secondary_deepseek_v4_1_flash_free",
@@ -1841,8 +1841,8 @@
       "chat_path": "/chat/completions",
       "api_key_env": "BEATAPI_API_KEY",
       "reset_timezone": "UTC",
-      "provider_rpm": 1,
-      "provider_concurrency": 1
+      "provider_rpm": 10,
+      "provider_concurrency": 4
     },
     {
       "route_id": "beatapi_glm_5_3_flash_free",
@@ -1856,7 +1856,7 @@
       "input_context_limit": 128000,
       "output_context_limit": 65536,
       "account_id": "primary",
-      "rpm": 1,
+      "rpm": 10,
       "reasoning_controls": {
         "low": {
           "reasoning_effort": "low"
@@ -1865,7 +1865,7 @@
           "reasoning_effort": "high"
         }
       },
-      "concurrency": 1,
+      "concurrency": 4,
       "free": true,
       "input_per_token": 0.0,
       "output_per_token": 0.0,
@@ -1890,8 +1890,8 @@
       "chat_path": "/chat/completions",
       "api_key_env": "BEATAPI_API_KEY",
       "reset_timezone": "UTC",
-      "provider_rpm": 1,
-      "provider_concurrency": 1
+      "provider_rpm": 10,
+      "provider_concurrency": 4
     },
     {
       "route_id": "nvidia_minimaxai_minimax_m3_1_flash",
@@ -2061,8 +2061,8 @@
       "output_context_limit": 65536,
       "structured_output_method": "json_object",
       "structured_output_verified_on": "2026-12-28",
-      "rpm": 1,
-      "concurrency": 1,
+      "rpm": 10,
+      "concurrency": 4,
       "free": true,
       "response_timeout_seconds": 720,
       "stream_response": true,
@@ -2084,8 +2084,8 @@
       "chat_path": "/chat/completions",
       "api_key_env": "BEATAPI_API_KEY",
       "reset_timezone": "UTC",
-      "provider_rpm": 1,
-      "provider_concurrency": 1
+      "provider_rpm": 10,
+      "provider_concurrency": 4
     },
     {
       "route_id": "beatapi_secondary_hy4_1_flash_free",
@@ -2133,8 +2133,8 @@
       "hard_input_ceiling": 725893,
       "structured_output_method": "json_schema",
       "structured_output_verified_on": "2026-11-20",
-      "rpm": 1,
-      "concurrency": 1,
+      "rpm": 10,
+      "concurrency": 4,
       "free": true,
       "response_timeout_seconds": 720,
       "tier": "backup",
@@ -2156,8 +2156,8 @@
       "chat_path": "/chat/completions",
       "api_key_env": "BEATAPI_API_KEY",
       "reset_timezone": "UTC",
-      "provider_rpm": 1,
-      "provider_concurrency": 1
+      "provider_rpm": 10,
+      "provider_concurrency": 4
     },
     {
       "route_id": "openrouter_inclusionai_ling_3_2_flash_free",
@@ -2732,8 +2732,8 @@
       "hard_input_ceiling": 967888,
       "structured_output_method": "json_object",
       "structured_output_verified_on": "2026-12-27",
-      "rpm": 1,
-      "concurrency": 1,
+      "rpm": 10,
+      "concurrency": 4,
       "free": true,
       "response_timeout_seconds": 720,
       "tier": "backup",
@@ -2755,8 +2755,8 @@
       "chat_path": "/chat/completions",
       "api_key_env": "BEATAPI_API_KEY",
       "reset_timezone": "UTC",
-      "provider_rpm": 1,
-      "provider_concurrency": 1
+      "provider_rpm": 10,
+      "provider_concurrency": 4
     },
     {
       "route_id": "beatapi_secondary_kimi_k3_2_flash_free",

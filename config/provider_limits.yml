@@ -227,11 +227,14 @@ providers:
     ai_gateway_slug: custom-beatapi
     ai_gateway_chat_path: /chat/completions
     reset_timezone: UTC
-    rpm: 1
-    # The Worker holds `rpm` across all of the account's models. The margin covers a claim that
-    # lands a fraction of a second inside BeatAPI's minute.
+    # Re-measured 2026-12-29 with the Worker paused: this key now gets 10 successful calls a
+    # minute across all its models (ten in 12 s, the 11th refused "at most 10"), and four
+    # overlapping calls all succeeded, so the 1/min and single-flight notes above no longer apply
+    # to it. The Worker holds `rpm` across all of the account's models; the margin covers a claim
+    # that lands a fraction of a second inside the minute.
+    rpm: 10
     request_start_margin_seconds: 0.5
-    concurrency: 1
+    concurrency: 4
     structured_output_method: prompt_only
     # One upstream try per dispatch (2026-12-22). The gateway's default of 3 re-sent every
     # failed call, so one 524 cost three generations against a 1 call/min free account.
@@ -243,7 +246,7 @@ providers:
     # Second BeatAPI free account (2026-10-16, key BEATAPI_API_KEY_SECONDARY). The free limit is
     # per account (1 successful call/min, single-flight), and the Worker scopes provider-level
     # rpm/concurrency by provider NAME, so the second account is a separate provider block with the
-    # same base URL and gateway slug as `beatapi` above; read its comments for the
+    # same base URL and gateway slug as `beatapi` above (its limits differ since 2026-12-29; read its comments for the
     # measurements). It carries the five chat routes only: JEV (`beatapi_jev_1_13_free`) stays on
     # the primary account because its route id is pinned by the judge and remedy code. Do not top up.
     # Streamed 2026-11-02: BeatAPI's Cloudflare edge ends a non-streaming call at ~125 s with a 524
@@ -1564,16 +1567,16 @@ routes:
     input_context_limit: 128000
     output_context_limit: 65536
     account_id: primary
-    rpm: 1
+    rpm: 10
     rpd: 1000
-    concurrency: 1
+    concurrency: 4
     free: true
     input_per_token: 0.0
     output_per_token: 0.0
     observed_on: "2026-10-07"
     upstream_429_default: upstream_capacity
 
-  # Second-account copies of the BeatAPI chat routes above: same models, limits and `backup`
+  # Second-account copies of the BeatAPI chat routes above: same models and `backup`
   # tier, on their own account window. No `yields_to`: JEV runs on the primary account, so these
   # never compete with it (moving chat load here also frees the primary window for JEV).
   - route_id: beatapi_secondary_deepseek_v4_1_flash_free
@@ -1683,7 +1686,7 @@ routes:
     input_context_limit: 128000
     output_context_limit: 65536
     account_id: primary
-    rpm: 1
+    rpm: 10
     # Un-paused 2026-12-03 after proving `reasoning_effort: low` cuts BeatAPI GLM calls well
     # below the ~125 s edge cutoff (6-meeting/30-ch bundle: 524 at 125.34 s default vs 26.31 s
     # with low). Previously stood down 2026-11-11 (review/58 WP3a) for 721 x HTTP 524 timeouts.
@@ -1692,7 +1695,7 @@ routes:
         reasoning_effort: "low"
       high:
         reasoning_effort: "high"
-    concurrency: 1
+    concurrency: 4
     free: true
     input_per_token: 0.0
     output_per_token: 0.0
@@ -1842,8 +1845,8 @@ routes:
     output_context_limit: 65536
     structured_output_method: json_object
     structured_output_verified_on: '2026-12-28'
-    rpm: 1
-    concurrency: 1
+    rpm: 10
+    concurrency: 4
     free: true
     response_timeout_seconds: 720
     # review/75: streamed past BeatAPI's ~125 s non-streaming edge cutoff (a 524 in the eval).
@@ -1885,8 +1888,8 @@ routes:
     hard_input_ceiling: 725893
     structured_output_method: json_schema
     structured_output_verified_on: '2026-11-20'
-    rpm: 1
-    concurrency: 1
+    rpm: 10
+    concurrency: 4
     free: true
     response_timeout_seconds: 720
     tier: backup
@@ -2296,8 +2299,8 @@ routes:
     # so the schema goes in the prompt; 36 of 36 locator meetings validated that way.
     structured_output_method: json_object
     structured_output_verified_on: '2026-12-27'
-    rpm: 1
-    concurrency: 1
+    rpm: 10
+    concurrency: 4
     free: true
     response_timeout_seconds: 720
     tier: backup
