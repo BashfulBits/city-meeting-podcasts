@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Feed-remedy workflows share a `Feeds:` prefix.** The unexpected-body remedy, its daily
+  consensus and the remedy feedback workflow now sort together in the Actions sidebar; file names
+  are unchanged.
+
 - **One manual reset workflow.** "reset materialization", "clear terminal failures" and "reconcile
   stuck agenda jobs" are now operations of "Maintenance: resets". Each keeps its own lock and
   dry-run default, and an input meant for another operation is refused.
