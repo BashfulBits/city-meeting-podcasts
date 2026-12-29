@@ -15,18 +15,14 @@ POLICY = asr_repair.DEFAULT_LOW_CONFIDENCE_POLICY
 
 
 def minute(start: float, p: float, text: str = "word") -> list[dict]:
-    """Six 10 s segments of eight words at probability *p* starting at *start*."""
+    """Six segments of eight words at probability *p*, 9.5 s apart from *start*: one unit from
+    ``start`` to ``start + 55`` with a pause over the cut length before the next minute."""
     out = []
     for i in range(6):
-        s0 = start + i * 10.0
-        out.append(
-            {
-                "start": s0,
-                "end": s0 + 9.0,
-                "text": " ".join([text] * 8),
-                "words": [{"w": text, "s": s0 + j, "e": s0 + j + 0.5, "p": p} for j in range(8)],
-            }
-        )
+        s0 = start + i * 9.5
+        words = [{"w": text, "s": s0 + j, "e": s0 + j + 0.5, "p": p} for j in range(8)]
+        words[-1]["e"] = s0 + 7.5
+        out.append({"start": s0, "end": s0 + 7.5, "text": " ".join([text] * 8), "words": words})
     return out
 
 
@@ -80,15 +76,14 @@ class Catalog:
 
 def test_selection_mixes_flagged_stretches_and_near_misses():
     cat = Catalog()
-    cat.add("a", (0.96, 0.4, 0.45, 0.96))  # one flagged run of two minutes
+    cat.add("a", (0.96, 0.4, 0.96))
     cat.add("b", (0.96, 0.75, 0.97))  # one near-miss
     segs = cat.select()
     kinds = {(s.uid, s.kind): s for s in segs}
     flagged = kinds[("a", "flagged")]
-    assert (flagged.start, flagged.end) == (60.0, 180.0)
-    assert [w["mean_p"] for w in flagged.windows] == [0.4, 0.45]
+    assert (flagged.start, flagged.end, flagged.mean_p) == (60.0, 115.0, 0.4)
     near = kinds[("b", "near")]
-    assert (near.start, near.end, near.windows[0]["mean_p"]) == (60.0, 120.0, 0.75)
+    assert (near.start, near.end, near.mean_p) == (60.0, 115.0, 0.75)
     assert flagged.audio_url == "https://cdn/audio/a.m4a"
 
 
@@ -109,13 +104,6 @@ def test_selection_is_bounded_per_issue_and_per_transcript():
     assert max(by_uid.values()) <= lcr.MAX_SEGMENTS_PER_TRANSCRIPT
 
 
-def test_long_flagged_stretches_are_cut_to_a_reviewable_length():
-    cat = Catalog()
-    cat.add("a", (0.3,) * 12)
-    segs = cat.select(limit=1, flagged_share=1)
-    assert len(segs[0].windows) == lcr.MAX_SEGMENT_WINDOWS
-
-
 def test_sidecar_reads_are_bounded():
     cat = Catalog()
     for i in range(30):
@@ -129,9 +117,7 @@ def test_labelled_windows_and_replaced_transcripts_are_skipped():
     cat.add("a", (0.3, 0.96))
     cat.add("b", (0.3, 0.96))
     key_a = cat.records["src"]["a"]["transcript"]["key"]
-    labels = {
-        "labels": {lcr.window_id("src", "a", key_a, 0.0, 60.0): {"hide": True, "mean_p": 0.3}}
-    }
+    labels = {"labels": {lcr.clip_id("src", "a", key_a, 0.0, 55.0): {"hide": True, "mean_p": 0.3}}}
     cat.records["src"]["b"]["transcript"]["key"] = "transcripts/b-asr-new.vtt"  # replaced
     assert cat.select(labels=labels) == []
 
@@ -165,14 +151,13 @@ def _tick(body: str, seg_id: str, choice: str) -> str:
     return head + marker + tail.replace(f"- [ ] {choice}", f"- [x] {choice}", 1)
 
 
-def test_the_issue_lists_every_segment_with_listen_link_boxes_and_range():
+def test_the_issue_lists_every_clip_with_a_padded_listen_link_and_three_boxes():
     segs, _, body = _batch()
     assert lcr.ISSUE_MARKER in body
     flagged = next(s for s in segs if s.kind == "flagged")
-    assert f"https://cdn/audio/a.m4a#t={round(flagged.start)},{round(flagged.end)}" in body
-    assert body.count(f"- [ ] {lcr.HIDE_CHOICE}") == len(segs)
-    assert body.count(f"- [ ] {lcr.KEEP_CHOICE}") == len(segs)
-    assert "- Hide only: 1:00-4:00" in body
+    assert f"https://cdn/audio/a.m4a#t={int(flagged.start) - 5},{int(flagged.end) + 6}" in body
+    for choice in (lcr.HIDE_CHOICE, lcr.KEEP_CHOICE, lcr.SKIP_CHOICE):
+        assert body.count(f"- [ ] {choice}") == len(segs)
 
 
 def test_untrusted_transcript_text_cannot_forge_markup_or_markers():
@@ -185,45 +170,50 @@ def test_untrusted_transcript_text_cannot_forge_markup_or_markers():
     assert "&lt;!--" in body and "\\[x\\]" in body and "\\`z\\`" in body
 
 
-def test_ticks_become_per_minute_labels_and_a_narrowed_range_is_respected():
+def test_each_tick_labels_its_clip_and_dont_care_is_recorded_without_a_verdict():
     segs, review, body = _batch()
-    flagged = next(s for s in segs if s.kind == "flagged")
+    flagged = [s for s in segs if s.kind == "flagged"]
     near = next(s for s in segs if s.kind == "near")
-    body = _tick(body, flagged.id, lcr.HIDE_CHOICE)
-    body = body.replace("- Hide only: 1:00-4:00", "- Hide only: 1:00-2:40")
+    body = _tick(body, flagged[0].id, lcr.HIDE_CHOICE)
+    body = _tick(body, flagged[1].id, lcr.SKIP_CHOICE)
     body = _tick(body, near.id, lcr.KEEP_CHOICE)
     parsed = lcr.parse_issue(body, review)
-    assert parsed.problems == [] and len(parsed.decisions) == 2
+    assert parsed.problems == [] and len(parsed.decisions) == 3
     labels = {"schema": 1, "labels": {}}
-    assert lcr.record_decisions(labels, review, parsed.decisions, actor="m", issue=7) == 4
-    by_start = {(v["uid"], v["start"]): v["hide"] for v in labels["labels"].values()}
-    # 1:00-2:00 fully inside, 2:00-3:00 two thirds inside, 3:00-4:00 outside.
-    assert by_start == {
-        ("a", 60.0): True,
-        ("a", 120.0): True,
-        ("a", 180.0): False,
-        ("b", 60.0): False,
-    }
+    assert lcr.record_decisions(labels, review, parsed.decisions, actor="m", issue=7) == 3
+    stored = {v["segment"]: v for v in labels["labels"].values()}
+    assert [stored[i]["hide"] for i in (flagged[0].id, flagged[1].id, near.id)] == [
+        True,
+        None,
+        False,
+    ]
+    assert stored[near.id]["cut"] == POLICY.cut
     # Applying the same ticks again changes nothing.
     assert lcr.record_decisions(labels, review, parsed.decisions, actor="m", issue=7) == 0
 
 
-def test_unticked_double_ticked_unknown_and_bad_ranges_are_skipped_with_a_reason():
+def test_unticked_double_ticked_and_unknown_clips_are_skipped_with_a_reason():
     segs, review, body = _batch()
-    flagged = next(s for s in segs if s.kind == "flagged")
     near = next(s for s in segs if s.kind == "near")
     both = _tick(_tick(body, near.id, lcr.HIDE_CHOICE), near.id, lcr.KEEP_CHOICE)
-    bad = _tick(both, flagged.id, lcr.HIDE_CHOICE).replace(
-        "- Hide only: 1:00-4:00", "- Hide only: 0:30-4:00"
-    )
-    unknown = bad + "\n<!-- citypods:asr-low-confidence-segment id=ffffffffffffffff -->\n"
+    unknown = both + "\n<!-- citypods:asr-low-confidence-segment id=ffffffffffffffff -->\n"
     parsed = lcr.parse_issue(unknown, review)
     assert parsed.decisions == []
-    assert len(parsed.problems) == 3
-    assert any("both boxes" in p for p in parsed.problems)
-    assert any("must lie within" in p for p in parsed.problems)
+    assert len(parsed.problems) == 2
+    assert any("more than one box" in p for p in parsed.problems)
     assert any("no longer open" in p for p in parsed.problems)
     assert lcr.parse_issue(body, review).unanswered == len(segs)
+
+
+def test_ticks_on_an_issue_from_the_fixed_minute_review_are_reported_once_and_ignored():
+    old = {"segments": {f"{i:016x}": {"windows": []} for i in range(3)}}
+    body = "".join(
+        f"<!-- citypods:asr-low-confidence-segment id={i} -->\n- [x] should keep\n"
+        for i in old["segments"]
+    )
+    parsed = lcr.parse_issue(body, old)
+    assert parsed.decisions == []
+    assert parsed.problems == ["3 clip(s) are no longer open for review; skipped"]
 
 
 def test_the_label_scores_come_from_durable_state_not_the_issue_body():
@@ -254,7 +244,7 @@ def test_old_batches_are_forgotten_after_a_few_weeks():
 def labels_from(points: list[tuple[float, bool]]) -> dict:
     return {
         "labels": {
-            str(i): {"mean_p": p, "hide": h, "start": 60.0 * i, "end": 60.0 * i + 60, "words": 8}
+            str(i): {"mean_p": p, "hide": h, "cut": POLICY.cut, "words": 8}
             for i, (p, h) in enumerate(points)
         }
     }
@@ -305,7 +295,7 @@ def test_set_threshold_edits_only_the_threshold_line():
     other = [ln for ln in text.splitlines() if not ln.startswith("max_mean_p:")]
     assert [ln for ln in new.splitlines() if not ln.startswith("max_mean_p:")] == other
     with pytest.raises(ValueError):
-        lcr.set_threshold("window_s: 60\n", 0.6)
+        lcr.set_threshold("pause_s: 3\n", 0.6)
 
 
 def test_policy_versions_are_exact_and_the_default_keeps_its_old_version():
@@ -318,7 +308,7 @@ def test_policy_versions_are_exact_and_the_default_keeps_its_old_version():
 def test_the_committed_policy_file_is_valid():
     # Only the threshold is calibrated; a merged threshold PR must keep this test green.
     policy = asr_repair.load_low_confidence_policy()
-    assert (policy.window_s, policy.min_words) == (POLICY.window_s, POLICY.min_words)
+    assert (policy.cut, policy.min_words) == (POLICY.cut, POLICY.min_words)
     assert 0.3 <= policy.max_mean_p <= 0.95  # inside the calibration grid
 
 
@@ -455,7 +445,7 @@ def test_weekly_then_apply_round_trip_through_bucket_state(tmp_path, monkeypatch
     pull_state(storage, fresh)
     review = lcr.load_review(fresh)
     seg_id, seg = next(iter(review["segments"].items()))
-    assert seg["kind"] == "flagged" and seg["windows"][0]["start"] == 60.0
+    assert seg["kind"] == "flagged" and seg["start"] >= 60.0
 
     event = tmp_path / "event.json"
     event.write_text(
@@ -472,7 +462,7 @@ def test_weekly_then_apply_round_trip_through_bucket_state(tmp_path, monkeypatch
     args = ["apply", "--event", str(event), "--permission", str(perm), "--out", str(out)]
     assert script.main(args) == 0
     result = json.loads(out.read_text())
-    assert result["accepted"] and "labelled minutes" in result["comment"]
+    assert result["accepted"] and "labelled clips" in result["comment"]
     after = tmp_path / "after"
     pull_state(storage, after)
     stored = lcr.load_labels(after)["labels"]
@@ -526,40 +516,36 @@ def test_the_weekly_batch_uses_the_committed_threshold_even_after_opening_a_pr(m
     assert seen == [POLICY]
 
 
-def test_labels_of_another_window_size_are_neither_reused_nor_fitted():
-    assert lcr.window_id("s", "u", "k", 0.0, 60.0) != lcr.window_id("s", "u", "k", 0.0, 120.0)
-    points = {
-        str(i): {"mean_p": 0.5, "hide": True, "start": 0, "end": 120, "words": 20}
-        for i in range(50)
-    }
-    s = lcr.suggest_threshold({"labels": points}, 0.7, policy=POLICY)
+def test_labels_of_another_cut_are_not_fitted_and_dont_care_is_only_counted():
+    base = {"mean_p": 0.5, "hide": True, "words": 20}
+    old_minutes = {str(i): {**base, "start": 0, "end": 60} for i in range(50)}
+    s = lcr.suggest_threshold({"labels": old_minutes}, 0.7, policy=POLICY)
     assert s.labels == 0 and s.action == "insufficient"
-    sparse = {
-        str(i): {"mean_p": 0.5, "hide": True, "start": 0, "end": 60, "words": 3} for i in range(50)
-    }
+    sparse = {str(i): {**base, "cut": POLICY.cut, "words": 3} for i in range(50)}
     assert lcr.suggest_threshold({"labels": sparse}, 0.7, policy=POLICY).labels == 0
+    skipped = {str(i): {**base, "cut": POLICY.cut, "hide": None} for i in range(5)}
+    s = lcr.suggest_threshold({"labels": skipped}, 0.7, policy=POLICY)
+    assert (s.labels, s.skipped) == (0, 5) and "5 don't care" in s.status()
 
 
-def test_a_segment_regrouped_by_a_new_threshold_is_a_new_segment():
+def test_a_new_threshold_keeps_the_clips_and_a_new_cut_does_not():
     cat = Catalog()
-    cat.add("a", (0.96, 0.6, 0.75, 0.96))
-    first = cat.select(limit=1, flagged_share=1)[0]
-    assert len(first.windows) == 1
-    wider = asr_repair.LowConfidencePolicy(max_mean_p=0.8)
-    second = lcr.select_segments(
-        cat.ledger,
-        lambda sk: cat.records.get(sk, {}),
-        cat.read,
-        wider,
-        week="2026-W52",
-        limit=1,
-        flagged_share=1,
-    )[0]
-    assert len(second.windows) == 2 and second.id != first.id
-    review = {"schema": 1, "segments": {}}
-    lcr.add_batch(review, [first], "2026-W51")
-    lcr.add_batch(review, [second], "2026-W52")
-    assert len(review["segments"][first.id]["windows"]) == 1
+    cat.add("a", (0.96, 0.6, 0.96))
+
+    def pick(policy):
+        return lcr.select_segments(
+            cat.ledger,
+            lambda sk: cat.records.get(sk, {}),
+            cat.read,
+            policy,
+            week="2026-W52",
+            limit=1,
+            flagged_share=1,
+        )[0]
+
+    first = pick(POLICY)
+    assert pick(asr_repair.LowConfidencePolicy(max_mean_p=0.8)).id == first.id
+    assert pick(asr_repair.LowConfidencePolicy(min_unit_s=20)).id != first.id
 
 
 def test_the_weekly_run_and_apply_share_one_concurrency_group():

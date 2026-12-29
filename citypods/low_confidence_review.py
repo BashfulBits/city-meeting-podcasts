@@ -1,18 +1,20 @@
 """Weekly human review of the unintelligible-audio flag, and threshold calibration (GH#3215).
 
-The stored-transcript audit flags 60 s windows whose mean word probability is below a committed
-threshold (``config/asr_low_confidence.yml``, :func:`citypods.asr_repair.find_low_confidence`).
-Whether a flagged stretch really is unintelligible, and whether real speech just above the
-threshold is not, is a person's call. This module turns that call into calibration data:
+The stored-transcript audit flags stretches of speech whose mean word probability is below a
+committed threshold (``config/asr_low_confidence.yml``,
+:func:`citypods.asr_repair.find_low_confidence`). Whether a flagged stretch really is
+unintelligible, and whether real speech just above the threshold is not, is a person's call. This
+module turns that call into calibration data:
 
-* **Package.** Once a week about :data:`SEGMENT_LIMIT` segments go into one rolling GitHub issue:
-  flagged stretches (below the threshold) and near-misses (just above it), so labels land on both
-  sides of the line. Each segment has a listen link, a short transcript excerpt, a "should hide"
-  and a "should keep" box, and a "Hide only" range the reviewer can narrow.
+* **Package.** Once a week about :data:`SEGMENT_LIMIT` clips go into one rolling GitHub issue:
+  flagged units (below the threshold) and near-misses (just above it), so labels land on both
+  sides of the line. A clip is one unit of :func:`citypods.asr_repair.confidence_units`. Each has a
+  listen link, its transcript text, and a "should hide", a "should keep" and a "don't care" box.
 * **Ingest.** A maintainer's ``/apply`` (and the next weekly run, before it replaces the issue)
-  reads the ticks. The issue body is untrusted: a segment is looked up by id in the durable review
-  state, and only its stored windows and scores are labelled; the body contributes nothing but the
-  two boxes and the range. Each 60 s window becomes one label, ``hide`` or ``keep``.
+  reads the ticks. The issue body is untrusted: a clip is looked up by id in the durable review
+  state, and only its stored times and scores are labelled; the body contributes nothing but the
+  three boxes. "Don't care" is recorded, so the clip is not offered again, but is left out of the
+  fit.
 * **Suggest.** :func:`suggest_threshold` fits the threshold that best separates the labels and
   bootstraps it. A change is proposed, as a PR editing the config file, only with enough labels of
   both kinds, a bootstrap interval that excludes the current value, and a real drop in errors.
@@ -43,18 +45,19 @@ _SEGMENT_MARKER = "<!-- citypods:asr-low-confidence-segment id={id} -->"
 _SEGMENT_RE = re.compile(r"<!-- citypods:asr-low-confidence-segment id=([0-9a-f]{16}) -->")
 HIDE_CHOICE = "should hide"
 KEEP_CHOICE = "should keep"
+SKIP_CHOICE = "don't care"
 
-SEGMENT_LIMIT = 12
-FLAGGED_SHARE = 8  # the rest are near-misses; either kind fills the other's shortfall
-MAX_SEGMENT_WINDOWS = 5
-NEAR_MARGIN = 0.15  # a near-miss window scores in [threshold, threshold + margin)
+SEGMENT_LIMIT = 20
+FLAGGED_SHARE = 13  # the rest are near-misses; either kind fills the other's shortfall
+NEAR_MARGIN = 0.15  # a near-miss unit scores in [threshold, threshold + margin)
 MAX_SIDECAR_READS = 60
 MAX_SEGMENTS_PER_TRANSCRIPT = 2
-EXCERPT_CHARS = 280
+EXCERPT_CHARS = 900
+LISTEN_PAD_S = 5  # the link plays this much either side; only the clip itself is labelled
 # Segments stay answerable for a few weeks after their issue is replaced.
 KEEP_BATCHES = 4
 
-# Calibration gates. Labels are windows, so one long hum stretch contributes several; the gates
+# Calibration gates. Labels are clips, so one long hum stretch contributes several; the gates
 # are deliberately conservative because a wrong threshold is applied to the whole catalog.
 MIN_LABELS = 40
 MIN_PER_CLASS = 10
@@ -103,10 +106,9 @@ def save_labels(state_dir: Path, data: dict) -> None:
     _write(Path(state_dir) / LABELS_NAME, data)
 
 
-def window_id(sk: str, uid: str, key: str, start: float, end: float) -> str:
-    """One window of one transcript. The window's length is part of it, so a label taken with
-    60 s windows is never mistaken for one of a different window size."""
-    return _id(sk, uid, key, round(start), round(end))
+def clip_id(sk: str, uid: str, key: str, start: float, end: float) -> str:
+    """One unit of one transcript."""
+    return _id(sk, uid, key, f"{start:.2f}", f"{end:.2f}")
 
 
 # ── Selection ─────────────────────────────────────────────────────────────────
@@ -122,22 +124,13 @@ class Segment:
     title: str
     published: str
     audio_url: str
-    windows: list[dict]  # {"start", "end", "words", "mean_p"}
+    start: float
+    end: float
+    words: int
+    mean_p: float
+    cut: str  # the unit settings the clip was cut with
     excerpt: str
     batch: str = ""
-
-    @property
-    def start(self) -> float:
-        return self.windows[0]["start"]
-
-    @property
-    def end(self) -> float:
-        return self.windows[-1]["end"]
-
-    @property
-    def mean_p(self) -> float:
-        words = sum(w["words"] for w in self.windows)
-        return sum(w["mean_p"] * w["words"] for w in self.windows) / max(1, words)
 
 
 def _pools(ledger: Mapping, week: str) -> tuple[list[str], list[str]]:
@@ -156,36 +149,24 @@ def _pools(ledger: Mapping, week: str) -> tuple[list[str], list[str]]:
     return sorted(flagged, key=order), sorted(other, key=order)
 
 
-def _window_dict(w: asr_repair.ConfidenceWindow) -> dict:
-    return {"start": w.start, "end": w.end, "words": w.words, "mean_p": w.mean_p}
-
-
-def _excerpt(windows: Iterable[asr_repair.ConfidenceWindow]) -> str:
-    text = " ".join(w.text for w in windows).strip()
+def _excerpt(text: str) -> str:
+    text = text.strip()
     return text if len(text) <= EXCERPT_CHARS else text[: EXCERPT_CHARS - 1].rstrip() + "…"
 
 
-def _flagged_runs(windows, policy, labelled: set[str], wid) -> list[list]:
-    runs: list[list] = []
-    for w in windows:
-        if not asr_repair.is_low(w, policy) or wid(w) in labelled:
-            continue
-        if runs and runs[-1][-1].index == w.index - 1 and len(runs[-1]) < MAX_SEGMENT_WINDOWS:
-            runs[-1].append(w)
-        else:
-            runs.append([w])
-    return runs
+def _flagged_units(units, policy, labelled: set[str], cid) -> list:
+    return [u for u in units if asr_repair.is_low(u, policy) and cid(u) not in labelled]
 
 
-def _near_windows(windows, policy, labelled: set[str], wid) -> list:
+def _near_units(units, policy, labelled: set[str], cid) -> list:
     near = [
-        w
-        for w in windows
-        if w.words >= policy.min_words
-        and policy.max_mean_p <= w.mean_p < policy.max_mean_p + NEAR_MARGIN
-        and wid(w) not in labelled
+        u
+        for u in units
+        if u.words >= policy.min_words
+        and policy.max_mean_p <= u.mean_p < policy.max_mean_p + NEAR_MARGIN
+        and cid(u) not in labelled
     ]
-    return sorted(near, key=lambda w: (w.mean_p, w.index))
+    return sorted(near, key=lambda u: (u.mean_p, u.index))
 
 
 def select_segments(
@@ -200,12 +181,12 @@ def select_segments(
     flagged_share: int = FLAGGED_SHARE,
     max_reads: int = MAX_SIDECAR_READS,
 ) -> list[Segment]:
-    """Up to *limit* segments: flagged stretches first (up to *flagged_share*), then near-misses.
+    """Up to *limit* clips: flagged units first (up to *flagged_share*), then near-misses.
 
     *records_for(sk)* returns that source's records; *read_segments(words_key)* returns a word
-    sidecar's segments in served time, or ``None``. Reads are bounded by *max_reads*, windows that
+    sidecar's segments in served time, or ``None``. Reads are bounded by *max_reads*, clips that
     already carry a label are skipped, and one transcript contributes at most
-    :data:`MAX_SEGMENTS_PER_TRANSCRIPT` segments."""
+    :data:`MAX_SEGMENTS_PER_TRANSCRIPT` clips."""
     labelled = set((labels or {}).get("labels", {}))
     flagged_pool, other_pool = _pools(ledger, week)
     cache: dict[str, tuple[dict, list] | None] = {}
@@ -232,22 +213,21 @@ def select_segments(
         segs = read_segments(tr["words_key"])
         if segs is None:
             return None
-        cache[k] = (rec, asr_repair.window_stats(segs, policy.window_s))
+        cache[k] = (rec, asr_repair.confidence_units(segs, policy))
         return cache[k]
 
     out: list[Segment] = []
     per_transcript: dict[str, int] = {}
-    used: set[str] = set()  # window ids already in this batch (a later pass must not repeat them)
+    used: set[str] = set()  # clip ids already in this batch (a later pass must not repeat them)
 
-    def add(kind: str, k: str, rec: dict, run: list) -> None:
+    def add(kind: str, k: str, rec: dict, unit) -> None:
         sk, uid = k.split("/", 1)
         key = rec["transcript"]["key"]
         out.append(
             Segment(
-                # The shown windows and scores are part of the id: a later batch that groups
-                # the same minutes differently (another threshold) is a different segment, and
-                # never overwrites what an older issue showed.
-                id=_id(sk, uid, key, kind, *((w.start, w.end, w.mean_p) for w in run)),
+                # The cut is part of the id: the same stretch cut with other settings is a
+                # different clip, and never overwrites what an older issue showed.
+                id=_id(sk, uid, key, policy.cut, unit.start, unit.end, unit.mean_p),
                 kind=kind,
                 sk=sk,
                 uid=uid,
@@ -255,13 +235,17 @@ def select_segments(
                 title=str(rec.get("title") or uid),
                 published=str(rec.get("published") or "")[:10],
                 audio_url=rec["audio"]["url"],
-                windows=[_window_dict(w) for w in run],
-                excerpt=_excerpt(run),
+                start=unit.start,
+                end=unit.end,
+                words=unit.words,
+                mean_p=unit.mean_p,
+                cut=policy.cut,
+                excerpt=_excerpt(unit.text),
                 batch=week,
             )
         )
         per_transcript[k] = per_transcript.get(k, 0) + 1
-        used.update(window_id(sk, uid, key, w.start, w.end) for w in run)
+        used.add(clip_id(sk, uid, key, unit.start, unit.end))
 
     def fill(kind: str, pool: list[str], target: int) -> None:
         for k in pool:
@@ -270,23 +254,18 @@ def select_segments(
             loaded = load(k)
             if loaded is None:
                 continue
-            rec, windows = loaded
+            rec, units = loaded
             sk, uid = k.split("/", 1)
             key = rec["transcript"]["key"]
 
-            def wid(w, sk=sk, uid=uid, key=key):
-                return window_id(sk, uid, key, w.start, w.end)
+            def cid(u, sk=sk, uid=uid, key=key):
+                return clip_id(sk, uid, key, u.start, u.end)
 
-            taken = labelled | used
-
-            if kind == "flagged":
-                candidates = _flagged_runs(windows, policy, taken, wid)
-            else:
-                candidates = [[w] for w in _near_windows(windows, policy, taken, wid)]
-            for run in candidates:
+            pick = _flagged_units if kind == "flagged" else _near_units
+            for unit in pick(units, policy, labelled | used, cid):
                 if len(out) >= target or per_transcript.get(k, 0) >= MAX_SEGMENTS_PER_TRANSCRIPT:
                     break
-                add(kind, k, rec, run)
+                add(kind, k, rec, unit)
 
     fill("flagged", flagged_pool, min(limit, flagged_share))
     # Near-misses come from any scored transcript, flagged ones included.
@@ -333,41 +312,38 @@ def render_issue(
     lines = [
         f"## Low-confidence audio review, {week}",
         "",
-        "Each segment below is one stretch the audit flagged as possibly unintelligible audio "
-        f"(mean word confidence below **{policy.max_mean_p:g}** over {policy.window_s:g} s "
-        "windows), or one just above that line. Listen, then tick **one** box:",
+        "Each clip below is one stretch of speech with a roughly steady transcription confidence, "
+        f"either flagged as possibly unintelligible (mean word confidence below "
+        f"**{policy.max_mean_p:g}**) or just above that line. Listen, then tick **one** box:",
         "",
-        f"- **{HIDE_CHOICE}** if the stretch is unintelligible and its transcript text is "
-        "invented. If only part of it is, edit the **Hide only** range to that part (whole "
-        "minutes count when at least half of the minute is inside the range).",
+        f"- **{HIDE_CHOICE}** if the audio is unintelligible and the transcript text is invented.",
         f"- **{KEEP_CHOICE}** if it is real, followable speech, even if hard to hear.",
+        f"- **{SKIP_CHOICE}** if it does not matter either way: unimportant, borderline, or a mix.",
         "",
-        "Leave a segment unticked to skip it. Comment `/apply` when done (the next weekly run "
-        "also records whatever is ticked before it replaces this issue). Nothing is hidden from "
-        "any transcript: the labels only calibrate the threshold, and a change to it arrives as "
-        "a PR for review.",
+        f"Each link plays {LISTEN_PAD_S} s either side for context; judge only the clip's own "
+        "times. Leave a clip unticked to skip it for now. Comment `/apply` when done (the next "
+        "weekly run also records whatever is ticked before it replaces this issue). Nothing is "
+        "hidden from any transcript: the labels only calibrate the threshold, and a change to it "
+        "arrives as a PR for review.",
         "",
         f"**Calibration:** {status}",
         "",
     ]
     for n, seg in enumerate(segments, 1):
         kind = "flagged" if seg.kind == "flagged" else "near-miss, not flagged"
-        per_minute = " · ".join(f"{fmt_time(w['start'])} {w['mean_p']:.2f}" for w in seg.windows)
         start, end = fmt_time(seg.start), fmt_time(seg.end)
+        lo, hi = max(0, int(seg.start) - LISTEN_PAD_S), int(seg.end) + 1 + LISTEN_PAD_S
         lines += [
             f"### {n}. {_safe(seg.title)} ({seg.published}), {start}–{end}",
             "",
-            f"{kind}; mean confidence {seg.mean_p:.2f}. "
-            f"[Listen {start}–{end}]({seg.audio_url}#t={round(seg.start)},{round(seg.end)})",
-            "",
-            f"Per minute: {per_minute}",
+            f"{kind}; mean confidence {seg.mean_p:.2f}. [Listen]({seg.audio_url}#t={lo},{hi})",
             "",
             f"> {_safe(seg.excerpt) or '(no text)'}",
             "",
             _SEGMENT_MARKER.format(id=seg.id),
             f"- [ ] {HIDE_CHOICE}",
             f"- [ ] {KEEP_CHOICE}",
-            f"- Hide only: {start}-{end}",
+            f"- [ ] {SKIP_CHOICE}",
             "",
         ]
     lines.append(ISSUE_MARKER)
@@ -377,8 +353,7 @@ def render_issue(
 @dataclass
 class Decision:
     segment_id: str
-    hide: bool
-    range: tuple[float, float] | None = None  # the hidden part, when "should hide"
+    hide: bool | None  # None: the reviewer does not care either way
 
 
 @dataclass
@@ -388,6 +363,9 @@ class ParseResult:
     unanswered: int = 0
 
 
+_CHOICES = {HIDE_CHOICE: True, KEEP_CHOICE: False, SKIP_CHOICE: None}
+
+
 def parse_issue(body: str, review: Mapping) -> ParseResult:
     """The ticked decisions in an issue body, checked against the durable review state."""
     result = ParseResult()
@@ -395,6 +373,7 @@ def parse_issue(body: str, review: Mapping) -> ParseResult:
     known = review.get("segments") or {}
     matches = list(_SEGMENT_RE.finditer(body))
     seen: set[str] = set()
+    gone = 0
     for i, m in enumerate(matches):
         seg_id = m.group(1)
         block = body[m.end() : matches[i + 1].start() if i + 1 < len(matches) else len(body)]
@@ -402,37 +381,24 @@ def parse_issue(body: str, review: Mapping) -> ParseResult:
             continue
         seen.add(seg_id)
         seg = known.get(seg_id)
-        if not isinstance(seg, dict):
-            result.problems.append(f"segment {seg_id} is no longer open for review; skipped")
+        # A clip stored by the earlier fixed-minute review has no cut and cannot be labelled.
+        if not isinstance(seg, dict) or "cut" not in seg:
+            gone += 1
             continue
-        hide = bool(re.search(rf"(?mi)^- \[x\] {re.escape(HIDE_CHOICE)}\s*$", block))
-        keep = bool(re.search(rf"(?mi)^- \[x\] {re.escape(KEEP_CHOICE)}\s*$", block))
-        label = f"segment at {fmt_time(seg['windows'][0]['start'])} of {seg.get('title', '')}"
-        if hide and keep:
-            result.problems.append(f"{label}: both boxes ticked; skipped")
-            continue
-        if not hide and not keep:
+        ticked = [
+            hide
+            for choice, hide in _CHOICES.items()
+            if re.search(rf"(?mi)^- \[x\] {re.escape(choice)}\s*$", block)
+        ]
+        if len(ticked) > 1:
+            label = f"clip at {fmt_time(seg['start'])} of {seg.get('title', '')}"
+            result.problems.append(f"{label}: more than one box ticked; skipped")
+        elif not ticked:
             result.unanswered += 1
-            continue
-        if keep:
-            result.decisions.append(Decision(seg_id, hide=False))
-            continue
-        lo, hi = seg["windows"][0]["start"], seg["windows"][-1]["end"]
-        found = re.search(r"(?mi)^- Hide only:\s*(.*?)\s*$", block)
-        rng = (lo, hi)
-        if found and found.group(1):
-            try:
-                a, b = (parse_time(t) for t in found.group(1).split("-", 1))
-            except ValueError:
-                result.problems.append(f"{label}: cannot read the Hide only range; skipped")
-                continue
-            if not lo <= a < b <= hi:
-                result.problems.append(
-                    f"{label}: Hide only must lie within {fmt_time(lo)}-{fmt_time(hi)}; skipped"
-                )
-                continue
-            rng = (a, b)
-        result.decisions.append(Decision(seg_id, hide=True, range=rng))
+        else:
+            result.decisions.append(Decision(seg_id, hide=ticked[0]))
+    if gone:
+        result.problems.append(f"{gone} clip(s) are no longer open for review; skipped")
     return result
 
 
@@ -445,39 +411,27 @@ def record_decisions(
     issue: int | None,
     now: str | None = None,
 ) -> int:
-    """One label per window of each decided segment; the latest decision wins. Returns the
-    number of labels written or changed."""
+    """One label per decided clip; the latest decision wins. Returns the number of labels written
+    or changed."""
     now = now or _utc_now()
     changed = 0
     for d in decisions:
         seg = review["segments"][d.segment_id]
-        for w in seg["windows"]:
-            if d.hide and d.range is not None:
-                inside = max(0.0, min(w["end"], d.range[1]) - max(w["start"], d.range[0]))
-                hide = inside * 2 >= w["end"] - w["start"]
-            else:
-                hide = d.hide
-            wid = window_id(seg["sk"], seg["uid"], seg["key"], w["start"], w["end"])
-            old = labels["labels"].get(wid)
-            new = {
-                "sk": seg["sk"],
-                "uid": seg["uid"],
-                "key": seg["key"],
-                "start": w["start"],
-                "end": w["end"],
-                "words": w["words"],
-                "mean_p": w["mean_p"],
-                "hide": hide,
-                "segment": d.segment_id,
-                "kind": seg.get("kind"),
-                "actor": actor,
-                "issue": issue,
-                "at": now,
-            }
-            if not old or old.get("hide") != hide:
-                changed += 1
-            if not old or old.get("hide") != hide or old.get("mean_p") != w["mean_p"]:
-                labels["labels"][wid] = new
+        cid = clip_id(seg["sk"], seg["uid"], seg["key"], seg["start"], seg["end"])
+        old = labels["labels"].get(cid)
+        if old and old.get("hide") == d.hide and old.get("mean_p") == seg["mean_p"]:
+            continue
+        if not old or old.get("hide") != d.hide:
+            changed += 1
+        kept = ("sk", "uid", "key", "start", "end", "words", "mean_p", "cut", "kind")
+        labels["labels"][cid] = {
+            **{k: seg[k] for k in kept},
+            "hide": d.hide,
+            "segment": d.segment_id,
+            "actor": actor,
+            "issue": issue,
+            "at": now,
+        }
     return changed
 
 
@@ -507,19 +461,19 @@ class Suggestion:
     best_errors: int | None = None
     interval: tuple[float, float] | None = None
     reason: str = ""
+    skipped: int = 0  # "don't care" labels, not fitted
 
     def status(self) -> str:
+        counts = f"{self.labels} labelled clips ({self.hide} hide, {self.keep} keep)"
+        if self.skipped:
+            counts += f", plus {self.skipped} don't care"
         if self.action == "insufficient":
-            return (
-                f"{self.labels} labelled minutes ({self.hide} hide, {self.keep} keep); "
-                f"{self.reason}."
-            )
+            return f"{counts}; {self.reason}."
         lo, hi = self.interval or (None, None)
         base = (
-            f"{self.labels} labelled minutes ({self.hide} hide, {self.keep} keep). The current "
-            f"threshold {self.current:g} misclassifies {self.current_errors}; the best fit "
-            f"{self.best:g} misclassifies {self.best_errors} (90% bootstrap interval "
-            f"{lo:g}–{hi:g})."
+            f"{counts}. The current threshold {self.current:g} misclassifies "
+            f"{self.current_errors}; the best fit {self.best:g} misclassifies {self.best_errors} "
+            f"(90% bootstrap interval {lo:g}–{hi:g})."
         )
         if self.action == "change":
             return base + f" A PR proposes {self.best:g}."
@@ -543,24 +497,22 @@ def suggest_threshold(
     seed: int = 3215,
     policy: asr_repair.LowConfidencePolicy | None = None,
 ) -> Suggestion:
-    """With *policy*, only labels comparable with it are used: windows of its length holding at
-    least its minimum word count (a threshold change alone keeps every label usable)."""
+    """With *policy*, only labels comparable with it are used: clips cut with its settings and
+    holding at least its minimum word count (a threshold change alone keeps every label usable).
+    "Don't care" labels are counted but never fitted."""
 
     def usable(v) -> bool:
         if not isinstance(v, dict) or not isinstance(v.get("mean_p"), int | float):
             return False
         if policy is None:
             return True
-        length = float(v.get("end", 0)) - float(v.get("start", 0))
-        return abs(length - policy.window_s) < 1e-6 and int(v.get("words", 0)) >= policy.min_words
+        return v.get("cut") == policy.cut and int(v.get("words", 0)) >= policy.min_words
 
-    points = [
-        (float(v["mean_p"]), bool(v["hide"]))
-        for v in (labels.get("labels") or {}).values()
-        if usable(v)
-    ]
+    used = [v for v in (labels.get("labels") or {}).values() if usable(v)]
+    points = [(float(v["mean_p"]), v["hide"]) for v in used if isinstance(v.get("hide"), bool)]
     n_hide = sum(1 for _, h in points if h)
     s = Suggestion("insufficient", current, len(points), n_hide, len(points) - n_hide)
+    s.skipped = sum(1 for v in used if v.get("hide") is None)
     s.current_errors = _errors(points, current)
     if len(points) < MIN_LABELS:
         s.reason = f"a suggestion needs at least {MIN_LABELS}"
@@ -604,7 +556,7 @@ def set_threshold(text: str, value: float) -> str:
 def pr_body(s: Suggestion, issue_url: str = "") -> str:
     lo, hi = s.interval or (0, 0)
     rows = [
-        "| | Threshold | Misclassified minutes |",
+        "| | Threshold | Misclassified clips |",
         "|---|---:|---:|",
         f"| current | {s.current:g} | {s.current_errors} |",
         f"| proposed | {s.best:g} | {s.best_errors} |",
@@ -618,7 +570,7 @@ def pr_body(s: Suggestion, issue_url: str = "") -> str:
             "",
             *rows,
             "",
-            f"- Labelled minutes: {s.labels} ({s.hide} should hide, {s.keep} should keep).",
+            f"- Labelled clips: {s.labels} ({s.hide} should hide, {s.keep} should keep).",
             f"- 90% bootstrap interval of the best threshold: {lo:g}–{hi:g} "
             f"({BOOTSTRAP_ROUNDS} resamples); the current value is outside it.",
             f"- Gates: at least {MIN_LABELS} labels, {MIN_PER_CLASS} of each kind, and "
@@ -627,7 +579,7 @@ def pr_body(s: Suggestion, issue_url: str = "") -> str:
             "Merging changes only the flag: after it, the audit re-scores every stored "
             "transcript (sidecar reads, no re-decode). Nothing is hidden from any transcript.",
             "",
-            "Labels are windows chosen near the current threshold, so the fit says where the "
+            "Labels are clips chosen near the current threshold, so the fit says where the "
             "line should sit, not how often the flag is right across the catalog.",
         ]
     )

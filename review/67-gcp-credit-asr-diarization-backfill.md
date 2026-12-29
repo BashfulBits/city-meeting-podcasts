@@ -1022,13 +1022,24 @@ that recording, single phrases 0.05 to 0.16, against 0.96 on real speech and at 
 worst of the 109 real gold windows.
 
 **What runs.** The stored-transcript audit (§5.13, `asr-audit.yml`) also scores every transcript
-it reads: `asr_repair.find_low_confidence` buckets words into fixed 60 s windows of audio time by
-word midpoint and flags a window holding at least 8 scored words whose mean probability (rounded
-to the sidecar's 4 places) is below 0.7; touching flagged windows merge into one span. The score
-uses the `p` already stored in the word sidecar, so there is no re-transcription and no ASR version
-bump. A repaired transcript is scored on its repaired text. Words without `p` (schema v1 sidecars)
-are ignored, and a sidecar with none reports `scored_words: 0`. A sidecar not in served time is
-left unscored with that reason, since its spans would be times in a source asset.
+it reads: `asr_repair.find_low_confidence` cuts the words into units (below) and flags a unit holding
+at least 8 scored words whose mean probability (rounded to the sidecar's 4 places) is below 0.7;
+adjoining flagged units merge into one span. The score uses the `p` already stored in the word
+sidecar, so there is no re-transcription and no ASR version bump. A repaired transcript is scored on
+its repaired text. Words without `p` (schema v1 sidecars) are ignored, and a sidecar with none
+reports `scored_words: 0`. A sidecar not in served time is left unscored with that reason, since its
+spans would be times in a source asset.
+
+**Units, not fixed minutes (2026-12-28).** The first version scored fixed 60 s windows. In 13 of
+the first 24 reviewed minutes, one minute held both a clearly low and a clearly high stretch (one
+labelled "keep" held 28 s of repeated text at 0.30 between speech at 0.95 and 0.98), so both the
+score and the label mixed them. `asr_repair.confidence_units` now cuts at pauses over 3 s, then
+where a rolling 9-word mean falls below 0.6 or climbs back above 0.75. Units over 60 s are split at
+a wide gap. Units under 10 s or 8 words join the neighbouring unit closest in confidence (never
+across more than 30 s of silence), so scattered invented words in noise are still scored. The cut
+levels are separate from the flag threshold, so calibrating the threshold never moves a labelled
+unit. The cut settings are initial values, not fitted. Words with broken timestamps can leave a
+unit longer than 60 s.
 
 **Flag only.** Nothing is hidden or changed. Heavily accented or poor-quality real speech may also
 score low, so the flag is reported first: per transcript in the audit report (`low_confidence`:
@@ -1044,31 +1055,30 @@ be read is recorded as unscored with its reason, so it is not read again for thi
 sidecar on a re-score leaves the repair entry as it was, adds `lc_error`, and is retried behind
 transcripts not yet attempted, like a repair error.
 
-**Weekly review and calibration (2026-12-21).** The settings now live in
-`config/asr_low_confidence.yml` (window 60 s, at least 8 words, `max_mean_p` 0.70); changing any of
-them changes the score version, so the audit re-scores the catalog (sidecar reads only). Each
-Monday `asr-low-confidence-review.yml` publishes one rolling issue (label
-`asr-low-confidence-review`) with up to 12 segments: up to 8 flagged stretches (at most 5 minutes
-each) and near-misses scoring between the threshold and 0.15 above it, at most 2 per transcript,
-read from at most 60 sidecars, rotating through the catalog by week. Each segment has a link to the
-served audio at that time, per-minute scores, a transcript excerpt (escaped: ASR text is
-untrusted), a **should hide** and a **should keep** box, and a **Hide only** range the reviewer can
-narrow to the part that is unintelligible.
+**Weekly review and calibration (2026-12-21, clips since 2026-12-28).** The settings live in
+`config/asr_low_confidence.yml`; changing any of them changes the score version, so the audit
+re-scores the catalog (sidecar reads only). Each Monday `asr-low-confidence-review.yml` publishes
+one rolling issue (label `asr-low-confidence-review`) with up to 20 clips, one unit each: up to 13
+flagged and near-misses scoring between the threshold and 0.15 above it, at most 2 per transcript,
+read from at most 60 sidecars, rotating through the catalog by week. Each clip has a link to the
+served audio with 5 s of padding, its transcript text (escaped: ASR text is untrusted), and three
+boxes: **should hide**, **should keep** and **don't care** (unimportant, borderline or mixed).
 
 `/apply` on the issue (commands.yml `asr-low-confidence-apply`, repository write required), and the
-next weekly run before it closes the issue, turn the ticks into one label per minute: hide when at
-least half of that minute is inside the hidden range, keep otherwise. The body supplies only the
-boxes and the range; segment times and scores come from the durable review state
+next weekly run before it closes the issue, turn the ticks into one label per clip. The body
+supplies only the boxes; clip times and scores come from the durable review state
 (`state/asr_low_confidence_review.json`, last 4 batches), and labels go to
-`state/asr_low_confidence_labels.json` (latest decision wins). Labelled minutes are never offered
-again.
+`state/asr_low_confidence_labels.json` (latest decision wins). Labelled clips are never offered
+again. "Don't care" labels are counted but not fitted. Each label records the unit settings it was
+cut with, and only labels matching the current settings are fitted; the per-minute labels from
+before 2026-12-28 are therefore kept but unused.
 
 After each ingest the threshold is re-fitted: the grid value from 0.30 to 0.95 with the fewest
 misclassified labels (ties go to the current value), bootstrapped 400 times. A PR editing
 `max_mean_p` (branch `chore/asr-low-confidence-threshold`) is opened or updated only with at least
-40 labels, 10 of each kind, a 90% bootstrap interval that excludes the current value, and at least
-3 fewer errors; otherwise the issue and the `/apply` reply report how far the labels are from a
-suggestion. The labels sit near the threshold by design, so they locate the line rather than
+40 hide/keep labels, 10 of each kind, a 90% bootstrap interval that excludes the current value, and
+at least 3 fewer errors; otherwise the issue and the `/apply` reply report how far the labels are
+from a suggestion. The labels sit near the threshold by design, so they locate the line rather than
 estimate the flag's accuracy over the catalog.
 
 **Next.** Whether to hide flagged stretches from the served transcript, the search index or LLM

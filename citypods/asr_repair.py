@@ -59,13 +59,19 @@ FRAGMENT_GAP_S = 60.0
 # never hidden: heavily accented or poor-quality real speech may also score low, and that has to be
 # checked before anything acts on the flag. Bump the version when the detection changes, so
 # already-scored transcripts are scored again (reading the sidecar only, no re-decode).
-LOW_CONFIDENCE_VERSION = "1"
-LOW_CONFIDENCE_WINDOW_S = 60.0
+LOW_CONFIDENCE_VERSION = "2"
 LOW_CONFIDENCE_MAX_MEAN_P = 0.7
-# A window with only a word or two says little either way (a lone "you" over silence is the
-# fragment rule's business, not this one's).
+# A unit with fewer scored words than this is not judged.
 LOW_CONFIDENCE_MIN_WORDS = 8
-# Reported spans per transcript; the totals still count every flagged window.
+# How words are cut into units (:func:`confidence_units`). Independent of the flag threshold, so
+# calibrating the threshold never moves a unit a reviewer has already labelled.
+LOW_CONFIDENCE_PAUSE_S = 3.0
+LOW_CONFIDENCE_DROP_P = 0.6
+LOW_CONFIDENCE_RECOVER_P = 0.75
+LOW_CONFIDENCE_MIN_UNIT_S = 10.0
+LOW_CONFIDENCE_MAX_UNIT_S = 60.0
+_SMOOTH_WORDS = 4  # words either side in the rolling mean the cuts follow
+_JOIN_GAP_S = 30.0  # a short unit never joins a neighbour across a longer silence than this
 LOW_CONFIDENCE_MAX_SPANS = 20
 
 _NON_WORD = re.compile(r"\W+")
@@ -212,7 +218,7 @@ def find_fragments(segments: Sequence[dict], skip: set[int] = frozenset()) -> li
 
 @dataclass(frozen=True)
 class LowConfidenceSpan:
-    """Consecutive flagged windows: audio time ``start``..``end``, the words whose midpoint falls
+    """Adjoining flagged units: audio time ``start``..``end``, the words whose midpoint falls
     inside, and their mean probability."""
 
     start: float
@@ -234,28 +240,41 @@ class LowConfidencePolicy:
     """The detection settings. The threshold is committed in ``config/asr_low_confidence.yml`` so
     a reviewed PR can change it (GH#3215 calibration, :mod:`citypods.low_confidence_review`)."""
 
-    window_s: float = LOW_CONFIDENCE_WINDOW_S
     max_mean_p: float = LOW_CONFIDENCE_MAX_MEAN_P
     min_words: int = LOW_CONFIDENCE_MIN_WORDS
+    pause_s: float = LOW_CONFIDENCE_PAUSE_S
+    drop_p: float = LOW_CONFIDENCE_DROP_P
+    recover_p: float = LOW_CONFIDENCE_RECOVER_P
+    min_unit_s: float = LOW_CONFIDENCE_MIN_UNIT_S
+    max_unit_s: float = LOW_CONFIDENCE_MAX_UNIT_S
 
     def __post_init__(self) -> None:
-        if not self.window_s > 0:
-            raise ValueError(f"window_s must be positive, got {self.window_s}")
         if not 0 < self.max_mean_p < 1:
             raise ValueError(f"max_mean_p must be between 0 and 1, got {self.max_mean_p}")
         if self.min_words < 1:
             raise ValueError(f"min_words must be at least 1, got {self.min_words}")
+        if not self.pause_s > 0:
+            raise ValueError(f"pause_s must be positive, got {self.pause_s}")
+        if not 0 < self.drop_p <= self.recover_p < 1:
+            raise ValueError("need 0 < drop_p <= recover_p < 1")
+        if not 0 < self.min_unit_s <= self.max_unit_s:
+            raise ValueError("need 0 < min_unit_s <= max_unit_s")
+
+    @property
+    def cut(self) -> str:
+        """What decides where units begin and end. Labels of another cut are not comparable."""
+        settings = (self.pause_s, self.drop_p, self.recover_p, self.min_unit_s, self.max_unit_s)
+        return ":".join([LOW_CONFIDENCE_VERSION, *(repr(float(v)) for v in settings)])
 
     @property
     def version(self) -> str:
-        """What a stored score was computed with: the code version alone for the default settings
-        (so scores from before the policy existed stay current), else the settings too, so a
-        committed threshold change re-scores every transcript."""
+        """What a stored score was computed with: the code version alone for the default settings,
+        else the settings too, so a committed change re-scores every transcript."""
         if self == LowConfidencePolicy():
             return LOW_CONFIDENCE_VERSION
-        # repr() is exact for floats: two thresholds that classify a window differently never
+        # repr() is exact for floats: two thresholds that classify a unit differently never
         # share a version.
-        return f"{LOW_CONFIDENCE_VERSION}:{self.window_s!r}:{self.max_mean_p!r}:{self.min_words}"
+        return f"{self.cut}:{self.max_mean_p!r}:{self.min_words}"
 
 
 DEFAULT_LOW_CONFIDENCE_POLICY = LowConfidencePolicy()
@@ -276,19 +295,20 @@ def load_low_confidence_policy(path: str | os.PathLike = LOW_CONFIDENCE_POLICY_P
         data = {}
     if not isinstance(data, dict):
         raise ValueError(f"{path}: expected a mapping")
-    unknown = set(data) - {"window_s", "min_words", "max_mean_p"}
+    floats = ("max_mean_p", "pause_s", "drop_p", "recover_p", "min_unit_s", "max_unit_s")
+    unknown = set(data) - {*floats, "min_words"}
     if unknown:
         raise ValueError(f"{path}: unknown keys {sorted(unknown)}")
-    return LowConfidencePolicy(
-        window_s=float(data.get("window_s", LOW_CONFIDENCE_WINDOW_S)),
-        max_mean_p=float(data.get("max_mean_p", LOW_CONFIDENCE_MAX_MEAN_P)),
-        min_words=int(data.get("min_words", LOW_CONFIDENCE_MIN_WORDS)),
-    )
+    settings = {k: float(data[k]) for k in floats if k in data}
+    if "min_words" in data:
+        settings["min_words"] = int(data["min_words"])
+    return LowConfidencePolicy(**settings)
 
 
 @dataclass(frozen=True)
-class ConfidenceWindow:
-    """One fixed window of audio time: ``index`` * window .. (``index`` + 1) * window."""
+class ConfidenceUnit:
+    """One stretch of speech with a roughly steady confidence, from its first word to its last.
+    ``index`` is its position in the transcript."""
 
     index: int
     start: float
@@ -298,43 +318,136 @@ class ConfidenceWindow:
     text: str = ""
 
 
-def window_stats(segments: Sequence[dict], window_s: float) -> list[ConfidenceWindow]:
-    """Every window holding at least one scored word, in time order.
+# A scored word while units are being cut: (start, end, probability, text).
+_Word = tuple[float, float, float, str]
 
-    Words are bucketed by their midpoint, so the result does not depend on how the decoder cut
-    segments. Words without a probability are ignored. The mean is rounded to the sidecar's own
-    precision (4 places), so a window sitting exactly on a threshold is not moved across it by
-    float summation error."""
-    if window_s <= 0:
-        raise ValueError(f"window_s must be positive, got {window_s}")
-    probs: dict[int, list[float]] = {}
-    texts: dict[int, list[str]] = {}
+
+def _scored_words(segments: Sequence[dict]) -> list[_Word]:
+    out = []
     for seg in segments:
         for w in seg.get("words") or []:
             p = w.get("p")
             if not isinstance(p, int | float) or isinstance(p, bool):
                 continue
-            mid = (float(w["s"]) + float(w["e"])) / 2
-            if mid < 0:
+            start, end = float(w["s"]), float(w["e"])
+            if (start + end) / 2 >= 0:
+                out.append((start, end, float(p), str(w.get("w", "")).strip()))
+    return sorted(out, key=lambda w: (w[0], w[1]))
+
+
+def _mean(words: Sequence[_Word]) -> float:
+    return sum(w[2] for w in words) / len(words)
+
+
+def _split_at_pauses(words: list[_Word], pause_s: float) -> list[list[_Word]]:
+    blocks: list[list[_Word]] = []
+    end = 0.0
+    for w in words:
+        if not blocks or w[0] - end > pause_s:
+            blocks.append([])
+        blocks[-1].append(w)
+        end = max(end, w[1])
+    return blocks
+
+
+def _split_at_changes(block: list[_Word], drop_p: float, recover_p: float) -> list[list[_Word]]:
+    """Cut where the rolling mean falls below *drop_p* or climbs back above *recover_p*. The two
+    levels differ so a stretch hovering between them is not chopped into pieces."""
+    smooth = [
+        _mean(block[max(0, i - _SMOOTH_WORDS) : i + _SMOOTH_WORDS + 1]) for i in range(len(block))
+    ]
+    low = smooth[0] < (drop_p + recover_p) / 2
+    out: list[list[_Word]] = [[]]
+    for w, level in zip(block, smooth, strict=True):
+        if (low and level > recover_p) or (not low and level < drop_p):
+            low = not low
+            if out[-1]:
+                out.append([])
+        out[-1].append(w)
+    return out
+
+
+def _duration(words: Sequence[_Word]) -> float:
+    return max(w[1] for w in words) - words[0][0]
+
+
+def _split_long(words: list[_Word], max_s: float) -> list[list[_Word]]:
+    """Cut a unit longer than *max_s* at its widest gap in the second half of that length."""
+    out = []
+    while len(words) > 1 and _duration(words) > max_s:
+        fits = [i for i in range(1, len(words)) if words[i - 1][1] - words[0][0] <= max_s]
+        if not fits:
+            fits = [1]
+        late = [i for i in fits if words[i][0] - words[0][0] >= max_s / 2] or fits[-1:]
+        at = max(late, key=lambda i: (words[i][0] - words[i - 1][1], i))
+        out.append(words[:at])
+        words = words[at:]
+    return [*out, words]
+
+
+def _join_short(units: list[list[_Word]], policy: LowConfidencePolicy) -> list[list[_Word]]:
+    """Fold each unit too short to judge into the neighbour closest to it in confidence. Scattered
+    invented words between silences would otherwise each fall under ``min_words`` and never be
+    scored."""
+
+    def short(u):
+        return len(u) < policy.min_words or _duration(u) < policy.min_unit_s
+
+    i = 0
+    while i < len(units):
+        unit = units[i]
+        if not short(unit):
+            i += 1
+            continue
+        options = []
+        for j in (i - 1, i + 1):
+            if not 0 <= j < len(units):
                 continue
-            index = int(mid // window_s)
-            probs.setdefault(index, []).append(float(p))
-            texts.setdefault(index, []).append(str(w.get("w", "")))
+            first, second = sorted((units[i], units[j]), key=lambda u: u[0][0])
+            gap = second[0][0] - max(w[1] for w in first)
+            joined = first + second
+            if gap <= _JOIN_GAP_S and _duration(joined) <= policy.max_unit_s:
+                options.append((abs(_mean(units[j]) - _mean(unit)), gap, j, joined))
+        if not options:
+            i += 1
+            continue
+        _, _, j, joined = min(options, key=lambda o: o[:3])
+        units[min(i, j) : max(i, j) + 1] = [joined]
+        i = min(i, j)  # the joined unit may still be short
+    return units
+
+
+def confidence_units(segments: Sequence[dict], policy: LowConfidencePolicy) -> list[ConfidenceUnit]:
+    """The transcript's scored words cut into units, in time order: at pauses, then where
+    confidence changes level, then bounded between ``min_unit_s`` and ``max_unit_s`` where the
+    neighbouring words allow. Words without a probability are ignored, and the result does not
+    depend on how the decoder cut segments. The mean is rounded to the sidecar's own precision
+    (4 places), so a unit sitting exactly on a threshold is not moved across it by float
+    summation error."""
+    pieces: list[list[_Word]] = []
+    for block in _split_at_pauses(_scored_words(segments), policy.pause_s):
+        for piece in _split_at_changes(block, policy.drop_p, policy.recover_p):
+            pieces.extend(_split_long(piece, policy.max_unit_s))
     return [
-        ConfidenceWindow(
+        ConfidenceUnit(
             index=i,
-            start=i * window_s,
-            end=(i + 1) * window_s,
-            words=len(probs[i]),
-            mean_p=round(sum(probs[i]) / len(probs[i]), 4),
-            text=" ".join(texts[i]),
+            start=round(words[0][0], 2),
+            end=round(max(w[1] for w in words), 2),
+            words=len(words),
+            mean_p=round(_mean(words), 4),
+            text=" ".join(w[3] for w in words),
         )
-        for i in sorted(probs)
+        for i, words in enumerate(_join_short(pieces, policy))
     ]
 
 
-def is_low(window: ConfidenceWindow, policy: LowConfidencePolicy) -> bool:
-    return window.words >= policy.min_words and window.mean_p < policy.max_mean_p
+def adjoins(earlier: ConfidenceUnit, later: ConfidenceUnit) -> bool:
+    """Whether two units are neighbours with no long silence between them."""
+    return later.index == earlier.index + 1 and later.start - earlier.end <= _JOIN_GAP_S
+
+
+def is_low(unit: ConfidenceUnit, policy: LowConfidencePolicy) -> bool:
+    return unit.words >= policy.min_words and unit.mean_p < policy.max_mean_p
 
 
 @dataclass
@@ -366,40 +479,38 @@ def find_low_confidence(
     segments: Sequence[dict],
     policy: LowConfidencePolicy = DEFAULT_LOW_CONFIDENCE_POLICY,
 ) -> LowConfidenceReport:
-    """Stretches of about ``policy.window_s`` whose words have a mean probability below
-    ``policy.max_mean_p``.
+    """Stretches whose words have a mean probability below ``policy.max_mean_p``.
 
-    A window (see :func:`window_stats`) is flagged when it holds at least ``policy.min_words``
-    scored words and their mean is below the threshold; flagged windows that touch are merged into
+    A unit (see :func:`confidence_units`) is flagged when it holds at least ``policy.min_words``
+    scored words and their mean is below the threshold; adjoining flagged units are merged into
     one span. Report only: nothing here changes the transcript."""
-    windows = window_stats(segments, policy.window_s)
-    report = LowConfidenceReport(scored_words=sum(w.words for w in windows), version=policy.version)
-    run: list[ConfidenceWindow] = []
+    units = confidence_units(segments, policy)
+    report = LowConfidenceReport(scored_words=sum(u.words for u in units), version=policy.version)
+    run: list[ConfidenceUnit] = []
 
     def close() -> None:
         if not run:
             return
-        words = sum(w.words for w in run)
+        words = sum(u.words for u in run)
         report.spans.append(
             LowConfidenceSpan(
                 start=run[0].start,
                 end=run[-1].end,
                 words=words,
-                mean_p=sum(w.mean_p * w.words for w in run) / words,
+                mean_p=sum(u.mean_p * u.words for u in run) / words,
             )
         )
         report.flagged_words += words
-        report.flagged_seconds += len(run) * policy.window_s
+        report.flagged_seconds += sum(u.end - u.start for u in run)
         run.clear()
 
-    for window in windows:
-        if not is_low(window, policy):
+    for unit in units:
+        if not is_low(unit, policy):
             close()
-        elif run and window.index == run[-1].index + 1:
-            run.append(window)
-        else:
+            continue
+        if run and not adjoins(run[-1], unit):
             close()
-            run.append(window)
+        run.append(unit)
     close()
     return report
 
