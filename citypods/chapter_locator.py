@@ -297,7 +297,11 @@ def ensure_locator_contract():
     public helper before it can validate the returned response. This mirrors the existing tag
     contract without adding a task verb to the pre-1.0 compute interface.
     """
-    from citypods.compute.structured import register_response_model, response_model
+    from citypods.compute.structured import (
+        drop_unknown_item_keys,
+        register_response_model,
+        response_model,
+    )
 
     cached = getattr(ensure_locator_contract, "model", None)
     if cached is not None:
@@ -310,7 +314,7 @@ def ensure_locator_contract():
     except ValueError:
         pass
 
-    from pydantic import BaseModel, ConfigDict, Field, field_validator
+    from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
     class Anchor(BaseModel):
         model_config = ConfigDict(extra="forbid")
@@ -343,6 +347,11 @@ def ensure_locator_contract():
     class Response(BaseModel):
         model_config = ConfigDict(extra="forbid")
         anchors: list[Anchor] = Field(default_factory=list, max_length=200)
+
+        @model_validator(mode="before")
+        @classmethod
+        def repair(cls, data: Any) -> Any:
+            return drop_unknown_item_keys(data, {"anchors": Anchor})
 
     model = register_response_model(LOCATOR_CONTRACT, Response)
     ensure_locator_contract.model = model

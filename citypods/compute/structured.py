@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+from collections.abc import Mapping
 from typing import Any
 
 # Keep this registry importable on ASR-only installs.  Instructor supplies Pydantic when an LLM
@@ -59,6 +60,34 @@ def parse_structured_json(content: str | bytes, *, context: str = "structured re
             continue
         return value
     raise ValueError(f"{context} was not valid JSON")
+
+
+def drop_unknown_item_keys(data: Any, item_models: Mapping[str, ResponseModel]) -> Any:
+    """Ignore keys a reply's list items carry that their contract never asked for.
+
+    ``item_models`` maps a list field of the reply to its item model. Some models write junk keys
+    (a fragment of their own instructions, ``sentence_id``) beside complete items, and refusing
+    them discards the whole reply. Nothing requested is lost: a required field that is missing or
+    misspelled still fails validation. An item with none of the model's fields (``{}``) is skipped
+    only when another item remains, so a degenerate reply is still refused. Keys of the reply
+    itself are left alone, since a misnamed list there would be silently read as empty.
+    """
+    if not isinstance(data, Mapping):
+        return data
+    cleaned = dict(data)
+    for field, model in item_models.items():
+        items = cleaned.get(field)
+        if not isinstance(items, list):
+            continue
+        known = model.model_fields.keys()
+        rows = [
+            {key: value for key, value in item.items() if key in known}
+            if isinstance(item, Mapping)
+            else item
+            for item in items
+        ]
+        cleaned[field] = [row for row in rows if row != {}] or items
+    return cleaned
 
 
 def _equivalent_response_models(left: ResponseModel, right: ResponseModel) -> bool:
