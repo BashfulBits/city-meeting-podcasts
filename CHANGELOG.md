@@ -15,6 +15,18 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **LLM dispatch holds a provider's requests-per-minute limit across its models.** The Worker
+  checked `rpm` per route only, so one BeatAPI account was asked for a second model inside the same
+  minute and refused (about 170 refusals a day), each costing that account a call.
+  The second BeatAPI account's minute is now counted from the end of its last successful call,
+  which is how BeatAPI counts it.
+  The primary BeatAPI account now gets 10 calls a minute and 4 at once (measured 2026-12-29),
+  up from 1 and 1.
+
+- **LLM dispatch releases finished slots before the next claim.** Early slot release waits 55 s
+  (was 60 s, which landed just after the next claim) and allows two partial commits per bundle, so
+  single-call accounts such as BeatAPI and NVIDIA no longer run every other minute.
+
 - **Decision judge `supported` rubric (`v3`) & gold alignment:** Refined `SUPPORTED.instruction` in
   `citypods/judging/decision_task.py` to treat `Reading of the Agenda` announcements, withdrawals,
   and postponement previews without a vote as `false`, and to allow item/case-number-only
