@@ -18,6 +18,7 @@ from typing import Any
 
 import requests
 from packaging.requirements import Requirement
+from packaging.specifiers import SpecifierSet
 
 
 @dataclass(frozen=True)
@@ -29,7 +30,17 @@ class Blocker:
 
 # Versions are the first that fix every advisory listed for the upgrade in review/22.
 BLOCKERS = (
-    Blocker("torch 2.13.0", "whisperx", (("torch", "2.13.0"),)),
+    # WhisperX bounds torch's companions too; each must move with it.
+    Blocker(
+        "torch 2.13.0",
+        "whisperx",
+        (
+            ("torch", "2.13.0"),
+            ("torchaudio", "2.11.0"),
+            ("torchvision", "0.28.0"),
+            ("torchcodec", "0.8.0"),
+        ),
+    ),
     Blocker(
         "transformers 5.25.0",
         "whisperx",
@@ -66,7 +77,10 @@ def unblocked(fetch: Callable[[str], dict[str, Any]]) -> list[tuple[Blocker, str
     for blocker in BLOCKERS:
         info = fetch(blocker.package)["info"]
         requires = info["requires_dist"] or []
-        if all(admits(requires, name, version) for name, version in blocker.needs):
+        python = SpecifierSet(info.get("requires_python") or "")
+        if python.contains(ENVIRONMENT["python_full_version"]) and all(
+            admits(requires, name, version) for name, version in blocker.needs
+        ):
             found.append((blocker, info["version"]))
     return found
 

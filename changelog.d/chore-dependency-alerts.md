@@ -4,6 +4,6 @@
   Not output-affecting: no pipeline version changes and no stored artifacts are invalidated.
 - **Blocked security upgrades announce themselves.** A weekly workflow opens an issue when
   WhisperX's pins admit the fixed torch or transformers. It stays green while they do not.
-- **Renovate moves the OpenTelemetry packages together**, since they pin each other exactly.
-- **TPU VM Python pins are tracked** in `scripts/compute/tpu-requirements.txt`. The versions are
-  unchanged.
+- **Renovate moves OpenTelemetry together.** Its packages pin each other exactly.
+- **TPU VM Python pins are tracked.** They moved to `scripts/compute/tpu-requirements.txt`; the
+  versions are unchanged.

@@ -12,8 +12,9 @@ PINNED = [
 ]
 
 
-def release(requires):
-    return lambda _package: {"info": {"version": "9.0.0", "requires_dist": requires}}
+def release(requires, python=">=3.10"):
+    info = {"version": "9.0.0", "requires_dist": requires, "requires_python": python}
+    return lambda _package: {"info": info}
 
 
 def test_today_s_pins_block_both_upgrades():
@@ -25,6 +26,14 @@ def test_each_upgrade_is_reported_when_its_own_pin_is_lifted():
     assert (blocker.upgrade, version) == ("torch 2.13.0", "9.0.0")
     both = unblocked(release(["torch>=2.8", "huggingface_hub<3", "transformers>=4.48"]))
     assert [b for b, _ in both] == list(BLOCKERS)
+
+
+def test_a_companion_pin_still_blocks_torch():
+    assert unblocked(release(["torch>=2.8", "torchaudio~=2.8.0", "huggingface-hub<1"])) == []
+
+
+def test_a_release_the_asr_python_cannot_install_is_not_an_upgrade():
+    assert unblocked(release(["torch>=2.8"], python=">=3.13")) == []
 
 
 def test_a_pin_for_another_platform_does_not_block():
