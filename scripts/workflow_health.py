@@ -208,7 +208,9 @@ def failure_reason(repository, jobs: dict, *, run_fn=run) -> str:
     if job is None or not job.get("id"):
         return ""
     try:
-        payload = run_fn(["gh", "api", f"repos/{repository}/check-runs/{job['id']}/annotations"])
+        payload = run_fn(
+            ["gh", "api", f"repos/{repository}/check-runs/{job['id']}/annotations?per_page=100"]
+        )
         annotations = json.loads(payload or "[]")
     except (subprocess.CalledProcessError, ValueError):
         return ""

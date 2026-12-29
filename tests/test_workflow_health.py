@@ -494,3 +494,10 @@ def test_an_annotation_lookup_that_fails_costs_only_the_reason():
     jobs = {"jobs": [{"id": 7, "conclusion": "failure"}]}
 
     assert health.failure_reason("o/r", jobs, run_fn=fail) == ""
+
+
+def test_a_warning_annotation_is_not_a_failure_reason():
+    payload = json.dumps([{"annotation_level": "warning", "message": "has timed out after"}])
+    jobs = {"jobs": [{"id": 7, "conclusion": "failure"}]}
+
+    assert health.failure_reason("o/r", jobs, run_fn=lambda _args: payload) == ""
