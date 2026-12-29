@@ -534,3 +534,24 @@ def test_gate_evaluation_counts_missed_flags_at_the_given_level():
     out = calibrate._gate_at(items, 0.5)
     assert out["missed_flag_share"] == 0.5 and out["accepted"] is False
     assert calibrate._gate_at(items, 0.15)["accepted"] is True
+
+
+def test_a_source_shared_by_several_feeds_is_read_once(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from citypods import config, records
+    from citypods.judging import calibrate
+
+    feeds = [SimpleNamespace(src="a"), SimpleNamespace(src="a"), SimpleNamespace(src="b")]
+    monkeypatch.setattr(config, "load_city_configs", lambda *_a: feeds)
+    monkeypatch.setattr(records, "source_key", lambda city: city.src)
+    monkeypatch.setattr(records, "load_records", lambda _state, key: {key: key})
+    monkeypatch.setattr(records, "record_to_episode", lambda raw: raw)
+    spec = SimpleNamespace(
+        selection_policy="all_admitted",
+        subjects=lambda episode: [SimpleNamespace(episode_uid=episode)],
+    )
+
+    groups = list(calibrate._groups({}, tmp_path, "config", spec))
+
+    assert [group[0].episode_uid for group in groups] == ["a", "b"]
