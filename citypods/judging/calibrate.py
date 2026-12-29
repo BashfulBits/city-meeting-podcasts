@@ -826,8 +826,11 @@ def _groups(site, state_dir: Path, config_dir: str, spec: TaskSpec):
     from citypods.config import load_city_configs
     from citypods.records import load_records, record_to_episode, source_key
 
-    for city in load_city_configs(config_dir, site.get("defaults", {})):
-        for raw in load_records(state_dir, source_key(city)).values():
+    cities = load_city_configs(config_dir, site.get("defaults", {}))
+    # Feeds share sources (board feeds of one city); reading per feed would count a meeting's
+    # judgments once for every feed on its source.
+    for key in dict.fromkeys(source_key(c) for c in cities):
+        for raw in load_records(state_dir, key).values():
             episode = record_to_episode(raw)
             subjects = spec.subjects(episode)
             if not subjects:
