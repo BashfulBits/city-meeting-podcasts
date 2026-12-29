@@ -12,9 +12,11 @@ import json
 import math
 import os
 import re
+import sys
 import tempfile
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -41,10 +43,13 @@ from citypods.compute.llm import (
     LLMDispatchRejectedError,
     LLMStructuredOutputError,
 )
+from citypods.compute.llm_deferred import discard_deferred, load_deferred_snapshot
 from citypods.compute.llm_policy import (
     ROUTE_CANDIDATES,
     ROUTE_REGISTRY,
+    DeferredLLMRequest,
     LLMRequestPolicy,
+    canonical_model,
 )
 from citypods.compute.returned_model_identity import (
     accepted_returned_models as _accepted_returned_models,
@@ -68,6 +73,7 @@ from citypods.remedy_p3_observations import (
     parse_observation,
 )
 from citypods.remedy_policy import canonical_hash
+from citypods.storage.base import StorageReadUnavailable
 
 P3_PURPOSE = "remedy:p3"
 P3_MODELS = {
@@ -93,6 +99,150 @@ P3_CONCISE_PROMPT_VERSION = "p3-unexpected-body-concise-v2"
 # reached 13,455 completion tokens (DeepSeek) and 10,322 (GLM Flash); the earlier 8,192 would have
 # truncated them. Sol and DeepSeek allow exactly 16,384 on their routes.
 P3_CHAT_MAX_OUTPUT_TOKENS = 16_384
+P3_READY_PREFIX = "state/remedy/p3-ready/"
+P3_ALL_MODELS = frozenset(
+    model for plan in P3_ROLE_PLANS.values() for model in plan.models.values()
+)
+
+
+def ready_report_key(finding_id: str) -> str:
+    """Durable publication queue key for one finding's latest ready P3 report."""
+    return f"{P3_READY_PREFIX}{canonical_hash(finding_id)}.json"
+
+
+def ready_report_version(finding_id: str, evidence_hash: str, policy_hash: str) -> str:
+    """Identity of one stored ready report; a publish pass deletes only the version it used."""
+    return canonical_hash(
+        {
+            "finding_id": finding_id,
+            "evidence_hash": evidence_hash,
+            "policy_hash": policy_hash,
+        }
+    )
+
+
+def _stored_ready_version(payload: Mapping[str, Any]) -> str | None:
+    stored = payload.get("ready_version")
+    if isinstance(stored, str) and stored:
+        return stored
+    finding_id = payload.get("finding_id")
+    evidence_hash = payload.get("evidence_hash")
+    policy_hash = payload.get("policy_hash")
+    if not all(
+        isinstance(value, str) and value for value in (finding_id, evidence_hash, policy_hash)
+    ):
+        return None
+    return ready_report_version(finding_id, evidence_hash, policy_hash)
+
+
+def save_ready_report(
+    storage,
+    *,
+    finding_id: str,
+    evidence_hash: str,
+    policy_hash: str,
+    evidence: Mapping[str, Any],
+    report: Mapping[str, Any],
+    lease,
+) -> str | None:
+    """Persist a ready report with its exact evidence so a failed publish can be retried."""
+    key = ready_report_key(finding_id)
+    if storage is None or not hasattr(storage, "put_file"):
+        return None
+    if lease is not None and hasattr(lease, "assert_held"):
+        lease.assert_held()
+    payload = {
+        "schema_version": 1,
+        "finding_id": finding_id,
+        "evidence_hash": evidence_hash,
+        "policy_hash": policy_hash,
+        "ready_version": ready_report_version(finding_id, evidence_hash, policy_hash),
+        "evidence": dict(evidence),
+        "report": dict(report),
+        "saved_at": datetime.now(UTC).isoformat(),
+    }
+    with tempfile.TemporaryDirectory(prefix="citypods-p3-ready-") as directory:
+        path = Path(directory) / "ready.json"
+        path.write_text(json.dumps(payload, sort_keys=True), encoding="utf-8")
+        storage.put_file(key, path, "application/json")
+    return key
+
+
+def load_ready_reports(storage, *, lease_factory) -> list[dict[str, Any]]:
+    """Load durable ready P3 reports left by earlier runs or failed publications."""
+    if storage is None or not hasattr(storage, "list_objects"):
+        return []
+    lease = lease_factory() if lease_factory is not None else None
+    try:
+        if lease is not None and hasattr(lease, "assert_held"):
+            lease.assert_held()
+        records = []
+        with tempfile.TemporaryDirectory(prefix="citypods-p3-ready-load-") as directory:
+            local = Path(directory) / "ready.json"
+            for key, _modified in sorted(storage.list_objects(P3_READY_PREFIX)):
+                if not isinstance(key, str) or not key.startswith(P3_READY_PREFIX):
+                    continue
+                if not key.endswith(".json"):
+                    continue
+                try:
+                    if not storage.get_file(key, local):
+                        continue
+                except StorageReadUnavailable as exc:
+                    print(
+                        f"citypods-p3-ready: unavailable object skipped key={exc.key}",
+                        file=sys.stderr,
+                    )
+                    continue
+                try:
+                    payload = json.loads(local.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if not isinstance(payload, dict):
+                    continue
+                if not all(
+                    isinstance(payload.get(field), str) and payload[field]
+                    for field in ("finding_id", "evidence_hash", "policy_hash")
+                ):
+                    continue
+                if not isinstance(payload.get("evidence"), dict) or not isinstance(
+                    payload.get("report"), dict
+                ):
+                    continue
+                version = _stored_ready_version(payload)
+                if version is None:
+                    continue
+                records.append({**payload, "ready_version": version, "key": key})
+        return records
+    finally:
+        if lease is not None and hasattr(lease, "release"):
+            lease.release()
+
+
+def delete_ready_report(
+    storage, key: str, *, expected_version: str | None = None, lease=None
+) -> bool:
+    """Remove a ready record only when it still holds the published report version."""
+    if storage is None or not hasattr(storage, "delete") or not key:
+        return False
+    if lease is not None and hasattr(lease, "assert_held"):
+        lease.assert_held()
+    if expected_version is not None:
+        if not hasattr(storage, "get_file"):
+            return False
+        with tempfile.TemporaryDirectory(prefix="citypods-p3-ready-check-") as directory:
+            local = Path(directory) / "ready.json"
+            try:
+                if not storage.get_file(key, local):
+                    return False
+                payload = json.loads(local.read_text(encoding="utf-8"))
+            except (OSError, ValueError, StorageReadUnavailable):
+                return False
+            if not isinstance(payload, dict) or _stored_ready_version(payload) != expected_version:
+                return False
+        if lease is not None and hasattr(lease, "assert_held"):
+            lease.assert_held()
+    storage.delete(key)
+    return True
 
 
 class P3ChatResponse(BaseModel):
@@ -671,6 +821,124 @@ class P3DailyRunner:
         self.report_only = False
         self.repo_root = str(repo_root)
         self.config_hash = config_fingerprint(config)
+        self.active_recipe_hashes: set[str] = set()
+
+    def _persist_ready(
+        self,
+        *,
+        finding_id: str,
+        evidence_hash: str,
+        policy_hash: str,
+        evidence: dict[str, Any],
+        report: dict[str, Any],
+    ) -> str | None:
+        if self.report_only:
+            return None
+        lease = self.lease_factory()
+        try:
+            return save_ready_report(
+                self.storage,
+                finding_id=finding_id,
+                evidence_hash=evidence_hash,
+                policy_hash=policy_hash,
+                evidence=evidence,
+                report=report,
+                lease=lease,
+            )
+        finally:
+            lease.release()
+
+    def cleanup_stale_jobs(self) -> dict[str, Any]:
+        """Cancel queued P3 jobs for findings that are no longer in today's evidence."""
+        if self.report_only:
+            return {
+                "identified": 0,
+                "cancelled": 0,
+                "not_found": 0,
+                "in_flight": 0,
+                "discarded": 0,
+                "errors": [],
+            }
+        try:
+            snapshot = load_deferred_snapshot(
+                self.storage, now=datetime.now(UTC), include_ineligible=True
+            )
+        except Exception as exc:  # noqa: BLE001 -- cleanup must not block a ready report
+            return {
+                "identified": 0,
+                "cancelled": 0,
+                "not_found": 0,
+                "in_flight": 0,
+                "discarded": 0,
+                "errors": [f"snapshot load failed: {type(exc).__name__}: {exc}"],
+            }
+        candidates: list[JobHandle] = []
+        for entry in snapshot.entries:
+            handle = entry.decoded
+            if entry.deleted or not isinstance(handle, JobHandle):
+                continue
+            if handle.recipe_hash in self.active_recipe_hashes:
+                continue
+            if (
+                handle.task != "judge"
+                or handle.structured_output != P3_CHAT_CONTRACT
+                or canonical_model(handle.model or "") not in P3_ALL_MODELS
+            ):
+                continue
+            candidates.append(handle)
+        remote = [
+            handle
+            for handle in candidates
+            if handle.backend == "llm-dispatch-v2"
+            and handle.deferred_request is None
+            and bool(handle.ref)
+            and not handle.ref.startswith("deferred")
+        ]
+        synthetic = [
+            handle
+            for handle in candidates
+            if isinstance(handle.deferred_request, DeferredLLMRequest)
+        ]
+        cancelled: set[str] = set()
+        in_flight: set[str] = set()
+        not_found: set[str] = set()
+        errors: list[str] = []
+        if remote:
+            refs = [handle.ref for handle in remote]
+            try:
+                result = self.backend.cancel_batch(refs)
+                if isinstance(result, Mapping):
+                    cancelled.update(str(ref) for ref in result.get("cancelled", ()))
+                    in_flight.update(str(ref) for ref in result.get("in_flight", ()))
+                    not_found.update(str(ref) for ref in result.get("not_found", ()))
+                else:
+                    errors.append("cancel-batch returned an unsupported result")
+            except Exception as exc:  # noqa: BLE001 -- retain every record on cancellation failure
+                errors.append(f"cancel batch failed: {type(exc).__name__}: {exc}")
+        discarded = 0
+        for handle in candidates:
+            if handle in remote:
+                if handle.ref in in_flight:
+                    continue
+                if handle.ref not in cancelled and handle.ref not in not_found:
+                    continue
+            elif handle not in synthetic:
+                continue
+            try:
+                if discard_deferred(self.storage, handle.recipe_hash, expected_ref=handle.ref):
+                    discarded += 1
+            except Exception as exc:  # noqa: BLE001 -- retry the record on a later run
+                errors.append(
+                    f"discard failed for {handle.recipe_hash}: {type(exc).__name__}: {exc}"
+                )
+        return {
+            "identified": len(candidates),
+            "cancelled": len(cancelled),
+            "not_found": len(not_found),
+            "in_flight": len(in_flight),
+            "discarded": discarded,
+            "errors": errors,
+        }
 
     def _load(self, source_key: str, finding_id: str) -> tuple[P3Observation, ...]:
         lease = self.lease_factory()
@@ -761,6 +1029,7 @@ class P3DailyRunner:
                 P3_CHAT_CONTRACT,
                 canonical_hash(P3ChatResponse.model_json_schema()),
             )
+        self.active_recipe_hashes.add(job.recipe_hash)
         failure_kind = None
         try:
             result = self._run_job(job)
@@ -847,6 +1116,33 @@ class P3DailyRunner:
             )
 
         counts = {"submitted_or_completed": 0, "pending": 0}
+
+        def ready_result() -> dict[str, Any]:
+            report = build_runtime_report(
+                finding_id=finding_id,
+                evidence_hash=evidence_hash,
+                policy_hash=policy_hash,
+                evidence=evidence,
+                observations=current_observations(),
+                admitted_models=admitted_p3_models(self.config),
+                repo_root=self.repo_root,
+                role_plan=self.plan.name,
+            )
+            ready_key = None
+            if report is not None:
+                ready_key = self._persist_ready(
+                    finding_id=finding_id,
+                    evidence_hash=evidence_hash,
+                    policy_hash=policy_hash,
+                    evidence=evidence,
+                    report=report,
+                )
+            row = {"finding_id": finding_id, "status": "report_ready", "report": report, **counts}
+            if ready_key is not None:
+                row["ready_key"] = ready_key
+                row["ready_version"] = ready_report_version(finding_id, evidence_hash, policy_hash)
+            return row
+
         for role in self.plan.initial:
             observations = current_observations()
             if role in {record.role for record in observations}:
@@ -868,17 +1164,7 @@ class P3DailyRunner:
             "failure" in record.response for record in observations
         )
         if self.plan.chat is None and (set(self.plan.initial) <= set(by_role) or terminal_failure):
-            report = build_runtime_report(
-                finding_id=finding_id,
-                evidence_hash=evidence_hash,
-                policy_hash=policy_hash,
-                evidence=evidence,
-                observations=observations,
-                admitted_models=admitted_p3_models(self.config),
-                repo_root=self.repo_root,
-                role_plan=self.plan.name,
-            )
-            return {"finding_id": finding_id, "status": "report_ready", "report": report, **counts}
+            return ready_result()
         if not set(self.plan.initial) <= set(by_role):
             return {"finding_id": finding_id, "status": "initial_pending", **counts}
         votes, validators = _validator_outcomes(
@@ -895,17 +1181,7 @@ class P3DailyRunner:
             votes[1].decision
         )
         if initial_match:
-            report = build_runtime_report(
-                finding_id=finding_id,
-                evidence_hash=evidence_hash,
-                policy_hash=policy_hash,
-                evidence=evidence,
-                observations=observations,
-                admitted_models=admitted_p3_models(self.config),
-                repo_root=self.repo_root,
-                role_plan=self.plan.name,
-            )
-            return {"finding_id": finding_id, "status": "report_ready", "report": report, **counts}
+            return ready_result()
 
         extra = _adjudication_context(votes, evidence, self.plan.name)
         for role in (self.plan.chat, "jev"):
@@ -928,17 +1204,7 @@ class P3DailyRunner:
         by_role = {record.role: record for record in observations}
         if not {self.plan.chat, "jev"} <= set(by_role):
             return {"finding_id": finding_id, "status": "adjudication_pending", **counts}
-        report = build_runtime_report(
-            finding_id=finding_id,
-            evidence_hash=evidence_hash,
-            policy_hash=policy_hash,
-            evidence=evidence,
-            observations=observations,
-            admitted_models=admitted_p3_models(self.config),
-            repo_root=self.repo_root,
-            role_plan=self.plan.name,
-        )
-        return {"finding_id": finding_id, "status": "report_ready", "report": report, **counts}
+        return ready_result()
 
 
 class P3LocalReportRunner(P3DailyRunner):

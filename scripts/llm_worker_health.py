@@ -292,13 +292,14 @@ def build_report(data: Mapping[str, Any]) -> tuple[str, bool]:
     lanes = queued.get("lanes") or []
     if lanes:
         lines += [
-            "| Lane | Queued | Oldest age | Daily quota | Percent used | "
+            "| Lane | Category | Queued | Oldest age | Daily quota | Percent used | "
             "Queued models (healthy route coverage) |",
-            "|---|---|---|---|---|---|",
+            "|---|---|---|---|---|---|---|",
         ]
         for lane in lanes:
             lines.append(
-                f"| `{_cell(lane.get('purpose'))}` | {_cell(lane.get('queued'))} | "
+                f"| `{_cell(lane.get('purpose'))}` | {_cell(lane.get('category') or '-')} | "
+                f"{_cell(lane.get('queued'))} | "
                 f"{_duration_ms(lane.get('oldest_pending_age_ms'))} | "
                 f"{_cell(lane.get('daily_quota'))} | {_cell(lane.get('percent_used'))} | "
                 f"{_cell(_lane_models(lane))} |"

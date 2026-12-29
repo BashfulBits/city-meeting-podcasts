@@ -823,3 +823,307 @@ def test_atomic_local_receipts_preserve_existing_bytes_and_leave_no_partial_json
         _write_local_json_exclusive(target, {"replace": True})
     assert target.read_bytes() == before
     assert list(tmp_path.iterdir()) == [target]
+
+
+def test_daily_runner_cancels_and_discards_only_stale_p3_jobs():
+    from citypods.compute.llm_deferred import look_up_deferred, write_deferred
+    from citypods.remedy_p3_runner import P3_CHAT_CONTRACT
+    from tests._cas_fake import MemStorage
+
+    storage = MemStorage()
+    stale = JobHandle(
+        task="judge",
+        recipe_hash="a" * 64,
+        backend="llm-dispatch-v2",
+        ref="job-stale",
+        structured_output=P3_CHAT_CONTRACT,
+        model=P3_MODELS["glm_flash"],
+    )
+    active = JobHandle(
+        task="judge",
+        recipe_hash="b" * 64,
+        backend="llm-dispatch-v2",
+        ref="job-active",
+        structured_output=P3_CHAT_CONTRACT,
+        model=P3_MODELS["deepseek"],
+    )
+    other = JobHandle(
+        task="tag",
+        recipe_hash="c" * 64,
+        backend="llm-dispatch-v2",
+        ref="job-other",
+        structured_output=P3_CHAT_CONTRACT,
+        model=P3_MODELS["glm_flash"],
+    )
+    for handle in (stale, active, other):
+        write_deferred(storage, handle.recipe_hash, handle)
+    backend = Mock()
+    backend.cancel_batch.return_value = {
+        "cancelled": ("job-stale",),
+        "in_flight": (),
+        "not_found": (),
+    }
+    config = RemedyConfig.model_validate(yaml.safe_load(Path("config/remedy.yml").read_text()))
+    runner = P3DailyRunner(
+        storage=storage,
+        backend=backend,
+        lease_factory=lambda: None,
+        config=config,
+        repo_root=".",
+    )
+    runner.active_recipe_hashes.add(active.recipe_hash)
+    summary = runner.cleanup_stale_jobs()
+
+    assert summary == {
+        "identified": 1,
+        "cancelled": 1,
+        "not_found": 0,
+        "in_flight": 0,
+        "discarded": 1,
+        "errors": [],
+    }
+    backend.cancel_batch.assert_called_once_with(["job-stale"])
+    assert look_up_deferred(storage, stale.recipe_hash) is None
+    assert look_up_deferred(storage, active.recipe_hash) == active
+    assert look_up_deferred(storage, other.recipe_hash) == other
+
+
+def test_ready_p3_report_survives_and_old_copy_is_merged_for_publish():
+    from citypods.remedy_p3_runner import delete_ready_report, load_ready_reports, save_ready_report
+    from scripts.remedy_p3_daily import _merge_ready_findings
+    from tests._cas_fake import MemStorage
+
+    class Lease:
+        def assert_held(self):
+            pass
+
+        def release(self):
+            pass
+
+    storage = MemStorage()
+    evidence = _evidence()
+    report = {"decision": {"finding_id": "unexpected-body:gone", "disposition": "issue_candidate"}}
+    key = save_ready_report(
+        storage,
+        finding_id="unexpected-body:gone",
+        evidence_hash="a" * 64,
+        policy_hash="b" * 64,
+        evidence=evidence,
+        report=report,
+        lease=Lease(),
+    )
+    records = load_ready_reports(storage, lease_factory=Lease)
+    assert len(records) == 1
+    assert records[0]["key"] == key
+    assert records[0]["report"] == report
+    assert records[0]["evidence"] == evidence
+    version = records[0]["ready_version"]
+    assert version
+
+    payload = {"sources": [{"source_key": "current", "unexpected_findings": []}]}
+    findings = []
+    _merge_ready_findings(payload, findings, records)
+    assert findings == [
+        {
+            "finding_id": "unexpected-body:gone",
+            "status": "report_ready",
+            "report": report,
+            "ready_key": key,
+            "ready_version": version,
+        }
+    ]
+    assert payload["sources"][-1] == evidence
+    _merge_ready_findings(payload, findings, records)
+    assert len(findings) == 1 and len(payload["sources"]) == 2
+    assert delete_ready_report(storage, key, expected_version="wrong") is False
+    assert delete_ready_report(storage, key, expected_version=version) is True
+    assert load_ready_reports(storage, lease_factory=Lease) == []
+
+
+def test_daily_runner_returns_ready_key_for_persisted_report():
+    from citypods.remedy_p3_runner import load_ready_reports, ready_report_key
+    from tests._cas_fake import MemStorage
+
+    class Lease:
+        def assert_held(self):
+            pass
+
+        def release(self):
+            pass
+
+    storage = MemStorage()
+    config = RemedyConfig.model_validate(yaml.safe_load(Path("config/remedy.yml").read_text()))
+    runner = P3DailyRunner(
+        storage=storage,
+        backend=Mock(),
+        lease_factory=lambda: Lease(),
+        config=config,
+        repo_root=".",
+    )
+    evidence = _evidence()
+    key = runner._persist_ready(
+        finding_id="unexpected-body:current",
+        evidence_hash="a" * 64,
+        policy_hash="b" * 64,
+        evidence=evidence,
+        report={"decision": {"finding_id": "unexpected-body:current"}},
+    )
+    assert key == ready_report_key("unexpected-body:current")
+    assert load_ready_reports(storage, lease_factory=Lease)[0]["key"] == key
+
+
+def test_publisher_consumes_ready_reports_only_for_resolved_findings():
+    from scripts.remedy_p3_publish import _consume_ready_reports
+    from tests._cas_fake import MemStorage
+
+    storage = MemStorage()
+    storage.seed("state/remedy/p3-ready/a.json", b"{}")
+    storage.seed("state/remedy/p3-ready/b.json", b"{}")
+    rows = [
+        ("state/remedy/p3-ready/a.json", "finding-a", "version-a"),
+        ("state/remedy/p3-ready/b.json", "finding-b", "version-b"),
+    ]
+    _consume_ready_reports(storage, rows, {"finding-a"}, dry_run=True)
+    assert storage.exists("state/remedy/p3-ready/a.json")
+    _consume_ready_reports(
+        storage,
+        rows,
+        {"finding-a"},
+    )
+    # Stored bytes do not match the published version, so the newer record survives.
+    assert storage.exists("state/remedy/p3-ready/a.json")
+    assert storage.exists("state/remedy/p3-ready/b.json")
+
+
+def test_ready_report_load_skips_an_unavailable_object():
+    from citypods.remedy_p3_runner import load_ready_reports, save_ready_report
+    from citypods.storage.base import StorageReadUnavailable
+    from tests._cas_fake import MemStorage
+
+    class Lease:
+        def assert_held(self):
+            pass
+
+        def release(self):
+            pass
+
+    class Flaky(MemStorage):
+        def get_file(self, key, local_path):
+            if key.endswith("bad.json") or self.fail_key == key:
+                raise StorageReadUnavailable(key, TimeoutError("slow"))
+            return super().get_file(key, local_path)
+
+    storage = Flaky()
+    storage.fail_key = ""
+    evidence = _evidence()
+    for label in ("alpha", "beta"):
+        save_ready_report(
+            storage,
+            finding_id=f"unexpected-body:{label}",
+            evidence_hash="a" * 64,
+            policy_hash="b" * 64,
+            evidence=evidence,
+            report={"decision": {"finding_id": f"unexpected-body:{label}"}},
+            lease=Lease(),
+        )
+    keys = [key for key, _modified in storage.list_objects("state/remedy/p3-ready/")]
+    storage.fail_key = keys[0]
+    records = load_ready_reports(storage, lease_factory=Lease)
+    assert len(records) == 1
+    assert records[0]["key"] == keys[1]
+
+
+def test_non_live_publication_consumes_a_ready_issue_report(monkeypatch, tmp_path):
+    from citypods.remedy_evaluation import RemedyConfig
+    from citypods.remedy_p3_runner import (
+        load_ready_reports,
+        ready_report_key,
+        ready_report_version,
+        save_ready_report,
+        stable_finding_id,
+    )
+    from citypods.remedy_policy import canonical_hash
+    from scripts import remedy_p3_publish
+    from tests._cas_fake import MemStorage
+
+    class Lease:
+        def assert_held(self):
+            pass
+
+        def release(self):
+            pass
+
+    storage = MemStorage()
+    source = {
+        "source_key": "test-source",
+        "city": {"slug": "test-city"},
+        "existing_feeds": [{"slug": "test-city-council"}],
+    }
+    finding = {"unexpected_body": "Test Board", "episodes": []}
+    source = {**source, "unexpected_findings": [finding]}
+    evidence = {"source_key": "test-source", "unexpected_findings": [finding]}
+    finding_id = stable_finding_id("test-source", "Test Board")
+    evidence_hash = canonical_hash(evidence)
+    policy_hash = canonical_hash({"policy": "test"})
+    p3_report = {
+        "decision": {
+            "finding_id": finding_id,
+            "disposition": "issue_candidate",
+            "evidence_hash": evidence_hash,
+            "policy_hash": policy_hash,
+        },
+        "manual_issue_candidate": "Needs a human choice.",
+    }
+    key = ready_report_key(finding_id)
+    save_ready_report(
+        storage,
+        finding_id=finding_id,
+        evidence_hash=evidence_hash,
+        policy_hash=policy_hash,
+        evidence=evidence,
+        report=p3_report,
+        lease=Lease(),
+    )
+    version = ready_report_version(finding_id, evidence_hash, policy_hash)
+    report = {
+        "findings": [
+            {
+                "finding_id": finding_id,
+                "status": "report_ready",
+                "report": p3_report,
+                "ready_key": key,
+                "ready_version": version,
+            }
+        ]
+    }
+    evidence_bundle = {
+        "sources": [source],
+        "collected_at": "2026-10-15T00:00:00Z",
+    }
+    report_path = tmp_path / "report.json"
+    evidence_path = tmp_path / "evidence.json"
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+    evidence_path.write_text(json.dumps(evidence_bundle), encoding="utf-8")
+    real_validate = RemedyConfig.model_validate
+
+    def validate(data):
+        return real_validate(data).model_copy(update={"publication_mode": "report_only"})
+
+    monkeypatch.setattr(remedy_p3_publish.RemedyConfig, "model_validate", staticmethod(validate))
+    monkeypatch.setattr(remedy_p3_publish, "p3_enabled", lambda *_a, **_k: True)
+    monkeypatch.setattr(remedy_p3_publish, "load_site_config", lambda *_a, **_k: {})
+    monkeypatch.setattr(remedy_p3_publish, "load_city_configs", lambda *_a, **_k: [])
+    monkeypatch.setattr(remedy_p3_publish, "make_storage", lambda *_a, **_k: storage)
+    monkeypatch.setattr(
+        remedy_p3_publish,
+        "_gh",
+        lambda *args, **kwargs: (
+            "https://github.com/example/repo/issues/1" if args[:2] == ("issue", "create") else "[]"
+        ),
+    )
+    result = remedy_p3_publish.publish(report_path, evidence_path, Path.cwd())
+    assert result["status"] == "published"
+    assert result["published"] == [
+        {"type": "manual_issue", "url": "https://github.com/example/repo/issues/1"}
+    ]
+    assert load_ready_reports(storage, lease_factory=Lease) == []

@@ -331,7 +331,11 @@ Worker recipe hashes from the existing deferred-request registry and stores comp
 in the separate append-only P3 observation log; the P2 decision ledger remains for human
 dispositions and may reference the resulting report. Reuse review/49's JEV adapter and pin
 DeepSeek to `beatapi_deepseek_v4_1_flash_free`; JEV currently has only one catalog route. These are
-design decisions, not an activated schedule or route change.
+design decisions, not an activated schedule or route change. The daily runner now persists ready
+P3 reports for vanished findings and merges them back for publication, and cancels/removes stale
+pending P3 jobs without touching active or in-flight work. Interactive remedy timeouts store a
+durable recovery request; the hourly recovery workflow resumes one ready completed result rather
+than resubmitting its evidence.
 
 **P3 offline exercise (#2280, 2026-11-23).** A synthetic consensus now traverses the real
 publication validator and planner, creates a proposal against a local bare Git repository and

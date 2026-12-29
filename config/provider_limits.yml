@@ -73,13 +73,21 @@ structured_output_methods:
 #       decided_on: "2026-10-31"
 model_aliases:
   gemini-3.5-flash:
-    to: gemini/gemini-3.5-flash
-    reason: "Bare name kept callable after its own routes merged into the 3.6 Flash routes"
-    decided_on: "2026-12-27"
+    to: gemini/gemini-3.6-flash
+    reason: "Retired 3.5 Flash selector; old jobs resolve to the active 3.6 Flash pool"
+    decided_on: "2026-12-29"
+  gemini/gemini-3.5-flash:
+    to: gemini/gemini-3.6-flash
+    reason: "3.5 Flash removed; Google serves it from 3.6 Flash, so old jobs resolve to the active 3.6 pool"
+    decided_on: "2026-12-29"
   gemini-3.7-flash:
-    to: gemini/gemini-3.7-flash
-    reason: "Bare name kept callable after its own routes merged into the 3.8 Flash routes"
-    decided_on: "2026-12-27"
+    to: gemini/gemini-3.8-flash
+    reason: "Retired 3.7 Flash selector; old jobs resolve to the active 3.8 Flash pool"
+    decided_on: "2026-12-29"
+  gemini/gemini-3.7-flash:
+    to: gemini/gemini-3.8-flash
+    reason: "3.7 Flash removed; Google serves it from 3.8 Flash, so old jobs resolve to the active 3.8 pool"
+    decided_on: "2026-12-29"
   moonshotai/kimi-k3.1-pro:
     to: kimi-k3.2-flash
     reason: "K3.1 Pro stopped answering on NVIDIA once K3.2 was released (locator attempt timed
@@ -136,11 +144,7 @@ model_aliases:
 # own `model` selector does, and fails the compile if either side is unknown. Both the Python
 # scheduler (`select_route`) and the `llm-dispatch-v2` Worker (`routes.js`) expand a
 # request's allowed models with this map, so it takes effect for every transport uniformly.
-model_routing:
-  gemini/gemini-3.7-flash:
-    - gemini/gemini-3.6-flash
-    - gemini/gemini-3.8-flash
-    - gemini/gemini-3.5-flash
+model_routing: {}
 
 
 # `api_base`/`chat_path` are the OpenAI-shaped upstream every account of that provider is called
@@ -776,9 +780,6 @@ routes:
   - route_id: gemini_3_8_flash_primary
     quota_accounting: rolling
     model: gemini/gemini-3.8-flash
-    # Google serves gemini-3.7-flash from this model, so both names share one quota per
-    # key (checked 2026-12-27: a 3.7 call answered as, or was refused under, this one).
-    also_serves: [gemini/gemini-3.7-flash]
     provider: gemini
     upstream_model: gemini-3.8-flash
     response_timeout_seconds: 720
@@ -806,9 +807,6 @@ routes:
   - route_id: gemini_3_8_flash_secondary
     quota_accounting: rolling
     model: gemini/gemini-3.8-flash
-    # Google serves gemini-3.7-flash from this model, so both names share one quota per
-    # key (checked 2026-12-27: a 3.7 call answered as, or was refused under, this one).
-    also_serves: [gemini/gemini-3.7-flash]
     provider: gemini
     upstream_model: gemini-3.8-flash
     response_timeout_seconds: 720
@@ -837,9 +835,6 @@ routes:
     burst_tokens: 338415
     quota_accounting: rolling
     model: gemini/gemini-3.6-flash
-    # Google serves gemini-3.5-flash from this model, so both names share one quota per
-    # key (checked 2026-12-27: a 3.5 call answered as, or was refused under, this one).
-    also_serves: [gemini/gemini-3.5-flash]
     provider: gemini
     upstream_model: gemini-3.6-flash
     response_timeout_seconds: 720
@@ -867,9 +862,6 @@ routes:
     burst_tokens: 338415
     quota_accounting: rolling
     model: gemini/gemini-3.6-flash
-    # Google serves gemini-3.5-flash from this model, so both names share one quota per
-    # key (checked 2026-12-27: a 3.5 call answered as, or was refused under, this one).
-    also_serves: [gemini/gemini-3.5-flash]
     provider: gemini
     upstream_model: gemini-3.6-flash
     response_timeout_seconds: 720

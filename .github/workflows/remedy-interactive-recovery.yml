@@ -1,0 +1,145 @@
+name: Recover queued interactive remedy classifications
+
+# The interactive unexpected-body workflow waits a bounded time for its priority-0 Worker job. A
+# timeout leaves the job queued and durable; this hourly pass only continues requests whose
+# deferred record already holds a completed result, so it never pays for a second model call.
+# A light check job exits before the ffmpeg/test install when nothing is ready.
+
+on:
+  schedule:
+    - cron: "51 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: remedy-interactive-recovery
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      ready_count: ${{ steps.check.outputs.ready_count }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+
+      - name: Install recovery check dependencies
+        run: pip install -e ".[storage]" -c constraints/prod.txt
+
+      - name: Check ready recovery requests
+        id: check
+        env:
+          AUDIO_STORAGE_BACKEND: routing
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          python scripts/remedy_interactive_recovery.py \
+            --repo-root . \
+            --check \
+            --output "$RUNNER_TEMP/remedy-recovery-check.json"
+          cat "$RUNNER_TEMP/remedy-recovery-check.json"
+          echo "ready_count=$(jq -r '.ready' "$RUNNER_TEMP/remedy-recovery-check.json")" \
+            >> "$GITHUB_OUTPUT"
+
+  recover:
+    needs: check
+    if: >-
+      github.ref == 'refs/heads/main' && needs.check.outputs.ready_count != '0'
+    concurrency:
+      group: remedy-taxonomy-writes
+      cancel-in-progress: false
+      queue: max
+    runs-on: ubuntu-24.04
+    timeout-minutes: 58
+    env:
+      FFMPEG_DIR: /home/runner/.cache/citypods/ffmpeg-static-v1
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+
+      - name: Install recovery dependencies
+        run: |
+          pip install -e ".[dev,wer,llm,storage]" -c constraints/dev.txt
+          pip install "scikit-learn>=1.5" -c constraints/chapter-research.txt
+
+      - name: Install OCR runtime
+        timeout-minutes: 8
+        run: |
+          bash scripts/ci/install_ffmpeg_libs.sh poppler-utils tesseract-ocr
+          pdftocairo -v
+          tesseract --version
+
+      - name: Cache pinned ffmpeg
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ env.FFMPEG_DIR }}
+          key: ffmpeg-static-linux64-${{ hashFiles('constraints/ffmpeg.env') }}
+
+      - name: Install pinned ffmpeg
+        timeout-minutes: 10
+        env:
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+        run: |
+          . scripts/ci/ffmpeg_pin.sh
+          python scripts/install_static_ffmpeg.py \
+            --url "${FFMPEG_URL}" \
+            --sha256 "${FFMPEG_SHA256}" \
+            --install-dir "${FFMPEG_DIR}"
+          echo "${FFMPEG_DIR}/bin" >> "$GITHUB_PATH"
+
+      - name: Run ready recovery requests
+        timeout-minutes: 48
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUDIO_STORAGE_BACKEND: routing
+          LLM_DISPATCH_V2_URL: ${{ secrets.LLM_DISPATCH_V2_URL }}
+          LLM_DISPATCH_V2_AUTH_TOKEN: ${{ secrets.LLM_DISPATCH_V2_AUTH_TOKEN }}
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          AI_GATEWAY_ID: ${{ secrets.AI_GATEWAY_ID || 'citypods-dispatch' }}
+          AI_GATEWAY_AUTH_TOKEN: ${{ secrets.AI_GATEWAY_AUTH_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_SECONDARY: ${{ secrets.GEMINI_API_KEY_SECONDARY }}
+        run: |
+          export PATH="${FFMPEG_DIR}/bin:${PATH}" PYTHONPATH=.
+          export REMEDY_DEADLINE_EPOCH=$(( $(date +%s) + 2700 ))
+          timeout --signal=TERM --kill-after=10 2700s \
+            python scripts/remedy_interactive_recovery.py --repo-root . --run

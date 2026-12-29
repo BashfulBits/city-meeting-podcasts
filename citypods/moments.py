@@ -50,11 +50,12 @@ EPISODE_SUMMARY_MAX_CHARS = 3000
 #
 # The historical primary model tuple is part of the recipe hash. Retired Kimi remains in the
 # large-packet recipe identity but not dispatch policy, preserving existing results. 2026-09-24:
-# gemini-3.8/3.7-flash
-# added for capacity (independent 20/day pools, AA 40.9/39.1), and the retired
-# `deepseek/deepseek-v4-pro` alias (which pointed at NVIDIA's v4.1) replaced by OrcaRouter's v4:
-# NVIDIA's v4.1 returns empty content to any `response_format` (verified live 2026-09-24). GLM 5.3
-# Flash (OrcaRouter, AA 41.8, 800/day, 1M context) added the same day for capacity.
+# gemini-3.8/3.6-flash added for capacity (independent 20/day pools, AA 40.9/39.1). Gemini 3.5
+# Flash and 3.7 Flash were removed from active policy on 2026-12-29. The retired
+# `deepseek/deepseek-v4-pro` alias (which pointed at NVIDIA's v4.1) was replaced by
+# OrcaRouter's v4: NVIDIA's v4.1 returns empty content to any `response_format` (verified live
+# 2026-09-24). GLM 5.3 Flash (OrcaRouter, AA 41.8, 800/day, 1M context) added the same day for
+# capacity.
 # Sizing threshold based on empirical token length (chars / 4):
 MOMENT_SIZE_THRESHOLD_TOKENS = 45_000
 
@@ -66,9 +67,7 @@ MOMENT_SHORT_BACKUP_MODELS = (
     "zai/glm-5.3-flash",
     "deepseek/deepseek-v4.1-flash",
     "gemini/gemini-3.8-flash",
-    "gemini/gemini-3.7-flash",
     "gemini/gemini-3.6-flash",
-    "gemini/gemini-3.5-flash",
 )
 
 # 2. Large Packets (> 45,000 input tokens)
@@ -88,9 +87,7 @@ MOMENT_LARGE_RECIPE_MODELS = (
 MOMENT_LARGE_BACKUP_MODELS = (
     "gemini/gemini-3.5-flash-lite",
     "gemini/gemini-3.8-flash",
-    "gemini/gemini-3.7-flash",
     "gemini/gemini-3.6-flash",
-    "gemini/gemini-3.5-flash",
 )
 
 
