@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,10 @@ from citypods.judging.probes import (
     parse_probes,
 )
 from citypods.judging.tasks import make_evidence, task
+
+
+# Spare claims read per picked one, to replace any whose evidence cannot be built.
+_SPARES = 10
 
 
 def _tasks(site: dict[str, Any]):
@@ -58,11 +63,48 @@ def _state_paths() -> list[Path]:
 
 def _episodes(site: dict[str, Any], state_dir: Path, config_dir: str):
     from citypods.config import load_city_configs
-    from citypods.records import load_records, record_to_episode, source_key
+    from citypods.records import iter_records, record_to_episode, source_key
 
     for city in load_city_configs(config_dir, site.get("defaults", {})):
-        for raw in load_records(state_dir, source_key(city)).values():
+        for raw in iter_records(state_dir, source_key(city)):
             yield city, record_to_episode(raw)
+
+
+def _gather_light(pairs, specs, **kwargs):
+    """Every auditable claim, holding where its episode is instead of the episode.
+
+    Each caller's pass reads the archive again: keeping every episode alive needed more memory
+    than the runner has (about 35,000 records, 2.9 GB of JSON, on 2026-12-28).
+    """
+    found: list[audit.Candidate] = []
+    where: dict[str, tuple[str, str, str]] = {}
+    for city, ep in pairs:
+        for c in audit.gather([(city.slug, ep)], specs, **kwargs):
+            where[c.item_id] = (c.city, ep.uid, c.subject.subject_id)
+            found.append(replace(c, episode=None, subject=None))
+    return found, where
+
+
+def _hydrate(candidates, where, pairs):
+    """``candidates`` with their episode and subject read back, in the same order."""
+    if not candidates:
+        return [], {}
+    wanted = {where[c.item_id][:2] for c in candidates}
+    episodes = {}
+    cities = {}
+    for city, ep in pairs:
+        if (city.slug, ep.uid) in wanted:
+            episodes[(city.slug, ep.uid)] = ep
+            cities[city.slug] = city
+    out = []
+    for c in candidates:
+        slug, uid, subject_id = where[c.item_id]
+        ep = episodes.get((slug, uid))
+        subjects = c.spec.subjects(ep) if ep is not None else []
+        subject = next((x for x in subjects if x.subject_id == subject_id), None)
+        if subject is not None:
+            out.append(replace(c, episode=ep, subject=subject))
+    return out, cities
 
 
 def package(args: argparse.Namespace) -> int:
@@ -81,36 +123,41 @@ def package(args: argparse.Namespace) -> int:
     state = audit.AuditState.load(state_dir)
 
     settlements = audit.settle(state, now)
-    listed = list(_episodes(site, state_dir, args.config_dir))
-    pairs = [(city.slug, ep) for city, ep in listed]
+
+    def pairs():
+        return _episodes(site, state_dir, args.config_dir)
+
+    def episodes():
+        return (ep for _city, ep in pairs())
+
     specs = _tasks(site)
-    tickets = _tickets(settlements, audit.disagreements((ep for _c, ep in pairs), specs, now))
+    tickets = _tickets(settlements, audit.disagreements(episodes(), specs, now))
     manifest: dict[str, Any] = {"version": 1, "children": [], "tickets": tickets}
     children: list[dict[str, str]] = []
     if week in state.batches:
         manifest["reasons"] = [f"batch {week} was already packaged"]
     else:
-        noisy = audit.judge_noise(ep for _c, ep in pairs)
+        noisy = audit.judge_noise(episodes())
         loudest = max(noisy, key=lambda m: noisy[m]) if noisy and max(noisy.values()) > 0 else None
-        candidates = audit.gather(
-            pairs,
+        candidates, where = _gather_light(
+            pairs(),
             specs,
             audited=state.items,
             noisy=loudest,
-            newest=audit.newest_judge((ep for _c, ep in pairs), now),
+            newest=audit.newest_judge(episodes(), now),
         )
         limit = audit.weekly_item_count(
-            probes_clean=_clean_from_episodes(specs, (ep for _c, ep in pairs)),
+            probes_clean=_clean_from_episodes(specs, episodes()),
             shrink=state.shrink,
         )
         definitions = tag_definitions()
-        cities = {city.slug: city for city, _ep in listed}
         base_url = site.get("base_url", "")
         picked = audit.select(candidates, limit=limit, week=week)
         # A selected item whose evidence cannot be built is replaced by the next best.
         spare = [c for c in sorted(candidates, key=lambda c: -c.score) if c not in picked]
+        ordered, cities = _hydrate([*picked, *spare[: len(picked) * _SPARES]], where, pairs())
         built: list[tuple[audit.Candidate, str, str, str, str | None]] = []
-        for candidate in [*picked, *spare]:
+        for candidate in ordered:
             if len(built) >= len(picked):
                 break
             key = candidate.episode.transcript_key
