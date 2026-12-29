@@ -207,6 +207,36 @@ export function nextZonedMidnightMs(now, timeZone = "UTC") {
   return now + MS_PER_DAY;
 }
 
+/**
+ * A provider-wide requests-per-minute limit (provider `rpm` in provider_limits.yml): one minute
+ * allowance shared by EVERY route of the provider (BeatAPI: one successful call a minute per
+ * account, whichever model). `pool.windows` holds each sibling route's live RPM window as
+ * `{start, count}`; returns when enough of them have expired to leave room for one more request.
+ *
+ * A window starting after `now` is a claim's reservation that replaced that route's previous
+ * window, whose calls may still be inside the minute and are no longer on record. It therefore
+ * counts as the whole limit: exact for a limit of 1, and on the safe side above it.
+ */
+export function providerMinuteReadyAt(pool, now) {
+  const limit = Number(pool?.limit);
+  if (!Number.isFinite(limit) || limit <= 0) return now;
+  const windowMs = Number(pool.windowMs) || MS_PER_MINUTE;
+  const live = (pool.windows || [])
+    .filter((w) => Number(w.count) > 0 && now - Number(w.start) < windowMs)
+    .map((w) => ({
+      start: Number(w.start),
+      count: Number(w.start) > now ? Math.max(limit, Number(w.count)) : Number(w.count),
+    }))
+    .sort((a, b) => a.start - b.start);
+  let used = live.reduce((sum, w) => sum + w.count, 0);
+  for (const w of live) {
+    if (used < limit) break;
+    used -= w.count;
+    if (used < limit) return w.start + windowMs;
+  }
+  return now;
+}
+
 /** Used tokens in Groq's continuously refilling TPD bucket, including reservations. */
 export function dailyTokenDebt(route, now) {
   const tpd = Number(route?.tpd);
@@ -459,6 +489,12 @@ export function earliestSafeStart(route, job, earliestCandidateTime, now, option
       now
     )
   );
+
+  // Provider-wide RPM. `options.providerMinute` is supplied by the coordinator only for providers
+  // that declare one.
+  if (options?.providerMinute) {
+    push("provider_requests_per_minute", providerMinuteReadyAt(options.providerMinute, now));
+  }
 
   // RPD: the provider's calendar day in its own reset timezone, not a rolling 24h window.
   push("requests_per_day", dailyQuotaReadyAt(route, now));
