@@ -94,6 +94,32 @@
       groupName: "renovate python patch",
       automerge: true,
     },
+    // The OpenTelemetry packages pin each other exactly, so upgrading one does not resolve.
+    // Move them as one group (most are transitive, so enable them). This covers routine
+    // updates only: Renovate forces groupName: null on security PRs, so keeping the family
+    // current is what keeps those from being needed.
+    {
+      matchManagers: ["pip-compile"],
+      matchPackageNames: ["/^opentelemetry-/"],
+      groupName: "opentelemetry",
+      rangeStrategy: "update-lockfile",
+    },
+    {
+      matchManagers: ["pip-compile"],
+      matchDepTypes: ["indirect"],
+      matchPackageNames: ["/^opentelemetry-/"],
+      enabled: true,
+    },
+    {
+      // These only publish 0.x beta versions, in step with the stable packages.
+      matchManagers: ["pip-compile"],
+      matchPackageNames: [
+        "opentelemetry-semantic-conventions",
+        "opentelemetry-exporter-otlp-common",
+        "opentelemetry-exporter-http-transport",
+      ],
+      ignoreUnstable: false,
+    },
     // ---- HYGIENE LANE: flows through with ~zero attention ----
     {
       // Python dev/test tooling — matched by name (pep621 optional-dependencies has
@@ -251,6 +277,16 @@
       automerge: false,
       labels: ["type:infrastructure", "deps", "output-affecting"],
       schedule: ["at any time"],
+    },
+    {
+      // TPU VM pins (pip_requirements picks the file up by name). CI cannot run a TPU, so
+      // nothing here merges on its own and routine updates wait for a ticked box. Last, so
+      // it wins over the groups above.
+      matchFileNames: ["scripts/compute/tpu-requirements.txt"],
+      groupName: "output-affecting: TPU VM (needs approval + TPU trial)",
+      dependencyDashboardApproval: true,
+      automerge: false,
+      labels: ["type:infrastructure", "deps", "output-affecting"],
     },
   ],
   // Self-built static ffmpeg: the pins live in constraints/ffmpeg.env (FFMPEG_VERSION,

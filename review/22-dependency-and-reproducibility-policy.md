@@ -148,8 +148,8 @@ packages pin each other exactly, so a one-package upgrade does not resolve. The 
 Dependabot alerts (other than torch, above) stay open for these reasons.
 
 - **`transformers` 4.57.6 in `asr.txt`** (GHSA-69w3, GHSA-29pf, GHSA-fgcw, GHSA-xrqw, GHSA-x9r9,
-  GHSA-p9cj). No fixed version resolves: every 5.x release needs `huggingface-hub>=1.3`, and
-  WhisperX 3.8.6 (latest) requires `huggingface-hub<1.0.0`. The affected paths are `Trainer`,
+  GHSA-p9cj). No fixed version resolves: every 5.x release needs `huggingface-hub>=1.3` (5.25.0
+  needs 2.4), and WhisperX 3.8.6 (latest) requires `huggingface-hub<1.0.0`. The affected paths are `Trainer`,
   `save_pretrained`, LightGlue, custom generation code, `transformers serve`, and loading a model
   repository with a malicious config. ASR runs none of the first five. Whisper runs on CTranslate2,
   and English alignment loads a torchaudio bundle. **A non-English `asr_language` would make
@@ -163,6 +163,16 @@ Dependabot alerts (other than torch, above) stay open for these reasons.
 Revisit when WhisperX relaxes `huggingface-hub` (or torch), when a fixed Pillow is published (take
 it through the output-affecting lane), when the Karpo image is next rebuilt, or on **2027-01-12**
 with the torch review.
+
+**How we hear about a fix.** The alerts stay open: dismissing one also silences it when the fix
+becomes installable, and an open alert fails no workflow. `blocked-upgrades.yml` reads WhisperX's
+latest release weekly and opens an issue when its pins admit the fixed torch or transformers
+(`scripts/check_blocked_upgrades.py`). A first Pillow fix reaches us as an ordinary Renovate
+security PR.
+
+**TPU VM pins.** `scripts/compute/tpu-requirements.txt` holds the VM's torch 2.8.0 and
+transformers 4.57.0, outside the lock lanes. Renovate and GitHub now read it, so expect alerts for
+it. CI cannot run a TPU: no update to that file merges without a trial on one.
 
 ### Planned upgrade: Ubuntu 26.04 and FFmpeg (#2522, backlog, L0)
 
