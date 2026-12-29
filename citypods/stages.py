@@ -161,7 +161,12 @@ from citypods.records import (
     transcript_media_hash,
     transcript_timeout_backoff_until,
 )
-from citypods.resources import MemoryReservation, NativeWorkGate, ResourceAdmission
+from citypods.resources import (
+    MemoryReservation,
+    NativeWorkGate,
+    ResourceAdmission,
+    format_bytes,
+)
 from citypods.security import MAX_REDIRECTS, validate_source_url
 from citypods.speakers import IDENTITY_PIPELINE_VERSION, TITLE_CUE_KINDS
 from citypods.storage import StorageReadUnavailable
@@ -4813,6 +4818,37 @@ class _DiarizeCandidate:
     adopt: EngineKeys | None = None
     # Where to write this run's own engine artifact after a CPU compute (None: no private store).
     engine_write: EngineKeys | None = None
+
+
+def _defer_oversized_diarize(
+    candidates: list[_DiarizeCandidate], ctx: StageContext, stats: StageStats
+) -> list[_DiarizeCandidate]:
+    """Drop meetings whose predicted peak memory exceeds the whole diarize ceiling.
+
+    `MemoryReservation` clamps such a request so it can run alone, but the hosted runner cannot
+    hold it: a 15h meeting was claimed first on every run and killed the runner each time, taking
+    the rest of the run with it (review/31 §A.4). Deferred, not failed -- it is offered again if
+    the ceiling or the memory model changes.
+    """
+    from citypods.diarize import estimate_diarize_rss_bytes
+
+    reservation = ctx.diarize_memory_reservation
+    if reservation is None:
+        return candidates
+    fitting: list[_DiarizeCandidate] = []
+    for candidate in candidates:
+        need = estimate_diarize_rss_bytes(candidate.recording_seconds)
+        if need <= reservation.budget_bytes:
+            fitting.append(candidate)
+            continue
+        stats.defer("exceeds-memory-ceiling", sample=candidate.uid)
+        print(
+            f"::warning title=Diarization skipped: meeting too large::uid={candidate.uid} "
+            f"recording_h={candidate.recording_seconds / 3600:.1f} "
+            f"need={format_bytes(need)} ceiling={format_bytes(reservation.budget_bytes)}",
+            flush=True,
+        )
+    return fitting
 
 
 class _DiarizeAdmission:
@@ -10026,6 +10062,7 @@ class NativeDiarizeStage:
             model=model,
             embedding_model=embedding_model,
         )
+        candidates = _defer_oversized_diarize(candidates, ctx, stats)
         if not candidates:
             return
         workers = _diarize_worker_count(ctx)
