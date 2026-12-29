@@ -830,13 +830,16 @@ def render_body(
         )
     elif report.floor is not None:
         span = f"{report.floor:g}–{ceiling:g}" if ceiling is not None else f"{report.floor:g}+"
+        version = f" {_inline(report.index_version)}" if report.index_version else ""
         quality_note = (
             f"Quality is the [Artificial Analysis](https://artificialanalysis.ai/) Intelligence "
-            f"Index; the models our lanes run score {span}, and models at or below "
+            f"Index{version}; the models our lanes run score {span}, and models at or below "
             f"{report.floor:g} are skipped automatically."
         )
     else:
         quality_note = "No quality bar: AA scores none of the models our lanes run."
+    for note in report.quality_notes:
+        quality_note += f" **{_inline(note)}**"
     # A carried candidate whose route has since landed on main has no choice left: not new.
     listed = [
         c

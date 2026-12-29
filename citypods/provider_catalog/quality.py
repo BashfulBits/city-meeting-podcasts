@@ -79,6 +79,8 @@ NEAR_MISS_FAMILY_RATIO = 0.3
 class QualityIndex:
     scores: dict[tuple[str, str], float] = field(default_factory=dict)
     error: str | None = None
+    # AA's `intelligence_index_version`: scores from different versions are on different scales.
+    version: str | None = None
     # AA display name per (creator, slug): a second spelling to match against.
     names: dict[tuple[str, str], str] = field(default_factory=dict)
     # Maintainer-accepted matches, "provider/model" -> (AA creator, AA slug); an exact choice
@@ -250,6 +252,7 @@ def fetch_quality_index(session: requests.Session) -> QualityIndex:
     scores: dict[tuple[str, str], float] = {}
     names: dict[tuple[str, str], str] = {}
     page = 1
+    version = None
     try:
         while True:
             response = session.get(
@@ -262,6 +265,10 @@ def fetch_quality_index(session: requests.Session) -> QualityIndex:
             if not isinstance(rows, list):
                 return QualityIndex(error=f"Artificial Analysis {path} invalid data")
             scores.update(_scores(rows, names))
+            page_version = str(payload.get("intelligence_index_version") or "") or None
+            if page > 1 and page_version != version:
+                return QualityIndex(error=f"Artificial Analysis {path} index version changed")
+            version = page_version
             pagination = payload["pagination"]
             total_pages = pagination["total_pages"]
             if (
@@ -280,7 +287,7 @@ def fetch_quality_index(session: requests.Session) -> QualityIndex:
         return QualityIndex(error=f"Artificial Analysis {path} {type(exc).__name__}")
     if not scores:
         return QualityIndex(error=f"Artificial Analysis {path} listed no Intelligence Index scores")
-    return QualityIndex(scores=scores, names=names)
+    return QualityIndex(scores=scores, names=names, version=version)
 
 
 def _scores(

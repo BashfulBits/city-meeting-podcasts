@@ -3635,6 +3635,11 @@ Superseded: the provisional 16k input / 4,096 output caps for route-only adds (p
   **Updated 2026-12-29:** the pinned GPT-OSS-120B / Nemotron-3 Super fallback is removed. AA lists
   both with a null index, so it could no longer produce a bar, and it failed the live contract.
   With no scored lane model there is no bar; the contract now asserts the bar the lanes produce.
+- **Scale changes (2026-12-29).** AA reports `intelligence_index_version`, which the issue header
+  shows. The state stores each lane model's score with that version. Within a version a lane model
+  whose score AA withdraws keeps its last one, so the bar does not jump to the next weakest model.
+  On a new version nothing remembered is used, carried candidate scores are cleared before they
+  are compared with the bar and then re-scored, and the header says what changed.
 - **Who gets measured.** Automatic discovery skips only a *scored* model at or below the bar;
   an unscored model (AA has not indexed it) is measured, since waiting on AA would leave every new
   model unmeasured while it lags. This applies to the weekly run too.

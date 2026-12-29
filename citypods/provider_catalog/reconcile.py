@@ -236,6 +236,9 @@ class Report:
     # Why every model is unscored (the quality fetch failed); shown at the top of the issue.
     quality_error: str | None = None
     floor_source: str = ""
+    index_version: str | None = None
+    # Changes to the bar the maintainer should see (a new index version, a withdrawn score).
+    quality_notes: list[str] = field(default_factory=list)
     # The best AA index among the models our lanes run: with `floor`, the range a candidate is
     # compared against in the rolling issue.
     ceiling: float | None = None
@@ -278,18 +281,16 @@ def resolved_method(route: Mapping[str, Any], routes, providers) -> str:
     )
 
 
-def lane_incumbent_scores(
+def lane_model_scores(
     lanes: Mapping[str, LaneConfig], routes: list[Mapping[str, Any]], quality: QualityIndex
-) -> dict[str, list[float]]:
-    """AA scores of each eligible lane's current models, resolved through configured routes."""
+) -> dict[str, float]:
+    """Each eligible lane model's current AA score, resolved through configured routes."""
     rules = all_rules()
-    out: dict[str, list[float]] = {}
-    for purpose, lane in lanes.items():
+    out: dict[str, float] = {}
+    for lane in lanes.values():
         if not lane.accepts_catalog_backups:
             continue
-        scores = []
         for lane_model in (*lane.models, *lane.backup_models):
-            best = None
             for route in routes:
                 if lane_model not in _route_model_keys(route):
                     continue
@@ -300,12 +301,87 @@ def lane_incumbent_scores(
                     free_suffix=provider_rules.free_suffix if provider_rules else "",
                     key=f"{route.get('provider')}/{route.get('upstream_model')}",
                 )
-                if score is not None and (best is None or score > best):
-                    best = score
-            if best is not None:
-                scores.append(best)
-        out[purpose] = scores
+                if score is not None and score > out.get(lane_model, float("-inf")):
+                    out[lane_model] = score
     return out
+
+
+def lane_incumbent_scores(
+    lanes: Mapping[str, LaneConfig], scores: Mapping[str, float]
+) -> dict[str, list[float]]:
+    """Scores of each eligible lane's current models."""
+    return {
+        purpose: [scores[m] for m in (*lane.models, *lane.backup_models) if m in scores]
+        for purpose, lane in lanes.items()
+        if lane.accepts_catalog_backups
+    }
+
+
+def lane_scores_with_memory(
+    lanes: Mapping[str, LaneConfig],
+    routes: list[Mapping[str, Any]],
+    quality: QualityIndex,
+    previous: Mapping[str, Any],
+) -> tuple[dict[str, float], dict[str, Any], list[str]]:
+    """Lane model scores for the bar, the memory to store, and what the maintainer should know.
+
+    AA withdraws single scores without changing its scale, which would move the bar to the next
+    weakest model. Within one index version a lane model therefore keeps its last score. A new
+    version is a new scale, so nothing remembered from the old one is used.
+    """
+    current = lane_model_scores(lanes, routes, quality)
+    if quality.error or not quality.version:
+        return current, dict(previous), []
+    configured = {
+        model
+        for lane in lanes.values()
+        if lane.accepts_catalog_backups
+        for model in (*lane.models, *lane.backup_models)
+    }
+    old = previous.get("version")
+    stored = previous.get("lane_scores") or {}
+    lost = sorted(m for m in stored if m in configured and m not in current)
+    notes = []
+    kept: dict[str, float] = {}
+    if old == quality.version:
+        kept = {m: stored[m] for m in lost}
+        if kept:
+            notes.append(
+                f"AA withdrew the score for {', '.join(kept)}; the last one still counts "
+                "toward the bar."
+            )
+    elif old:
+        notes.append(
+            f"AA's index changed from version {old} to {quality.version}, so the bar and every "
+            "candidate score were recomputed."
+        )
+        if lost:
+            notes.append(
+                f"Not scored in the new version, so no longer in the bar: {', '.join(lost)}."
+            )
+    scores = {**kept, **current}
+    return scores, {"version": quality.version, "lane_scores": scores}, notes
+
+
+def without_other_version_scores(
+    previous_state: Mapping[str, Any], version: str | None
+) -> Mapping[str, Any]:
+    """`previous_state` with candidate scores cleared if they came from another index version.
+
+    Carried candidates are compared with this run's bar before they are re-scored, so a score on
+    the old scale must not reach that comparison.
+    """
+    old = (previous_state.get("quality") or {}).get("version")
+    last_full = previous_state.get("last_full") or {}
+    if not version or not old or old == version or not last_full.get("candidates"):
+        return previous_state
+    rows = []
+    for row in last_full["candidates"]:
+        row = {**row, "score": None, "below_floor": None}
+        if (row.get("discovery") or {}).get("reason") == "below_automatic_quality_floor":
+            row["discovery"] = None
+        rows.append(row)
+    return {**previous_state, "last_full": {**last_full, "candidates": rows}}
 
 
 def production_floor(
@@ -622,6 +698,7 @@ def reconcile(
     remeasure_session_factory: Callable[[], Any] | None = None,
     remeasure_daily_rpd_share: float | None = None,
 ) -> Report:
+    previous_state = without_other_version_scores(previous_state, quality.version)
     report = Report()
     new_model_budget = new_model_limit
     from citypods.provider_catalog.discovery import MAX_RUN_SESSIONS as MAX_SESSIONS
@@ -783,7 +860,12 @@ def reconcile(
             (str(provider_name), str(account_id or "")), TokenLedger(budget)
         )
 
-    incumbents = lane_incumbent_scores(lanes, routes, quality)
+    lane_scores, quality_memory, report.quality_notes = lane_scores_with_memory(
+        lanes, routes, quality, previous_state.get("quality") or {}
+    )
+    report.index_version = quality.version
+    report.observations.extend(f"quality: {note}" for note in report.quality_notes)
+    incumbents = lane_incumbent_scores(lanes, lane_scores)
     report.floor, report.floor_source = production_floor(incumbents)
     report.ceiling = max((x for scores in incumbents.values() for x in scores), default=None)
     # Data-driven usability floor: no candidate smaller than the smallest configured free route.
@@ -2331,6 +2413,7 @@ def reconcile(
     )
     report.state = {
         "version": 3,
+        "quality": quality_memory,
         "catalogs": catalogs,
         "structured_checks": {
             rid: evidence
@@ -3472,7 +3555,7 @@ def backtest_discovery(
     """
     rows: list[BacktestRow] = []
     routes = [r for r in limits.get("routes") or [] if isinstance(r, dict)]
-    incumbents = lane_incumbent_scores(lanes, routes, quality)
+    incumbents = lane_incumbent_scores(lanes, lane_model_scores(lanes, routes, quality))
     catalogs: dict[str, Any] = {}
     contexts: dict[str, Mapping[str, Any]] = {}
     seen: set[tuple[str, str]] = set()
