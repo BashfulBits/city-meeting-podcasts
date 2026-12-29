@@ -1,6 +1,7 @@
 import json
 
 from citypods.compute.llm_deferred import deferred_failure_key, terminal_failure_retry_allowed
+from citypods.storage.routing import RoutingStorage
 from scripts.llm_release_split_markers import release
 from tests._cas_fake import MemStorage
 
@@ -35,3 +36,12 @@ def test_release_resets_only_blocked_markers_another_route_could_fix():
     # A new generation gives the resubmission its own Worker key.
     assert len(reset["retry_generation"]) == 32
     assert terminal_failure_retry_allowed(storage, "invalid")
+
+
+def test_release_writes_where_markers_are_read_under_routing_storage():
+    primary = MemStorage()
+    storage = RoutingStorage(primary=primary, coordination=MemStorage())
+    _marker(primary, "stuck", status="exhausted", failure_class="structured_output_invalid")
+
+    assert release(storage, apply=True)["released"] == 1
+    assert terminal_failure_retry_allowed(storage, "stuck")

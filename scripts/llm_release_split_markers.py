@@ -23,6 +23,7 @@ from citypods.compute.llm_deferred import (
     DEFERRED_FAILURE_PREFIX,
     _deferred_record_lock,
     _read_json,
+    _write_json,
 )
 from citypods.storage import StorageReadUnavailable, make_storage
 
@@ -91,7 +92,7 @@ def release(storage, *, apply: bool = False, limit: int = 0) -> Counter:
                     "failure_count": 0,
                     "retry_generation": uuid.uuid4().hex,
                 }
-                storage.put_cas(key, json.dumps(reset).encode(), "application/json")
+                _write_json(storage, key, json.dumps(reset).encode())
                 counts["released"] += 1
         except StorageReadUnavailable:
             counts["unreadable"] += 1
