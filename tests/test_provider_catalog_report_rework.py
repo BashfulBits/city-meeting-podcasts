@@ -145,16 +145,10 @@ def _row(creator, slug, value, creator_slug=None):
     }
 
 
-def test_a_moved_endpoint_falls_back_and_a_total_failure_is_reported(monkeypatch):
+def test_a_failed_fetch_is_reported(monkeypatch):
     monkeypatch.setenv("ARTIFICIAL_ANALYSIS_API_KEY", "k")
-    old = "https://artificialanalysis.ai/api/v2/language/models/free"
-    new = "https://artificialanalysis.ai/api/v2/data/llms/models"
-    session = _Session({old: (200, {"data": [_row("MiniMax", "minimax-m3-1-flash", 29)]})})
-    index = fetch_quality_index(session)
-    assert index.error is None and session.urls == [new, old]
-    assert index.score("minimaxai/minimax-m3.1-flash") == 29
     failed = fetch_quality_index(_Session({}))
-    assert "HTTP 404" in failed.error and failed.error.count("Artificial Analysis") == 2
+    assert "HTTP 404" in failed.error and not failed.scores
 
 
 def test_size_suffix_and_publisher_aliases_match_aa_slugs():
@@ -511,13 +505,12 @@ def test_a_route_needs_a_measured_output_limit_when_no_claim_exists():
 def test_the_bar_is_the_weakest_scored_model_our_lanes_run():
     from citypods.provider_catalog.reconcile import production_floor
 
-    quality = QualityIndex(scores={("openai", "gpt-oss-120b"): 30.0, ("nvidia", "x"): 50.0})
-    assert production_floor({"a": [41.0, 33.5], "b": [38.0], "c": []}, quality) == (
+    assert production_floor({"a": [41.0, 33.5], "b": [38.0], "c": []}) == (
         33.5,
         "weakest AA-scored model our lanes run",
     )
-    # No lane model is scored: fall back to the pinned reference models, and say so.
-    assert production_floor({"a": []}, quality)[1] == "pinned reference models"
+    # No lane model is scored: there is no bar, and no model name stands in for one.
+    assert production_floor({"a": []}) == (None, "no lane model is scored")
 
 
 def test_measurement_plan_orders_input_before_output_and_skips_weak_or_claimed_models():

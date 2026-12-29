@@ -630,7 +630,6 @@ def test_quality_matching_rules():
     assert q.score("nvidia/nemo-3:free", free_suffix=":free") == 36.0  # AA creator prefix
     assert q.score("qwen/qwen3-8b") == 20.0  # publisher alias
     assert q.score("google/gemma-4-26b") is None  # never a nearby model's score
-    assert QualityIndex().floor is None
 
 
 # ---- issue --------------------------------------------------------------------------------------
@@ -3974,3 +3973,59 @@ def test_provider_token_budget_prefers_route_then_tightest():
     assert provider_token_budget(routes) == 90_000
     assert provider_token_budget(routes, {"tpm": 250_000}) == 250_000
     assert provider_token_budget(routes, {"route_id": "no-tpm"}) == 90_000
+
+
+def _scored(version, scores):
+    return QualityIndex(scores=scores, version=version)
+
+
+def test_a_withdrawn_lane_score_keeps_counting_within_one_index_version(monkeypatch):
+    first = _run(monkeypatch, quality=_scored("5.1", QUALITY.scores))[0]
+    without = {k: v for k, v in QUALITY.scores.items() if k != ("meta", "llama-keep")}
+    second = _run(monkeypatch, quality=_scored("5.1", without), state=first.state)[0]
+    assert second.floor == first.floor
+    assert second.state["quality"] == first.state["quality"]
+    assert any("withdrew" in note for note in second.quality_notes)
+    assert "withdrew" in render_body(second, run_date="2026-09-24")
+
+
+def test_a_new_index_version_drops_remembered_scores_and_says_so(monkeypatch):
+    first = _run(monkeypatch, quality=_scored("5.1", QUALITY.scores))[0]
+    without = {k: v for k, v in QUALITY.scores.items() if k != ("meta", "llama-keep")}
+    second = _run(monkeypatch, quality=_scored("6.0", without), state=first.state)[0]
+    assert second.state["quality"] == {"version": "6.0", "lane_scores": {}}
+    assert second.floor is None
+    assert any("version 5.1 to 6.0" in note for note in second.quality_notes)
+
+
+def test_a_failed_quality_fetch_keeps_the_memory(monkeypatch):
+    first = _run(monkeypatch, quality=_scored("5.1", QUALITY.scores))[0]
+    second = _run(monkeypatch, quality=QualityIndex(error="down"), state=first.state)[0]
+    assert second.state["quality"] == first.state["quality"]
+
+
+def test_scores_from_another_index_version_are_not_compared_with_the_bar():
+    from citypods.provider_catalog.reconcile import without_other_version_scores
+
+    state = {
+        "quality": {"version": "5.1"},
+        "last_full": {
+            "candidates": [
+                {
+                    "score": 12.0,
+                    "below_floor": True,
+                    "discovery": {"reason": "below_automatic_quality_floor"},
+                }
+            ]
+        },
+    }
+    assert without_other_version_scores(state, "5.1") is state
+    assert without_other_version_scores(state, None) is state
+    [row] = without_other_version_scores(state, "6.0")["last_full"]["candidates"]
+    assert row == {
+        "score": None,
+        "below_floor": None,
+        "discovery": None,
+        "lanes": [],
+        "other_lanes": [],
+    }

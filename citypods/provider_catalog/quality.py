@@ -6,8 +6,9 @@ AA may prefix the creator to the slug, and release-channel/variant suffixes (`-i
 `-chat`, `-preview`, `-reasoning`) are optional on either side. An exact slug always wins; a
 suffix-normalized match is used only when exactly one AA model normalizes to it, so ambiguity
 stays unscored. A model AA does not know is "unscored", and the issue offers research links
-rather than a guessed score. The floor (the lower of GPT-OSS-120B and Nemotron-3 Super) is shown
-as a flag; lanes, not this module, decide what is good enough.
+rather than a guessed score. The quality bar is `reconcile.production_floor`, computed from the
+models our lanes run: no model name is pinned here, because AA stops publishing an index for
+older models (their rows stay listed with a null score).
 """
 
 from __future__ import annotations
@@ -21,24 +22,16 @@ from typing import Any
 
 import requests
 
-# AA's API reference (checked 2026-11-01) documents one free endpoint for language models:
-# `GET /api/v2/data/llms/models`, `x-api-key` header, 1,000 requests/day, no parameters and no
-# pagination, response `{status, prompt_options, data: [{id, name, slug, model_creator: {id, name,
-# slug}, evaluations: {artificial_analysis_intelligence_index: number|null, ...}, pricing, ...}]}`.
-# Attribution is required (the issue header links AA) and responses should be cached (one fetch per
-# run). The earlier paginated `/language/models/free` path is kept as the fallback for an HTTP
-# error or empty result in case a key still serves only that; malformed data is never retried
-# elsewhere. Failures are reported (the issue header shows them) instead of silently leaving every
-# model unscored.
-AA_URLS = (
-    "https://artificialanalysis.ai/api/v2/data/llms/models",
-    "https://artificialanalysis.ai/api/v2/language/models/free",
-)
-AA_URL = AA_URLS[0]
-_PAGINATED_URL = AA_URLS[1]
+# AA's free language-model list (checked 2026-12-29): `x-api-key` header, `?page=N`, response
+# `{tier, intelligence_index_version, pagination: {page, page_size, total_pages, has_more}, data:
+# [{id, name, slug, model_creator: {id, name}, evaluations:
+# {artificial_analysis_intelligence_index: number|null, ...}, ...}]}`. The earlier
+# `/api/v2/data/llms/models` path was retired on 2026-11-04 (HTTP 410). Attribution is required
+# (the issue header links AA) and responses should be cached (one fetch per run). Failures are
+# reported (the issue header shows them) instead of silently leaving every model unscored.
+AA_URL = "https://artificialanalysis.ai/api/v2/language/models/free"
 AA_KEY_ENV = "ARTIFICIAL_ANALYSIS_API_KEY"
 AA_METRIC = "artificial_analysis_intelligence_index"
-FLOOR_MODELS = (("openai", "gpt-oss-120b"), ("nvidia", "nvidia-nemotron-3-super-120b-a12b"))
 # Publisher namespaces as providers spell them -> AA's creator slug. Publisher identity, not
 # per-model aliases; extend only when a publisher is spelled differently on the two sides.
 CREATOR_ALIASES = {
@@ -86,6 +79,8 @@ NEAR_MISS_FAMILY_RATIO = 0.3
 class QualityIndex:
     scores: dict[tuple[str, str], float] = field(default_factory=dict)
     error: str | None = None
+    # AA's `intelligence_index_version`: scores from different versions are on different scales.
+    version: str | None = None
     # AA display name per (creator, slug): a second spelling to match against.
     names: dict[tuple[str, str], str] = field(default_factory=dict)
     # Maintainer-accepted matches, "provider/model" -> (AA creator, AA slug); an exact choice
@@ -97,11 +92,6 @@ class QualityIndex:
     _by_compact: dict[tuple[str, str], set[tuple[str, str]]] | None = field(
         default=None, repr=False, compare=False
     )
-
-    @property
-    def floor(self) -> float | None:
-        values = [self.scores.get(identity) for identity in FLOOR_MODELS]
-        return None if any(v is None for v in values) else min(values)  # type: ignore[type-var]
 
     def score(
         self,
@@ -254,42 +244,32 @@ class QualityIndex:
 
 
 def fetch_quality_index(session: requests.Session) -> QualityIndex:
+    """Every page of AA's catalog, or an error and no scores: a partial list is never used."""
     api_key = os.environ.get(AA_KEY_ENV)
     if not api_key:
         return QualityIndex(error=f"{AA_KEY_ENV} not set")
-    errors = []
-    for url in AA_URLS:
-        index, moved = _fetch_one(session, url, api_key)
-        if not index.error:
-            return index
-        errors.append(index.error)
-        if not moved:
-            break  # A failure after data arrived, or malformed data, is not a moved endpoint.
-    return QualityIndex(error="; ".join(errors))
-
-
-def _fetch_one(session: requests.Session, url: str, api_key: str) -> tuple[QualityIndex, bool]:
-    """Return the index and whether a failure looks like a moved endpoint (first page, no data)."""
-    path = url.split("artificialanalysis.ai", 1)[-1]
+    path = AA_URL.split("artificialanalysis.ai", 1)[-1]
     scores: dict[tuple[str, str], float] = {}
     names: dict[tuple[str, str], str] = {}
     page = 1
+    version = None
     try:
         while True:
-            # Only the legacy endpoint takes a page; the documented one takes no parameters.
-            params = {"page": page} if url == _PAGINATED_URL else {}
-            response = session.get(url, headers={"x-api-key": api_key}, params=params, timeout=30)
+            response = session.get(
+                AA_URL, headers={"x-api-key": api_key}, params={"page": page}, timeout=30
+            )
             if not response.ok:
-                error = f"Artificial Analysis {path} HTTP {response.status_code}"
-                return QualityIndex(error=error), page == 1
+                return QualityIndex(error=f"Artificial Analysis {path} HTTP {response.status_code}")
             payload = response.json()
             rows = payload["data"]
             if not isinstance(rows, list):
-                return QualityIndex(error=f"Artificial Analysis {path} invalid data"), False
+                return QualityIndex(error=f"Artificial Analysis {path} invalid data")
             scores.update(_scores(rows, names))
-            pagination = payload.get("pagination")
-            if pagination is None:
-                break  # The documented endpoint returns the whole list in one response.
+            page_version = str(payload.get("intelligence_index_version") or "") or None
+            if page > 1 and page_version != version:
+                return QualityIndex(error=f"Artificial Analysis {path} index version changed")
+            version = page_version
+            pagination = payload["pagination"]
             total_pages = pagination["total_pages"]
             if (
                 pagination["page"] != page
@@ -299,17 +279,15 @@ def _fetch_one(session: requests.Session, url: str, api_key: str) -> tuple[Quali
                 or pagination["has_more"] != (page < total_pages)
                 or (pagination["has_more"] and not rows)
             ):
-                return QualityIndex(error=f"Artificial Analysis {path} invalid pagination"), False
+                return QualityIndex(error=f"Artificial Analysis {path} invalid pagination")
             if not pagination["has_more"]:
                 break
             page += 1
     except (requests.RequestException, ValueError, AttributeError, KeyError, TypeError) as exc:
-        error = f"Artificial Analysis {path} {type(exc).__name__}"
-        return QualityIndex(error=error), page == 1 and isinstance(exc, requests.RequestException)
+        return QualityIndex(error=f"Artificial Analysis {path} {type(exc).__name__}")
     if not scores:
-        error = f"Artificial Analysis {path} listed no Intelligence Index scores"
-        return QualityIndex(error=error), True
-    return QualityIndex(scores=scores, names=names), False
+        return QualityIndex(error=f"Artificial Analysis {path} listed no Intelligence Index scores")
+    return QualityIndex(scores=scores, names=names, version=version)
 
 
 def _scores(
