@@ -25,8 +25,10 @@ from citypods.judging.probes import (
 )
 from citypods.judging.tasks import make_evidence, task
 
-# Spare claims read per picked one, to replace any whose evidence cannot be built.
+# Claims read back per picked one, to replace any whose evidence cannot be built, and how many
+# times the group may double before the week settles for fewer.
 _SPARES = 10
+_SPARE_PASSES = 4
 
 
 def _tasks(site: dict[str, Any]):
@@ -61,12 +63,32 @@ def _state_paths() -> list[Path]:
 
 
 def _episodes(site: dict[str, Any], state_dir: Path, config_dir: str):
+    """Every stored episode once, with the feed it belongs to.
+
+    Feeds share a source (253 feeds over 43 on 2026-12-28), so walking the feeds read each record
+    about 28 times over and could pick one claim twice. Records are read a source at a time: all
+    of them at once is more memory than the runner has.
+    """
+    from citypods.bodies import filter_by_body, source_body_filter, source_body_inclusions
     from citypods.config import load_city_configs
     from citypods.records import load_records, record_to_episode, source_key
 
+    feeds: dict[str, list[Any]] = {}
     for city in load_city_configs(config_dir, site.get("defaults", {})):
-        for raw in load_records(state_dir, source_key(city)).values():
-            yield city, record_to_episode(raw)
+        feeds.setdefault(source_key(city), []).append(city)
+    for key, cities in feeds.items():
+        # A body's own feed before a catch-all one, for the link a person follows.
+        selectors = [
+            (c, source_body_filter(c.source), source_body_inclusions(c.source)) for c in cities
+        ]
+        selectors.sort(key=lambda item: not (item[1] or item[2]))
+        for raw in load_records(state_dir, key).values():
+            ep = record_to_episode(raw)
+            city = next(
+                (c for c, body, extra in selectors if filter_by_body([ep], body, extra)),
+                cities[0],
+            )
+            yield city, ep
 
 
 def _gather_light(pairs, specs, **kwargs):
@@ -154,24 +176,31 @@ def package(args: argparse.Namespace) -> int:
         picked = audit.select(candidates, limit=limit, week=week)
         # A selected item whose evidence cannot be built is replaced by the next best.
         spare = [c for c in sorted(candidates, key=lambda c: -c.score) if c not in picked]
-        ordered, cities = _hydrate([*picked, *spare[: len(picked) * _SPARES]], where, pairs())
+        queue = [*picked, *spare]
+        size = len(picked) * _SPARES
         built: list[tuple[audit.Candidate, str, str, str, str | None]] = []
-        for candidate in ordered:
-            if len(built) >= len(picked):
+        # Read spares back in growing groups, so only a few hundred episodes are ever held.
+        for _ in range(_SPARE_PASSES):
+            if len(built) >= len(picked) or not queue:
                 break
-            key = candidate.episode.transcript_key
-            raw = _read_storage_bytes(storage, key) if key else None
-            texts = build_episode_texts(candidate.episode, raw, definitions)
-            found = _largest_tier_evidence(candidate.spec, candidate.subject, texts)
-            if found is None:
-                continue
-            tier, evidence = found
-            audio = None
-            if candidate.task == "moment":
-                url = meeting_page_url(cities[candidate.city], candidate.episode, base_url)
-                start = int(float(candidate.subject.payload.get("start") or 0))
-                audio = f"{url}#t={start}" if url else None
-            built.append((candidate, tier, evidence.text, evidence.digest, audio))
+            group, queue, size = queue[:size], queue[size:], size * 2
+            ordered, cities = _hydrate(group, where, pairs())
+            for candidate in ordered:
+                if len(built) >= len(picked):
+                    break
+                key = candidate.episode.transcript_key
+                raw = _read_storage_bytes(storage, key) if key else None
+                texts = build_episode_texts(candidate.episode, raw, definitions)
+                found = _largest_tier_evidence(candidate.spec, candidate.subject, texts)
+                if found is None:
+                    continue
+                tier, evidence = found
+                audio = None
+                if candidate.task == "moment":
+                    url = meeting_page_url(cities[candidate.city], candidate.episode, base_url)
+                    start = int(float(candidate.subject.payload.get("start") or 0))
+                    audio = f"{url}#t={start}" if url else None
+                built.append((candidate, tier, evidence.text, evidence.digest, audio))
         per_task: dict[str, int] = {}
         for candidate, tier, text, digest, audio in built:
             name = f"{candidate.item_id}.md"

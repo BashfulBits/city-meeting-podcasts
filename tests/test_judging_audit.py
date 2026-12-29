@@ -599,3 +599,19 @@ def test_package_syncs_absolute_state_root_with_real_storage(tmp_path, monkeypat
     assert cli.package(SimpleNamespace(out_dir=str(tmp_path / "out"), config_dir="config")) == 0
     assert storage.exists("state/judge_audit/items.json")
     assert not storage.exists("state/judge_audit/answers.json")
+
+
+def test_a_record_shared_by_several_feeds_is_read_once_under_its_own_body(tmp_path, monkeypatch):
+    """253 feeds share 43 sources; walking the feeds read every record about 28 times."""
+    everything = SimpleNamespace(slug="all", source={})
+    council = SimpleNamespace(slug="council", source={"body": "City Council"})
+    monkeypatch.setattr("citypods.config.load_city_configs", lambda *_a: [everything, council])
+    monkeypatch.setattr("citypods.records.source_key", lambda city: "src")
+    monkeypatch.setattr(
+        "citypods.records.load_records", lambda *_a: {"a": "City Council", "b": "Library Board"}
+    )
+    monkeypatch.setattr("citypods.records.record_to_episode", lambda raw: SimpleNamespace(body=raw))
+
+    found = [(city.slug, ep.body) for city, ep in cli._episodes({}, tmp_path, "config")]
+
+    assert found == [("council", "City Council"), ("all", "Library Board")]
