@@ -461,7 +461,8 @@ IDs. Failed attempts may also retain a 128-character escaped provider error or r
 excerpt after prompt/credential redaction, including retrieval-quality failures on API-admitted
 input probes; ordinary successful text and full bodies are never retained. The #2223 first-route
 gate shipped. The current weekly workflow automatically runs input discovery for newly qualified
-free routes whose AA score exceeds GPT-OSS-120B, under the v2 provider pause
+free routes whose AA score is above the weakest AA-scored model the lanes run,
+under the v2 provider pause
 and bounded session/run budgets described above. It does not probe configured routes for recurring
 maintenance or publish cap changes automatically.
 
@@ -791,6 +792,9 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   has no jobs and no log. Operator commands distinguish a designed deferral (exit 78, sysexits
   `EX_CONFIG`) from an unexpected failure (exit 1), and the heavy lanes treat a bare SIGTERM
   (exit 143) as a runner reclaim rather than a failed shard.
+- **Blocked security upgrades** → `blocked-upgrades.yml` runs weekly
+  (`scripts/check_blocked_upgrades.py`) and opens one issue per upgrade when the pin blocking it
+  (WhisperX's `torch` and `huggingface-hub` bounds, review/22) is lifted. Blocked is a pass.
 - **Static site** → Jinja2 templates render to `docs/`; Jekyll disabled (`docs/.nojekyll`); served by
   GitHub Pages at the configured custom domain.
 - **Object storage** → Backblaze B2 (S3 API) fronted by a Cloudflare Worker/CDN (free egress) for

@@ -642,13 +642,18 @@ def _score(row: Any) -> float | None:
         return None
 
 
+# A longer "quote" is a passage, not a quote: it cannot be clipped or shown.
+MOMENT_QUOTE_MAX_CHARS = 500
+
+
 def _repair_moment_reply(data: Any) -> Any:
-    """Repair two slips that otherwise discard a whole moments reply.
+    """Repair three slips that otherwise discard a whole moments reply.
 
     Gemini Flash Lite scored pull quotes on a scale of its own and left ``chapter_id`` empty
     (37 of 60 failed moments markers, 2026-12-27). Scores are divided by one scale for the whole
     reply, so their order is kept. A summary point with no chapter describes nothing and is dropped;
-    the chapter-coverage check still rejects a reply that misses a supplied chapter.
+    the chapter-coverage check still rejects a reply that misses a supplied chapter. A pull quote or
+    decision whose quote is over ``MOMENT_QUOTE_MAX_CHARS`` is dropped alone.
     """
     if not isinstance(data, Mapping):
         return data
@@ -670,6 +675,19 @@ def _repair_moment_reply(data: Any) -> Any:
                 if (score := _score(row)) is not None
                 else row
                 for row in quotes
+            ]
+    # After scaling, so a dropped quote still says which scale the model used.
+    for field in ("pull_quotes", "decisions"):
+        rows = repaired.get(field)
+        if isinstance(rows, list):
+            repaired[field] = [
+                row
+                for row in rows
+                if not (
+                    isinstance(row, Mapping)
+                    and isinstance(row.get("quote"), str)
+                    and len(row["quote"]) > MOMENT_QUOTE_MAX_CHARS
+                )
             ]
     return repaired
 
@@ -704,7 +722,7 @@ def ensure_moment_contract():
 
     class PullQuote(BaseModel):
         model_config = ConfigDict(extra="forbid")
-        quote: str = Field(min_length=3, max_length=500)
+        quote: str = Field(min_length=3, max_length=MOMENT_QUOTE_MAX_CHARS)
         chapter_id: str | None = Field(default=None, max_length=160)
         quality_score: float = Field(default=0.0, ge=0.0, le=1.0)
         confidence: float = Field(default=0.0, ge=0.0, le=1.0)
@@ -716,7 +734,7 @@ def ensure_moment_contract():
         # model is shown still asks for one.
         chapter_id: str = Field(max_length=160, json_schema_extra={"minLength": 1})
         decision_type: Literal["approved", "denied", "deferred", "tabled", "no_decision", "unclear"]
-        quote: str = Field(min_length=3, max_length=500)
+        quote: str = Field(min_length=3, max_length=MOMENT_QUOTE_MAX_CHARS)
         confidence: float = Field(default=0.0, ge=0.0, le=1.0)
         explanation: str = Field(default="", max_length=400)
 
