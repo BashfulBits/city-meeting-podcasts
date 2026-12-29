@@ -176,7 +176,36 @@ def evidence_report(limits: Mapping[str, Any], providers: set[str], control: Any
     return 0
 
 
-def _apply_remeasure_review(report, discovery_history, limits):
+def _context_history_offers(limits):
+    """The context-probe cap offers ``/apply`` would rebuild now, or None if history is unread."""
+    from citypods.provider_catalog.evidence import (
+        discover_context_references,
+        verified_context_history,
+    )
+    from citypods.provider_catalog.limits import context_cap_changes
+
+    now = datetime.now(UTC)
+    try:
+        repository = os.environ["GITHUB_REPOSITORY"]
+        references = discover_context_references(repository=repository, now=now)
+        history, _accepted, deferred = verified_context_history(
+            references, limits, repository=repository, now=now
+        )
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        subprocess.CalledProcessError,
+        zipfile.BadZipFile,
+        zlib.error,
+    ) as exc:
+        print(f"cap offers not rebuilt: context history unavailable ({type(exc).__name__})")
+        return None
+    return None if deferred else context_cap_changes(history, limits, now=now)
+
+
+def _apply_remeasure_review(report, discovery_history, limits, older=None):
     """Offer review/54 §8.14 cap changes from history plus this run's sessions; record state."""
     from citypods.provider_catalog.limits import merge_context_changes, remeasure_review
     from citypods.provider_catalog.reconcile import _history_with_run_sessions
@@ -186,7 +215,8 @@ def _apply_remeasure_review(report, discovery_history, limits):
         limits,
         now=datetime.now(UTC),
     )
-    report.context_changes = list(merge_context_changes(report.context_changes, review.changes))
+    older = report.context_changes if older is None else older
+    report.context_changes = list(merge_context_changes(older, review.changes))
     report.state.setdefault("last_full", {})["context_changes"] = list(report.context_changes)
     report.state["remeasure"] = {
         "details": review.details,
@@ -1002,10 +1032,22 @@ def main(argv: list[str] | None = None) -> int:
                 )
             )
         report.state["last_full"]["context_changes"] = list(report.context_changes)
-    if remeasure:
-        _apply_remeasure_review(report, discovery_history, limits)
-    elif previous_state.get("remeasure"):
+    if previous_state.get("remeasure"):
         report.state["remeasure"] = previous_state["remeasure"]
+    if remeasure or daily_remeasure:
+        # Rebuild rather than carry: the issue then lists what /apply can actually do.
+        # The scheduled context-probe run leaves context history alone when probing is off;
+        # the next daily run rebuilds what it offered.
+        older = None
+        if context_run:
+            older = report.context_changes
+        elif not args.context_evidence:
+            older = _context_history_offers(limits)
+        if older is not None:
+            _apply_remeasure_review(report, discovery_history, limits, older)
+            report.context_authoritative = True
+        elif remeasure:
+            _apply_remeasure_review(report, discovery_history, limits)
     if args.discovery_evidence and report.discovery_sessions:
         # An evidence envelope that fails its own schema must not also lose the run's state and
         # issue update (2026-11-03: a 4th daily session tripped the old 3-session cap here).

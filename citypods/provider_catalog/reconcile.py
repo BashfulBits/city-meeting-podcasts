@@ -229,6 +229,8 @@ class Report:
     context_observations: list = field(default_factory=list)
     context_states: list = field(default_factory=list)
     context_changes: list = field(default_factory=list)
+    # True when this run rebuilt the cap offers from evidence history, as /apply does.
+    context_authoritative: bool = False
     context_attempted_routes: set[str] = field(default_factory=set)
     discovery_sessions: list[dict[str, Any]] = field(default_factory=list)
     # Review/54 §8.14: one row per configured route/axis the weekly run considered re-measuring.

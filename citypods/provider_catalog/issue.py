@@ -652,7 +652,15 @@ def fulfilled_choices(previous_body, limits, lanes, decisions, today) -> set[str
         _merge_into_last_full(snapshot, decode_state(previous_body).get("last_full") or {}, set())
     except (TypeError, ValueError, KeyError):
         return set()
+    from citypods.provider_catalog.limits import context_choice
+
     fulfilled = set()
+    # A cap offer can only be applied while its route still holds the value it starts from.
+    routes = {r.get("route_id"): r for r in limits.get("routes") or []}
+    for change in snapshot.context_changes:
+        rid, field, old, _new, _stamp = change
+        if rid not in routes or routes[rid].get(field) != old:
+            fulfilled.add(context_choice(change))
     for candidate in snapshot.candidates:
         prefix = f"`{candidate.key}`: "
         if decisions.is_ignored(candidate.provider, candidate.model, today):
@@ -707,13 +715,6 @@ def fulfilled_choices(previous_body, limits, lanes, decisions, today) -> set[str
             and block.get(change.metric) == change.new
         ):
             fulfilled.add(change.choice)
-    from citypods.provider_catalog.limits import context_choice
-
-    for change in snapshot.context_changes:
-        rid, field, _old, new, _stamp = change
-        route = next((r for r in limits.get("routes", []) if r.get("route_id") == rid), None)
-        if route and route.get(field) == new:
-            fulfilled.add(context_choice(change))
     return fulfilled
 
 
@@ -793,7 +794,8 @@ def render_body(
     except (TypeError, ValueError, KeyError):
         prior = Report()
     prior_choices = decision_choices(prior)
-    selected = set(checked_decisions(previous_body, prior_choices + choices)) - fulfilled
+    ticked = set(checked_decisions(previous_body, prior_choices + choices))
+    selected = ticked - fulfilled
     pending = [
         c
         for c in prior.candidates
@@ -815,18 +817,26 @@ def render_body(
     choices += tuple(c.choice for c in pending_rates)
     from citypods.provider_catalog.limits import context_choice
 
-    pending_context = [
-        c
-        for c in prior.context_changes
-        if context_choice(c) in selected
-        and context_choice(c) not in choices
-        and context_choice(c) not in fulfilled
-    ]
+    # A tick follows its edit to a refreshed offer. When this run rebuilt the offers the way
+    # /apply does, a ticked box with no such offer cannot be applied and is dropped, not kept.
+    offered = {tuple(c[:4]): context_choice(c) for c in report.context_changes}
+    moved, pending_context, dropped = set(), [], []
+    for change in prior.context_changes:
+        choice = context_choice(change)
+        if choice not in ticked or choice in choices:
+            continue
+        if tuple(change[:4]) in offered:
+            moved.add(offered[tuple(change[:4])])
+        elif report.context_authoritative or choice in fulfilled:
+            dropped.append(change)
+        else:
+            pending_context.append(change)
     choices += tuple(context_choice(c) for c in pending_context)
     if pending or pending_paid:
         pending_choices = decision_choices(Report(candidates=pending, anomalies=pending_paid))
         choices += tuple(c for c in pending_choices if c not in choices and c not in fulfilled)
     checked = set(checked_decisions(previous_body, choices)) if previous_body else set()
+    checked |= moved - fulfilled
     ceiling = getattr(report, "ceiling", None)
     if report.quality_error:
         quality_note = (
@@ -886,6 +896,13 @@ def render_body(
                 f"- {change.scope} `{change.target}` {change.metric}: {change.old} → {change.new}"
                 + (" (tightening greater than 50%)" if change.material else "")
             )
+        lines.append("")
+    if dropped:
+        lines += [
+            "**Ticks removed** (already applied, overtaken on main, or no longer measured)",
+            "",
+        ]
+        lines += [f"- `{c[0]}` {c[1]}: {c[2]} → {c[3]}" for c in dropped]
         lines.append("")
     lines += _remeasure_lines(report.state.get("remeasure"))
     if measuring:
