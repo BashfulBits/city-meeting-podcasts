@@ -15,6 +15,15 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Decision judge `supported` rubric (`v3`) & gold alignment:** Refined `SUPPORTED.instruction` in
+  `citypods/judging/decision_task.py` to treat `Reading of the Agenda` announcements, withdrawals,
+  and postponement previews without a vote as `false`, and to allow item/case-number-only
+  transcript references when matching `Agenda item:`. Bumped `SUPPORTED.prompt_version` from `"2"`
+  to `"3"` (`FINAL` remains `"2"`); existing `v2` `supported` judgments stay historical (not
+  auto-invalidated or pooled with `v3`) while `v3` accumulates fresh. Also flipped
+  `decision-f2a241d03e9d-final` (Executive Session) and `decision-b583a0fb50d2-supported`
+  (`Reading of the Agenda`) to `false` in `evals/judge/decision/gold.json`.
+
 - **Judge audit memory and duplicates.** The weekly audit now reads the archive one source at a
   time, and walks each source once instead of once per feed (about 28 times over). That ran the
   runner out of memory on 2026-12-28 and could offer one claim twice.
