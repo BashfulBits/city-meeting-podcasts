@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Judge calibration counts each meeting once.** It read every source once per feed, so a meeting
+  on a source with several feeds had its judgments counted several times in thresholds and evidence
+  tables, and the run repeated the same loading.
+
 - **The "release blocked recipes" workflow is back.** It was removed as a one-off, but recipes
   blocked by a reply fault that has since been fixed need it again.
 
