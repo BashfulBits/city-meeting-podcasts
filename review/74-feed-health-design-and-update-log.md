@@ -514,6 +514,10 @@ Pflugerville finding was gone. The fixes are in #3795, open when written.
 | `membership-source-empty`, Gainesville (#3793) | One connect timeout, after the client's own retries; the page loads normally. The check was not held by the confirm gate | #3795 gates it. #3793 closes on the next audit that reads the page |
 | `roster-mismatch`, Denton Board of Ethics (held) | Denton's board page lists members holding over past their term, and we dropped them. Two others last attended 09-14, before the list's newest term | #3795 counts holdovers and ignores minutes older than the newest term |
 
+**Decided 2026-12-29.** A one-day delay before a roster problem files a ticket is fine, so
+`membership-source-empty` stays behind the confirm gate. Audit run 52560591629, on #3795, closed
+#3793, filed and held nothing, and left no feed-health ticket open. It took 26 minutes.
+
 ### 2026-12-29 (no open ticket)
 
 Both tickets open on 2026-12-28 (#2781, #3755) closed on that evening's audit (run 52402546525).
