@@ -279,6 +279,8 @@ def plan_record_update(
 
 
 def _stored_for_record(rec: Mapping, *, uid: str, storage) -> tuple[str, int | None, str] | None:
+    # Storage read failures raise (StorageReadUnavailable) and abort the record/source; None means
+    # the artifact is absent, outdated, or unusable text, which is the clearing condition.
     ep = record_to_episode({**rec, "uid": rec.get("uid") or uid})
     minutes_url = (rec.get("links") or {}).get("minutes")
     if not isinstance(minutes_url, str) or not minutes_url:

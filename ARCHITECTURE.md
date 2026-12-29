@@ -2210,11 +2210,12 @@ When implementing or tuning LLM pipeline verbs, select candidate models based on
   (`absorbed_uids`), and a push whose copy lacks one keeps the stored record whole, so that run
   cannot undo the moved work either (anything it made for that record is redone later). The prune therefore does not wait for other writers,
   and runs in its own concurrency group rather than `audio`.
-  The manual `scripts/reparse_legacy_minutes_rosters.py` applies the archived stale-roster repair
-  (stored minutes text only, no fetch or OCR) to records with an older
-  `minutes_roster.status`: it re-parses when usable, otherwise clears stale roster and votes and
-  marks `unverified@<current parser version>`, and restamps the completion marker. It writes under
-  the per-source record write lock against a fresh remote snapshot.
+  The manual `reparse-legacy-minutes-rosters.yml` (`scripts/reparse_legacy_minutes_rosters.py`,
+  apply only from `main`) applies the archived stale-roster repair (stored minutes text only, no
+  fetch or OCR) to records with an older `minutes_roster.status`: it re-parses when usable,
+  otherwise clears stale roster and votes and marks `unverified@<current parser version>`, and
+  restamps the completion marker. It writes under the per-source record write lock against a fresh
+  remote snapshot.
   Opens/updates one rolling reclaimable-orphans issue + `orphans.tsv` artifact.
 - **Tests** run fully offline against recorded fixtures; feeds have byte-for-byte snapshot tests.
 

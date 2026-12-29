@@ -6,11 +6,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from citypods.stages import MINUTES_ROSTER_PARSER_VERSION, MinutesTextStage
 from scripts.reparse_legacy_minutes_rosters import (
     legacy_status,
     parse_minutes_document,
     plan_record_update,
+    plan_source,
 )
 
 
@@ -123,6 +126,26 @@ def test_plan_record_update_clears_stale_lists_when_stored_text_unusable() -> No
     assert updated["minutes_votes"]["items"] == []
     assert updated["minutes_votes"]["url"] == "https://cdn/old-votes"
     assert updated["stage_completion"]["minutes_text"]["version"] == MinutesTextStage.version
+
+
+def test_plan_source_propagates_storage_read_failure_instead_of_clearing() -> None:
+    class _FailingStorage(_FakeStorage):
+        def exists(self, key: str) -> bool:
+            return True
+
+        def get_file(self, key: str, path, *, deadline_at=None) -> bool:
+            raise RuntimeError("storage read unavailable")
+
+    with pytest.raises(RuntimeError, match="storage read unavailable"):
+        plan_source(
+            {"uid1": _record("parsed@4")},
+            source="src",
+            city=SimpleNamespace(provider="civicclerk"),
+            storage=_FailingStorage(),
+            uids=None,
+            publish=False,
+            now=datetime(2026, 12, 29, tzinfo=UTC),
+        )
 
 
 def test_main_apply_writes_updated_record_and_manifest(tmp_path, monkeypatch) -> None:
