@@ -5,7 +5,6 @@ from datetime import UTC, datetime
 
 import pytest
 
-from citypods import speakers
 from citypods.diarize import _mark_overlap, attach_transcript_words, has_valid_timed_words
 from citypods.models import City, Episode
 from citypods.naming import PrecisionTable
@@ -19,6 +18,7 @@ from citypods.speaker_review import (
 from citypods.speaker_review import (
     main as speaker_review_main,
 )
+from citypods.speaker_store import SpeakerStore
 from citypods.speakers import (
     assign_turn,
     body_membership,
@@ -37,6 +37,7 @@ from citypods.speakers import (
     shadow_candidate_id,
 )
 from citypods.stages import SpeakerIdentityStage
+from citypods.storage.local import LocalStorage
 
 
 def test_chair_reference_candidates_cover_formal_and_title_led_announcements():
@@ -197,25 +198,12 @@ def test_approved_chair_reference_adds_private_embedding_only():
         "transcript_text_hash": "hash",
     }
     state = {"reference_candidates": {candidate["candidate_id"]: candidate}}
-    evidence = {
-        "episodes": {
-            "one": {
-                "turns": [
-                    {
-                        "start": 2.1,
-                        "end": 5.0,
-                        "cluster": "jane",
-                        "embedding": [0.1, 0.2],
-                    }
-                ]
-            }
-        }
-    }
+    meeting = {"turns": [{"start": 2.1, "end": 5.0, "cluster": "jane", "embedding": [0.1, 0.2]}]}
     registry = empty_registry()
     _record_reference_review(
         state,
         registry,
-        evidence,
+        meeting,
         candidate,
         approved=True,
         reviewer="maintainer",
@@ -254,26 +242,12 @@ def test_packaged_chair_reference_can_be_approved_and_ingested(tmp_path, monkeyp
     }
     state_dir = tmp_path / "state"
     state_dir.mkdir()
-    (state_dir / "evaluation.json").write_text(
-        json.dumps({"reference_candidates": {candidate["candidate_id"]: candidate}})
-    )
-    (state_dir / "evidence.json").write_text(
-        json.dumps(
-            {
-                "episodes": {
-                    "one": {
-                        "turns": [
-                            {
-                                "start": 2.1,
-                                "end": 5.0,
-                                "cluster": "jane",
-                                "embedding": [0.1, 0.2],
-                            }
-                        ]
-                    }
-                }
-            }
-        )
+    store = _review_store(tmp_path, monkeypatch)
+    store.save_evaluation({"reference_candidates": {candidate["candidate_id"]: candidate}})
+    store.save_meeting(
+        "one",
+        spec_hash="spec",
+        turns=[{"start": 2.1, "end": 5.0, "cluster": "jane", "embedding": [0.1, 0.2]}],
     )
     issue = tmp_path / "issue.md"
     issue.write_text(
@@ -282,13 +256,7 @@ def test_packaged_chair_reference_can_be_approved_and_ingested(tmp_path, monkeyp
             "- [x] Approve as a golden voice reference",
         )
     )
-    site = {
-        "speakers": {
-            "evaluation_state_path": "evaluation.json",
-            "registry_path": "registry.json",
-            "turn_evidence_path": "evidence.json",
-        }
-    }
+    site = {"speakers": {}}
     monkeypatch.setattr("citypods.config.load_site_config", lambda _: site)
     monkeypatch.setattr("citypods.state.resolve_state_dir", lambda *_args: state_dir)
     monkeypatch.setattr("citypods.storage.make_storage", lambda *_args: object())
@@ -308,53 +276,48 @@ def test_packaged_chair_reference_can_be_approved_and_ingested(tmp_path, monkeyp
         )
         == 0
     )
-    stored = json.loads((state_dir / "registry.json").read_text())
+    stored = store.registry()
     assert next(iter(stored["people"].values()))["references"][0]["embedding"] == [0.1, 0.2]
 
 
 def test_speaker_review_package_groups_reference_and_shadow_children(tmp_path, monkeypatch):
     state_dir = tmp_path / "state"
     state_dir.mkdir()
-    (state_dir / "evaluation.json").write_text(
-        json.dumps(
-            {
-                "reviews": [],
-                "candidates": {
-                    "r7-shadow": {
-                        "candidate_id": "r7-shadow",
-                        "city_slug": "demo-tx",
-                        "body": "Council",
-                        "episode_uid": "one",
-                        "start": 1,
-                        "end": 2,
-                        "speaker_id": "spk-a",
-                        "display_name": "Alex",
-                    }
-                },
-                "reference_candidates": {
-                    "r7-ref": {
-                        "kind": "chair-reference",
-                        "candidate_id": "r7-ref",
-                        "city_slug": "demo-tx",
-                        "body": "Council",
-                        "episode_uid": "one",
-                        "start": 3,
-                        "end": 4,
-                        "display_name": "Jane Doe",
-                        "cue_start": 2,
-                        "cue_end": 2.5,
-                        "cue_text": "Commissioner Jane Doe",
-                        "cue_kind": "title-announcement",
-                    }
-                },
-            }
-        )
+    _review_store(tmp_path, monkeypatch).save_evaluation(
+        {
+            "reviews": [],
+            "candidates": {
+                "r7-shadow": {
+                    "candidate_id": "r7-shadow",
+                    "city_slug": "demo-tx",
+                    "body": "Council",
+                    "episode_uid": "one",
+                    "start": 1,
+                    "end": 2,
+                    "speaker_id": "spk-a",
+                    "display_name": "Alex",
+                }
+            },
+            "reference_candidates": {
+                "r7-ref": {
+                    "kind": "chair-reference",
+                    "candidate_id": "r7-ref",
+                    "city_slug": "demo-tx",
+                    "body": "Council",
+                    "episode_uid": "one",
+                    "start": 3,
+                    "end": 4,
+                    "display_name": "Jane Doe",
+                    "cue_start": 2,
+                    "cue_end": 2.5,
+                    "cue_text": "Commissioner Jane Doe",
+                    "cue_kind": "title-announcement",
+                }
+            },
+        }
     )
     site = {
         "speakers": {
-            "evaluation_state_path": "evaluation.json",
-            "registry_path": "registry.json",
-            "turn_evidence_path": "evidence.json",
             "weekly_review_limit": 8,
         }
     }
@@ -367,6 +330,16 @@ def test_speaker_review_package_groups_reference_and_shadow_children(tmp_path, m
     batch = json.loads((out_dir / "review-batch.json").read_text())
     assert {row["kind"] for row in batch["children"]} == {"shadow-match", "chair-reference"}
     assert (out_dir / "parent.md").exists()
+
+
+def _private_store(tmp_path) -> SpeakerStore:
+    return SpeakerStore(LocalStorage(root=tmp_path / "private", url_prefix="private://speakers"))
+
+
+def _review_store(tmp_path, monkeypatch) -> SpeakerStore:
+    store = _private_store(tmp_path)
+    monkeypatch.setattr("citypods.speaker_store.open_speaker_store", lambda *_args: store)
+    return store
 
 
 def _review_state(**ledgers) -> dict:
@@ -382,12 +355,10 @@ def _package(
 ):
     state_dir = tmp_path / "state"
     state_dir.mkdir(exist_ok=True)
+    store = _review_store(tmp_path, monkeypatch)
     if state is not None:
-        (state_dir / "evaluation.json").write_text(json.dumps(state))
+        store.save_evaluation(state)
     speakers = {
-        "evaluation_state_path": "evaluation.json",
-        "registry_path": "registry.json",
-        "turn_evidence_path": "evidence.json",
         "weekly_review_limit": limit,
     }
     speakers.update(speaker_extra or {})
@@ -524,7 +495,7 @@ def test_a_naming_verdict_round_trips_into_the_precision_table(tmp_path, monkeyp
         == 0
     )
 
-    stored = json.loads((tmp_path / "state" / "evaluation.json").read_text())
+    stored = _private_store(tmp_path).evaluation()
     assert [entry["candidate_id"] for entry in stored["reviews"]] == ["r7-name-a"]
     table = PrecisionTable.from_evaluation(stored)
     assert table.verdicts("staff:self-introduction+title-cue") == 1
@@ -1104,7 +1075,6 @@ def _identity_stage_case(tmp_path):
 
     from citypods.models import City, Episode
     from citypods.stages import StageContext
-    from citypods.storage.local import LocalStorage
 
     city = City(
         slug="denton-tx-city-council",
@@ -1194,9 +1164,7 @@ def _identity_stage_case(tmp_path):
         ffmpeg=None,
         max_kbps=96,
         dry_run=False,
-        speaker_registry_path=tmp_path / "registry.json",
-        speaker_evaluation_state_path=tmp_path / "evaluation.json",
-        speaker_turn_evidence_path=tmp_path / "evidence.json",
+        speaker_store=_private_store(tmp_path),
     )
     ctx.speaker_config = {
         "enabled": True,
@@ -1209,13 +1177,12 @@ def _identity_stage_case(tmp_path):
 
 
 def _run_identity_stage(tmp_path, city, ep, ctx):
-    import json as _json
 
     from citypods.stages import SpeakerIdentityStage, StageContext
 
     assert isinstance(ctx, StageContext)
     SpeakerIdentityStage().process(None, city, [ep], ctx)
-    return _json.loads((tmp_path / "evaluation.json").read_text())
+    return ctx.speaker_store.evaluation()
 
 
 def _count_storage_reads(ctx, monkeypatch) -> list[str]:
@@ -1262,10 +1229,10 @@ def test_new_minutes_or_a_new_profile_reopen_a_skipped_episode(tmp_path, monkeyp
     assert reads == []
 
     # ...until a reviewer approves a voice profile, which can match any episode in the backlog.
-    registry = json.loads(ctx.speaker_registry_path.read_text())
+    registry = ctx.speaker_store.registry()
     person = next(iter(registry["people"].values()))
     person["references"] = [{"embedding": [0.1, 0.2], "embedding_recipe": "nemo-titanet-small"}]
-    ctx.speaker_registry_path.write_text(json.dumps(registry))
+    ctx.speaker_store.save_registry(registry)
     reads.clear()
     _run_identity_stage(tmp_path, city, ep, ctx)
     assert reads, "a new voice profile must reopen every episode"
@@ -1277,18 +1244,14 @@ def test_a_lost_attribution_reopens_the_episode(tmp_path, monkeypatch):
     city, ep, ctx = _identity_stage_case(tmp_path)
     ep.moment_pullquote_candidates = [{"candidate_id": "q1", "start": 22.0, "end": 30.0}]
     key = "staff:self-introduction+title-cue"
-    ctx.speaker_evaluation_state_path.write_text(
-        json.dumps(
-            {
-                "naming_candidates": {
-                    f"seed-{index}": {"combination_key": key, "city_slug": "denton-tx"}
-                    for index in range(20)
-                },
-                "reviews": [
-                    {"candidate_id": f"seed-{index}", "correct": True} for index in range(20)
-                ],
-            }
-        )
+    ctx.speaker_store.save_evaluation(
+        {
+            "naming_candidates": {
+                f"seed-{index}": {"combination_key": key, "city_slug": "denton-tx"}
+                for index in range(20)
+            },
+            "reviews": [{"candidate_id": f"seed-{index}", "correct": True} for index in range(20)],
+        }
     )
     _run_identity_stage(tmp_path, city, ep, ctx)
     assert ep.moment_pullquote_candidates[0]["speaker_attribution"]["display_name"] == (
@@ -1384,7 +1347,6 @@ def test_speaker_identity_stage_names_staff_once_the_combination_is_trusted(tmp_
     """A staff presenter has no voice profile and never will from one meeting, so a trusted
     combination has to name the cluster directly -- otherwise "staff are named automatically"
     silently means "staff are named after a human approves a reference"."""
-    import json as _json
 
     city, ep, ctx = _identity_stage_case(tmp_path)
     # A quote wholly inside the staff turn: attribution is how a published name actually reaches
@@ -1394,18 +1356,14 @@ def test_speaker_identity_stage_names_staff_once_the_combination_is_trusted(tmp_
         {"candidate_id": "q2", "start": 3.0, "end": 8.0},
     ]
     key = "staff:self-introduction+title-cue"
-    ctx.speaker_evaluation_state_path.write_text(
-        _json.dumps(
-            {
-                "naming_candidates": {
-                    f"seed-{index}": {"combination_key": key, "city_slug": "denton-tx"}
-                    for index in range(20)
-                },
-                "reviews": [
-                    {"candidate_id": f"seed-{index}", "correct": True} for index in range(20)
-                ],
-            }
-        )
+    ctx.speaker_store.save_evaluation(
+        {
+            "naming_candidates": {
+                f"seed-{index}": {"combination_key": key, "city_slug": "denton-tx"}
+                for index in range(20)
+            },
+            "reviews": [{"candidate_id": f"seed-{index}", "correct": True} for index in range(20)],
+        }
     )
     _run_identity_stage(tmp_path, city, ep, ctx)
 
@@ -1649,7 +1607,6 @@ def test_stage_canonicalizes_registry_names_before_the_established_check(tmp_pat
     """Exercises the *stage's* canonicalization of active registry names, which a test that
     canonicalizes its own input would not: delete that call and this fails. A member holding an
     approved profile under an older spelling must still publish once the minutes correct it."""
-    import json as _json
 
     city, ep, ctx = _identity_stage_case(tmp_path)
     ep.minutes_roster = [{"name": "Jane Doee", "section": "members"}]
@@ -1658,43 +1615,38 @@ def test_stage_canonicalizes_registry_names_before_the_established_check(tmp_pat
     from citypods.speakers import body_key, speaker_id
 
     ident = speaker_id("denton-tx", "City Council", "Jane Doe")
-    ctx.speaker_registry_path.write_text(
-        _json.dumps(
-            {
-                "version": 1,
-                "people": {
-                    ident: {
-                        "speaker_id": ident,
-                        "display_name": "Jane Doe",
-                        "aliases": [],
-                        "body_key": body_key("denton-tx", "City Council"),
-                        "membership": {
-                            "first_seen": "2026-01-01T00:00:00+00:00",
-                            # `refresh_membership_status` runs first and demotes anyone with no
-                            # `last_seen` to review_only, which would drop them from
-                            # `confirmed_names` before the check under test is reached.
-                            "last_seen": datetime.now(UTC).isoformat(),
-                        },
-                        "references": [{"embedding": [0.1], "embedding_recipe": "x"}],
-                        "status": "active",
-                    }
-                },
-                "history": [],
-            }
-        )
+    ctx.speaker_store.save_registry(
+        {
+            "version": 1,
+            "people": {
+                ident: {
+                    "speaker_id": ident,
+                    "display_name": "Jane Doe",
+                    "aliases": [],
+                    "body_key": body_key("denton-tx", "City Council"),
+                    "membership": {
+                        "first_seen": "2026-01-01T00:00:00+00:00",
+                        # `refresh_membership_status` runs first and demotes anyone with no
+                        # `last_seen` to review_only, which would drop them from
+                        # `confirmed_names` before the check under test is reached.
+                        "last_seen": datetime.now(UTC).isoformat(),
+                    },
+                    "references": [{"embedding": [0.1], "embedding_recipe": "x"}],
+                    "status": "active",
+                }
+            },
+            "history": [],
+        }
     )
     # Trust the combination the roster+cue pair produces, so only the person check is in play.
     key = "member:chair-reference+roster+title-cue"
-    ctx.speaker_evaluation_state_path.write_text(
-        _json.dumps(
-            {
-                "naming_candidates": {
-                    f"seed-{i}": {"combination_key": key, "city_slug": "denton-tx"}
-                    for i in range(20)
-                },
-                "reviews": [{"candidate_id": f"seed-{i}", "correct": True} for i in range(20)],
-            }
-        )
+    ctx.speaker_store.save_evaluation(
+        {
+            "naming_candidates": {
+                f"seed-{i}": {"combination_key": key, "city_slug": "denton-tx"} for i in range(20)
+            },
+            "reviews": [{"candidate_id": f"seed-{i}", "correct": True} for i in range(20)],
+        }
     )
     evaluation = _run_identity_stage(tmp_path, city, ep, ctx)
     # Published, so it never reaches the review ledger under the corrected spelling.
@@ -1741,7 +1693,6 @@ def test_a_conflicting_voice_match_cannot_borrow_a_cleared_name(tmp_path):
     """Finding 1, end to end: the gate clears (cluster, name) pairs, but `assign_turn` picks its
     own best voice match. Reduced to a per-cluster boolean, clearance earned by Matt Bodine's
     introduction authorized publishing whoever the voice print ranked first."""
-    import json as _json
 
     from citypods.speakers import body_key, speaker_id
 
@@ -1750,52 +1701,47 @@ def test_a_conflicting_voice_match_cannot_borrow_a_cleared_name(tmp_path):
 
     # A profile for a *different* person that the staff cluster's embedding matches.
     ident = speaker_id("denton-tx", "City Council", "Wrong Person")
-    ctx.speaker_registry_path.write_text(
-        _json.dumps(
-            {
-                "version": 1,
-                "people": {
-                    ident: {
-                        "speaker_id": ident,
-                        "display_name": "Wrong Person",
-                        "aliases": [],
-                        "body_key": body_key("denton-tx", "City Council"),
-                        "membership": {
-                            "first_seen": "2026-01-01T00:00:00+00:00",
-                            "last_seen": datetime.now(UTC).isoformat(),
+    ctx.speaker_store.save_registry(
+        {
+            "version": 1,
+            "people": {
+                ident: {
+                    "speaker_id": ident,
+                    "display_name": "Wrong Person",
+                    "aliases": [],
+                    "body_key": body_key("denton-tx", "City Council"),
+                    "membership": {
+                        "first_seen": "2026-01-01T00:00:00+00:00",
+                        "last_seen": datetime.now(UTC).isoformat(),
+                    },
+                    # Two distinct meetings, or `qualified_profile` refuses to match at all
+                    # and no conflict would occur.
+                    "references": [
+                        {
+                            "episode_uid": "m1",
+                            "embedding": [0.3, 0.4],
+                            "embedding_recipe": "nemo-titanet-small",
                         },
-                        # Two distinct meetings, or `qualified_profile` refuses to match at all
-                        # and no conflict would occur.
-                        "references": [
-                            {
-                                "episode_uid": "m1",
-                                "embedding": [0.3, 0.4],
-                                "embedding_recipe": "nemo-titanet-small",
-                            },
-                            {
-                                "episode_uid": "m2",
-                                "embedding": [0.3, 0.4],
-                                "embedding_recipe": "nemo-titanet-small",
-                            },
-                        ],
-                        "status": "active",
-                    }
-                },
-                "history": [],
-            }
-        )
+                        {
+                            "episode_uid": "m2",
+                            "embedding": [0.3, 0.4],
+                            "embedding_recipe": "nemo-titanet-small",
+                        },
+                    ],
+                    "status": "active",
+                }
+            },
+            "history": [],
+        }
     )
     key = "staff:self-introduction+title-cue"
-    ctx.speaker_evaluation_state_path.write_text(
-        _json.dumps(
-            {
-                "naming_candidates": {
-                    f"seed-{i}": {"combination_key": key, "city_slug": "denton-tx"}
-                    for i in range(20)
-                },
-                "reviews": [{"candidate_id": f"seed-{i}", "correct": True} for i in range(20)],
-            }
-        )
+    ctx.speaker_store.save_evaluation(
+        {
+            "naming_candidates": {
+                f"seed-{i}": {"combination_key": key, "city_slug": "denton-tx"} for i in range(20)
+            },
+            "reviews": [{"candidate_id": f"seed-{i}", "correct": True} for i in range(20)],
+        }
     )
     _run_identity_stage(tmp_path, city, ep, ctx)
 
@@ -1845,7 +1791,6 @@ def test_a_reprojected_candidate_still_accepts_its_verdict(tmp_path, monkeypatch
     id. Verifying that field against the ledger rejected the human's ruling as tampering, and
     snapshotting from the ledger recorded a combination they never saw. The payload the reviewer
     judged is the only thing that answers either question."""
-    import json as _json
 
     row = _naming_row("r7-name-a", signals=["self-introduction", "title-cue"])
     state = _review_state(naming_candidates={row["candidate_id"]: row})
@@ -1855,7 +1800,7 @@ def test_a_reprojected_candidate_still_accepts_its_verdict(tmp_path, monkeypatch
     reprojected = dict(row, signals=[*row["signals"], "voice-print"])
     reprojected["combination_key"] = "staff:self-introduction+title-cue+voice-print"
     state["naming_candidates"][row["candidate_id"]] = reprojected
-    (tmp_path / "state" / "evaluation.json").write_text(_json.dumps(state))
+    _private_store(tmp_path).save_evaluation(state)
 
     issue = tmp_path / "issue.md"
     issue.write_text(
@@ -1919,17 +1864,3 @@ def test_a_reference_only_queue_still_fills_the_batch():
 
     references = [{"kind": "chair-reference", "candidate_id": f"r{i}"} for i in range(12)]
     assert len(_select_batch(references, 8)) == 8
-
-
-def test_turn_evidence_is_streamed_to_disk(tmp_path, monkeypatch):
-    def whole_string(*_args, **_kwargs):
-        raise AssertionError("the ledger must not be built as one string")
-
-    monkeypatch.setattr(speakers.json, "dumps", whole_string)
-    path = tmp_path / "evidence.json"
-    evidence = {"version": 1, "episodes": {"b": {"turns": [{"embedding": [0.5]}]}, "a": {}}}
-
-    speakers.save_turn_evidence(path, evidence)
-
-    assert speakers.load_turn_evidence(path) == evidence
-    assert path.read_text(encoding="utf-8").endswith("}\n")

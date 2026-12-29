@@ -1159,23 +1159,23 @@ def test_pull_state_only_paths_restores_object_missing_from_manifest(tmp_path):
         "version": 1,
         "generation": 1,
         "objects": {},
-        "tombstones": ["r7_speaker_registry.json"],
+        "tombstones": ["ledger_b.json"],
     }
     (manifest_dir / "manifest.json").write_text(json.dumps(manifest))
-    wanted = tmp_path / "bucket" / "state" / "r7_speaker_evaluation.json"
+    wanted = tmp_path / "bucket" / "state" / "ledger_a.json"
     wanted.write_text('{"reference_candidates": {"a": {}}}')
-    deleted = tmp_path / "bucket" / "state" / "r7_speaker_registry.json"
+    deleted = tmp_path / "bucket" / "state" / "ledger_b.json"
     deleted.write_text('{"people": {}}')
 
     restored = pull_state(
         bucket,
         tmp_path / "state",
-        only_paths=["r7_speaker_evaluation.json", "r7_speaker_registry.json"],
+        only_paths=["ledger_a.json", "ledger_b.json"],
     )
 
     assert restored == 1
-    assert (tmp_path / "state" / "r7_speaker_evaluation.json").exists()
-    assert not (tmp_path / "state" / "r7_speaker_registry.json").exists()
+    assert (tmp_path / "state" / "ledger_a.json").exists()
+    assert not (tmp_path / "state" / "ledger_b.json").exists()
 
 
 def test_reconcile_state_skips_cas_managed_budget(tmp_path):

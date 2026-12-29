@@ -165,6 +165,7 @@ from citypods.site import (
     render_speaker_page,
     speaker_page_rows,
 )
+from citypods.speaker_store import open_speaker_store
 from citypods.speakers import valid_speaker_id
 from citypods.stages import (
     ASR_PIPELINE_VERSION,
@@ -206,7 +207,7 @@ from citypods.statesync import (
     push_transcript_quality_log_merged,
     reconcile_state,
 )
-from citypods.storage import make_storage
+from citypods.storage import make_storage, private_b2_from_env
 from citypods.transcript_quality import load_quality_config, load_quality_routes
 
 # Retention caps are supplied by config/site_config.yml.  DEFAULT_FULL_ARTIFACT_EPISODES and
@@ -3852,12 +3853,8 @@ def _build_impl(
         slides_config=dict(site_config.get("slides") or {}),
         resource_links_config=dict(site_config.get("resource_links") or {}),
         moment_max_dispatches=moment_max_dispatches,
-        speaker_registry_path=state_dir
-        / str(speakers_config.get("registry_path", "r7_speaker_registry.json")),
-        speaker_evaluation_state_path=state_dir
-        / str(speakers_config.get("evaluation_state_path", "r7_speaker_evaluation.json")),
-        speaker_turn_evidence_path=state_dir
-        / str(speakers_config.get("turn_evidence_path", "r7_speaker_turn_evidence.json")),
+        speaker_store=open_speaker_store(storage, state_dir),
+        private_storage=private_b2_from_env() if lane == "diarize" and not dry_run else None,
         diarize_runtime_log_path=state_dir
         / str(speakers_config.get("runtime_state_path", "r7_diarization_runtime.json")),
         speaker_config=speakers_config,
@@ -4036,45 +4033,19 @@ def _build_impl(
                                 "storage",
                                 flush=True,
                             )
-                        if lane in {"diarize", "speaker-identity"}:
-                            speaker_paths = [
-                                str(
-                                    speakers_config.get("registry_path", "r7_speaker_registry.json")
-                                ),
-                                str(
-                                    speakers_config.get(
-                                        "evaluation_state_path", "r7_speaker_evaluation.json"
-                                    )
-                                ),
-                            ]
-                            if lane == "diarize":
-                                speaker_paths.extend(
-                                    (
-                                        str(
-                                            speakers_config.get(
-                                                "turn_evidence_path",
-                                                "r7_speaker_turn_evidence.json",
-                                            )
-                                        ),
-                                        str(
-                                            speakers_config.get(
-                                                "runtime_state_path",
-                                                "r7_diarization_runtime.json",
-                                            )
-                                        ),
-                                    )
-                                )
-                            pushed = push_state(
+                        if lane == "diarize":
+                            push_state(
                                 storage,
                                 state_dir,
-                                only_paths=speaker_paths,
+                                only_paths=[
+                                    str(
+                                        speakers_config.get(
+                                            "runtime_state_path", "r7_diarization_runtime.json"
+                                        )
+                                    )
+                                ],
                                 log=lambda msg: print(msg, flush=True),
                             )
-                            if pushed:
-                                print(
-                                    f"state: {lane} private checkpoint pushed {pushed} file(s)",
-                                    flush=True,
-                                )
                     except Exception as exc:  # noqa: BLE001 — see comment above
                         print(f"state: {lane} lane checkpoint push failed: {exc}", flush=True)
 
@@ -4617,34 +4588,17 @@ def _build_impl(
                     max_events=load_quality_config(site_config).raw_log_cap,
                     log=lambda msg: print(msg, flush=True),
                 )
-                if lane in {"diarize", "speaker-identity"}:
-                    speaker_state_paths = [
-                        str(speakers_config.get("registry_path", "r7_speaker_registry.json")),
-                        str(
-                            speakers_config.get(
-                                "evaluation_state_path", "r7_speaker_evaluation.json"
-                            )
-                        ),
-                    ]
-                    if lane == "diarize":
-                        speaker_state_paths.append(
-                            str(
-                                speakers_config.get(
-                                    "turn_evidence_path", "r7_speaker_turn_evidence.json"
-                                )
-                            )
-                        )
-                        speaker_state_paths.append(
+                if lane == "diarize":
+                    pushed += push_state(
+                        storage,
+                        state_dir,
+                        only_paths=[
                             str(
                                 speakers_config.get(
                                     "runtime_state_path", "r7_diarization_runtime.json"
                                 )
                             )
-                        )
-                    pushed += push_state(
-                        storage,
-                        state_dir,
-                        only_paths=speaker_state_paths,
+                        ],
                         log=lambda msg: print(msg, flush=True),
                     )
             else:

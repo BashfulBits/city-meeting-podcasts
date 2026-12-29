@@ -38,6 +38,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 from posixpath import normpath
 
+from citypods.speaker_store import LEGACY_EVALUATION, LEGACY_REGISTRY, LEGACY_TURN_EVIDENCE
+
 STATE_PREFIX = "state"
 MANIFEST_REL_PATH = "catalog/manifest.json"
 MANIFEST_KEY = f"{STATE_PREFIX}/{MANIFEST_REL_PATH}"
@@ -276,6 +278,13 @@ GLOBAL_CONTROL_PREFIXES: tuple[str, ...] = (
     "transcript_quality_log.json",
     "transcript_quality_calibration_trend.json",
     "transcript_quality_rollups.json",
+)
+
+
+# Speaker data moved to the private bucket (`citypods.speaker_store`). The public copies must not be
+# pulled, re-pushed from a stale cache, or reaped before the migration has copied them.
+PRIVATE_STATE_PATHS: frozenset[str] = frozenset(
+    {LEGACY_REGISTRY, LEGACY_EVALUATION, LEGACY_TURN_EVIDENCE}
 )
 
 
@@ -554,6 +563,7 @@ def pull_state(
         keys = [k for k in keys if k in wanted]
     elif prefixes is not None:
         keys = [k for k in keys if (k[len(STATE_PREFIX) + 1 :]).startswith(prefixes)]
+    keys = [k for k in keys if k[len(STATE_PREFIX) + 1 :] not in PRIVATE_STATE_PATHS]
 
     # Materialize the key list first (a single paginated LIST on fallback), then fan the per-object
     # GETs out across a bounded pool. Filtering here keeps the pool doing only real work.
@@ -752,6 +762,8 @@ def push_state(
                 continue
             if rel.startswith(f"{PRUNED_UIDS_PREFIX}/"):
                 continue  # written only by record_pruned_uids, under the source's lock
+            if rel in PRIVATE_STATE_PATHS:
+                continue
             candidates.append(rel)
     else:
         candidates = []
@@ -768,6 +780,8 @@ def push_state(
             if rel.startswith(f"{PRUNED_UIDS_PREFIX}/"):
                 continue
             if _is_cas_managed(storage, f"{STATE_PREFIX}/{rel}"):
+                continue
+            if rel in PRIVATE_STATE_PATHS:
                 continue
             candidates.append(rel)
     tombstone_path = state_dir / TOMBSTONE_JOURNAL_NAME
@@ -2016,6 +2030,8 @@ def reconcile_state(
             continue  # only manage the JSON snapshot push_state writes
         if _is_cas_managed(storage, key):
             continue  # CAS-managed on R2; never bulk-reconcile/delete
+        if rel in PRIVATE_STATE_PATHS:
+            continue  # only the migration removes these, after verifying the private copy
         if (state_dir / rel).exists():
             continue  # still has a local counterpart — canonical, keep it
         if last_modified is not None and last_modified > cutoff:

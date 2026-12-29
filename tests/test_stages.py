@@ -15,6 +15,7 @@ import pytest
 from citypods.agenda_text import AgendaTextAssessment
 from citypods.durations import episode_served_duration_seconds
 from citypods.models import City, Episode
+from citypods.speaker_store import SpeakerStore
 from citypods.stages import (
     DIARIZE_DEFAULT_RUNTIME_RATIO,
     AgendaTextStage,
@@ -797,7 +798,6 @@ def test_diarize_pool_runs_every_candidate_across_concurrent_workers(tmp_path, m
     city = _pilot_city()
     ctx = _ctx(tmp_path)
     ctx.speaker_config = _pilot_speaker_config(workers=4)
-    ctx.speaker_turn_evidence_path = tmp_path / "evidence.json"
     episodes = [
         _diarize_episode(ctx, tmp_path, f"ep{index}", seconds=60.0 * (index + 1))
         for index in range(6)
@@ -829,8 +829,7 @@ def test_diarize_pool_runs_every_candidate_across_concurrent_workers(tmp_path, m
     assert len(seen) == 6
     assert all(ep.speakers_synced and ep.speakers_source == "native" for ep in episodes)
     assert all(ep.speakers_key for ep in episodes)
-    evidence = json.loads(ctx.speaker_turn_evidence_path.read_text())
-    assert len(evidence["episodes"]) == 6
+    assert all(ctx.speaker_store.meeting(ep.uid or ep.guid) for ep in episodes)
 
 
 def test_diarize_submit_passes_the_episode_uid_as_log_label(tmp_path, monkeypatch):
@@ -845,7 +844,6 @@ def test_diarize_submit_passes_the_episode_uid_as_log_label(tmp_path, monkeypatc
     city = _pilot_city()
     ctx = _ctx(tmp_path)
     ctx.speaker_config = _pilot_speaker_config(workers=1)
-    ctx.speaker_turn_evidence_path = tmp_path / "evidence.json"
     ep = _diarize_episode(ctx, tmp_path, "ep-label-check", seconds=60.0)
 
     seen_labels: list[str] = []
@@ -1235,6 +1233,9 @@ def _ctx(tmp_path, *, dry_run=False, storage=True, stop=None, chapters_per_sourc
         dry_run=dry_run,
         stop=stop,
         chapters_per_source=chapters_per_source,
+        speaker_store=SpeakerStore(
+            LocalStorage(root=tmp_path / "speaker-private", url_prefix="private://speakers")
+        ),
     )
 
 
@@ -3542,7 +3543,6 @@ def _private_ctx(tmp_path):
     ctx = _ctx(tmp_path)
     ctx.private_storage = LocalStorage(root=tmp_path / "private", url_prefix="private://x")
     ctx.speaker_config = _pilot_speaker_config(workers=1)
-    ctx.speaker_turn_evidence_path = tmp_path / "evidence.json"
     return ctx
 
 
@@ -3751,7 +3751,6 @@ def test_native_diarize_without_a_private_store_computes_exactly_as_before(tmp_p
     city = _pilot_city()
     ctx = _ctx(tmp_path)  # private_storage is None
     ctx.speaker_config = _pilot_speaker_config(workers=1)
-    ctx.speaker_turn_evidence_path = tmp_path / "evidence.json"
     ep = _diarize_episode(ctx, tmp_path, "plain", seconds=120.0)
     assert ctx.private_storage is None
 

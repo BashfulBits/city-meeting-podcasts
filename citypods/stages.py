@@ -168,6 +168,7 @@ from citypods.resources import (
     format_bytes,
 )
 from citypods.security import MAX_REDIRECTS, validate_source_url
+from citypods.speaker_store import SpeakerStore
 from citypods.speakers import IDENTITY_PIPELINE_VERSION, TITLE_CUE_KINDS
 from citypods.storage import StorageReadUnavailable
 from citypods.timeline import Timeline, edl_duration, remap, timeline_digest
@@ -437,9 +438,7 @@ class StageContext:
     moment_video_gate_lock: threading.Lock = field(default_factory=threading.Lock)
     # R7 keeps private registry/evaluation state separate from the public episode record.  The
     # registry may contain voice embeddings and is never copied into ``docs/`` artifacts.
-    speaker_registry_path: Path | None = None
-    speaker_evaluation_state_path: Path | None = None
-    speaker_turn_evidence_path: Path | None = None
+    speaker_store: SpeakerStore | None = None
     diarize_runtime_log_path: Path | None = None
     speaker_config: dict = field(default_factory=dict)
     taxonomy_path: Path = Path("config/taxonomy.yml")
@@ -9828,20 +9827,15 @@ class NativeDiarizeStage:
     def process(
         self, provider, city: City, episodes: list[Episode], ctx: StageContext
     ) -> StageStats:
-        from citypods.speakers import load_turn_evidence, save_turn_evidence
-
         stats = StageStats(self.name)
         config = ctx.speaker_config or {}
         if not config.get("enabled") or ctx.dry_run or ctx.storage is None:
             return stats
+        if ctx.speaker_store is None:
+            return stats
         model = str(config.get("model") or DEFAULT_DIARIZE_MODEL)
         embedding_model = str(config.get("embedding_model") or DEFAULT_EMBEDDING_MODEL)
         runtime_recipe = _diarize_runtime_recipe(model, embedding_model)
-        turn_evidence = (
-            load_turn_evidence(ctx.speaker_turn_evidence_path)
-            if ctx.speaker_turn_evidence_path is not None
-            else {"version": 1, "episodes": {}}
-        )
         runtime_log = DiarizeRuntimeLog(ctx.diarize_runtime_log_path)
         canonical_city_slug = city.city_entity or city.slug
 
@@ -9856,19 +9850,19 @@ class NativeDiarizeStage:
             canonical_city_slug=canonical_city_slug,
         )
         if candidates:
+            # Resolve the store before any audio is downloaded: a missing bucket should fail the
+            # run here, not after hours of diarization.
+            ctx.speaker_store.backend  # noqa: B018
             self._run_admitted(
                 candidates,
                 ctx,
                 stats,
-                turn_evidence=turn_evidence,
                 runtime_log=runtime_log,
                 runtime_recipe=runtime_recipe,
                 model=model,
                 embedding_model=embedding_model,
                 canonical_city_slug=canonical_city_slug,
             )
-        if ctx.speaker_turn_evidence_path is not None:
-            save_turn_evidence(ctx.speaker_turn_evidence_path, turn_evidence)
         return stats
 
     def _collect_candidates(
@@ -10043,7 +10037,6 @@ class NativeDiarizeStage:
         ctx: StageContext,
         stats: StageStats,
         *,
-        turn_evidence: dict,
         runtime_log: DiarizeRuntimeLog,
         runtime_recipe: str,
         model: str,
@@ -10056,7 +10049,6 @@ class NativeDiarizeStage:
             candidates,
             ctx,
             stats,
-            turn_evidence=turn_evidence,
             runtime_log=runtime_log,
             runtime_recipe=runtime_recipe,
             model=model,
@@ -10111,7 +10103,6 @@ class NativeDiarizeStage:
                         args=(admission, executor, ctx, stats),
                         kwargs={
                             "finalize_lock": finalize_lock,
-                            "turn_evidence": turn_evidence,
                             "runtime_log": runtime_log,
                             "runtime_recipe": runtime_recipe,
                             "model": model,
@@ -10133,7 +10124,6 @@ class NativeDiarizeStage:
                     ctx,
                     stats,
                     finalize_lock=finalize_lock,
-                    turn_evidence=turn_evidence,
                     runtime_log=runtime_log,
                     runtime_recipe=runtime_recipe,
                     model=model,
@@ -10151,7 +10141,6 @@ class NativeDiarizeStage:
         ctx: StageContext,
         stats: StageStats,
         *,
-        turn_evidence: dict,
         runtime_log: DiarizeRuntimeLog,
         runtime_recipe: str,
         model: str,
@@ -10174,7 +10163,6 @@ class NativeDiarizeStage:
                     ctx,
                     stats,
                     finalize_lock=lock,
-                    turn_evidence=turn_evidence,
                     runtime_log=runtime_log,
                     runtime_recipe=runtime_recipe,
                     model=model,
@@ -10200,7 +10188,6 @@ class NativeDiarizeStage:
         stats: StageStats,
         *,
         finalize_lock: threading.Lock,
-        turn_evidence: dict,
         runtime_log: DiarizeRuntimeLog,
         runtime_recipe: str,
         model: str,
@@ -10229,6 +10216,10 @@ class NativeDiarizeStage:
         speakers_url = _upload_speakers_artifact(
             candidate, artifact, ctx, model=model, embedding_model=embedding_model
         )
+        # The private evidence goes first: the record must not call a meeting done without it.
+        ctx.speaker_store.save_meeting(
+            candidate.uid, spec_hash=candidate.spec, turns=artifact.turns
+        )
         with finalize_lock:
             self._finalize(
                 candidate,
@@ -10237,7 +10228,6 @@ class NativeDiarizeStage:
                 ctx,
                 stats,
                 speakers_url=speakers_url,
-                turn_evidence=turn_evidence,
                 runtime_log=runtime_log,
                 runtime_recipe=runtime_recipe,
                 model=model,
@@ -10311,7 +10301,6 @@ class NativeDiarizeStage:
         stats: StageStats,
         *,
         finalize_lock: threading.Lock,
-        turn_evidence: dict,
         runtime_log: DiarizeRuntimeLog,
         runtime_recipe: str,
         model: str,
@@ -10409,6 +10398,16 @@ class NativeDiarizeStage:
             speakers_url = _upload_speakers_artifact(
                 candidate, artifact, ctx, model=model, embedding_model=embedding_model
             )
+            try:
+                ctx.speaker_store.save_meeting(uid, spec_hash=candidate.spec, turns=artifact.turns)
+            except Exception as exc:  # noqa: BLE001 - a store outage is retried, not a bad meeting
+                with finalize_lock:
+                    stats.defer("speaker-store-unavailable", sample=uid)
+                print(
+                    f"[enrich] diarize defer uid={uid} speaker-store-unavailable: {exc}",
+                    flush=True,
+                )
+                return
             with finalize_lock:
                 self._finalize(
                     candidate,
@@ -10417,7 +10416,6 @@ class NativeDiarizeStage:
                     ctx,
                     stats,
                     speakers_url=speakers_url,
-                    turn_evidence=turn_evidence,
                     runtime_log=runtime_log,
                     runtime_recipe=runtime_recipe,
                     model=model,
@@ -10487,7 +10485,6 @@ class NativeDiarizeStage:
         ctx: StageContext,
         stats: StageStats,
         *,
-        turn_evidence: dict,
         runtime_log: DiarizeRuntimeLog,
         runtime_recipe: str,
         model: str,
@@ -10503,10 +10500,6 @@ class NativeDiarizeStage:
         ep, uid = candidate.ep, candidate.uid
         # The public diarization object deliberately never contains numerical voice vectors.
         # They remain private review evidence keyed to this exact recipe.
-        turn_evidence.setdefault("episodes", {})[uid] = {
-            "spec_hash": candidate.spec,
-            "turns": [dict(turn) for turn in artifact.turns],
-        }
         ep.speakers_key = candidate.key
         ep.speakers_url = speakers_url
         ep.speakers_spec_hash = candidate.spec
@@ -10816,8 +10809,6 @@ class SpeakerIdentityStage:
             canonical_name,
             chair_reference_candidates,
             cue_identity,
-            load_registry,
-            load_turn_evidence,
             naming_candidate_id,
             observe_attendance,
             pilot_capture_context,
@@ -10827,21 +10818,22 @@ class SpeakerIdentityStage:
             reference_candidate_id,
             refresh_membership_status,
             roster_person_ids,
-            save_registry,
             self_introduction_candidates,
             shadow_candidate_id,
         )
 
         stats = StageStats(self.name)
-        if ctx.speaker_registry_path is None or ctx.storage is None or ctx.dry_run:
+        store = ctx.speaker_store
+        if store is None or ctx.storage is None or ctx.dry_run:
             return stats
-        registry = load_registry(ctx.speaker_registry_path)
-        turn_evidence = (
-            load_turn_evidence(ctx.speaker_turn_evidence_path)
-            if ctx.speaker_turn_evidence_path is not None
-            else {"episodes": {}}
-        )
         canonical_city_slug = city.city_entity or city.slug
+        # Nothing here to observe or name: leave the private bucket alone.
+        if not any(
+            pilot_selected(ctx.speaker_config or {}, canonical_city_slug, ep.body)
+            for ep in episodes
+        ):
+            return stats
+        registry = store.registry()
         for ep in episodes:
             if not pilot_selected(ctx.speaker_config or {}, canonical_city_slug, ep.body):
                 continue
@@ -10893,12 +10885,7 @@ class SpeakerIdentityStage:
                     votes=ep.minutes_votes,
                 )
         refresh_membership_status(registry)
-        evaluation: dict = {"reviews": []}
-        if ctx.speaker_evaluation_state_path and ctx.speaker_evaluation_state_path.exists():
-            try:
-                evaluation = json.loads(ctx.speaker_evaluation_state_path.read_text())
-            except (OSError, ValueError):
-                evaluation = {"reviews": []}
+        evaluation = store.evaluation()
         # Rebuilt from the review ledger each run rather than persisted alongside it -- one source
         # of truth for what humans actually ruled (review/31 §C.4.5).
         naming_config = ctx.speaker_config.get("naming") or {}
@@ -10953,9 +10940,7 @@ class SpeakerIdentityStage:
             turns = payload.get("turns") if isinstance(payload, dict) else None
             if not isinstance(turns, list):
                 continue
-            private_episode = (turn_evidence.get("episodes") or {}).get(ep.uid or ep.guid, {})
-            if not isinstance(private_episode, dict):
-                private_episode = {}
+            private_episode = store.meeting(ep.uid or ep.guid) or {}
             private_turns = private_episode.get("turns")
             if private_episode.get("spec_hash") != ep.speakers_spec_hash or not isinstance(
                 private_turns, list
@@ -11305,11 +11290,8 @@ class SpeakerIdentityStage:
             projections[ep.uid or ep.guid] = _naming_projection_fingerprint(
                 ep, run_digest=run_digest
             )
-        save_registry(ctx.speaker_registry_path, registry)
-        if ctx.speaker_evaluation_state_path is not None:
-            from citypods.speakers import save_evaluation
-
-            save_evaluation(ctx.speaker_evaluation_state_path, evaluation)
+        store.save_registry(registry)
+        store.save_evaluation(evaluation)
         return stats
 
 

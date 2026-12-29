@@ -17,7 +17,6 @@ from citypods.speakers import (
     body_key,
     calibration_cell,
     load_registry,
-    load_turn_evidence,
     pilot_selected,
     refresh_membership_status,
     save_evaluation,
@@ -392,31 +391,6 @@ def _review_body(candidate: dict) -> str:
     )
 
 
-def _speaker_state_paths(
-    site: Mapping[str, object], state_dir: Path
-) -> tuple[Path, Path, Path, list[str]]:
-    speaker_config = site.get("speakers")
-    if not isinstance(speaker_config, Mapping):
-        raise ValueError("site speakers configuration is required")
-    keys = ("evaluation_state_path", "registry_path", "turn_evidence_path")
-    values: dict[str, str] = {}
-    for key in keys:
-        value = speaker_config.get(key)
-        if not isinstance(value, str) or not value.strip():
-            raise ValueError(f"site speakers.{key} is required")
-        path = Path(value)
-        if path.is_absolute() or ".." in path.parts:
-            raise ValueError(f"site speakers.{key} must be a relative state path")
-        values[key] = value
-    relative_paths = [values[key] for key in keys]
-    return (
-        state_dir / values["evaluation_state_path"],
-        state_dir / values["registry_path"],
-        state_dir / values["turn_evidence_path"],
-        relative_paths,
-    )
-
-
 # How many verdicts a class is worth per unit of reviewer attention, most valuable first. The
 # weekly limit is small (8 by default), so this ordering -- not the size of the backlog -- is what
 # actually determines how fast the gate learns.
@@ -430,6 +404,15 @@ _REVIEW_CLASS_RANK = {
     # A shadow match confirms one already-matched turn. Useful, but it teaches the least.
     "shadow": 2,
 }
+
+
+def _open_store(site: Mapping[str, Any], output_dir: str):
+    from citypods.speaker_store import open_speaker_store
+    from citypods.state import resolve_state_dir
+    from citypods.storage import make_storage
+
+    storage = make_storage(site, site.get("base_url", ""), Path(output_dir))
+    return open_speaker_store(storage, resolve_state_dir(site, Path(output_dir)))
 
 
 def _review_rank(candidate: Mapping[str, object]) -> tuple:
@@ -483,21 +466,11 @@ def _select_batch(candidates: list[dict], limit: int) -> list[dict]:
 
 def package(args: argparse.Namespace) -> int:
     from citypods.config import load_site_config
-    from citypods.state import resolve_state_dir
-    from citypods.statesync import pull_state
-    from citypods.storage import make_storage
 
     site = load_site_config(args.site_config)
-    state_dir = resolve_state_dir(site, Path(args.output_dir))
-    storage = make_storage(site, site.get("base_url", ""), Path(args.output_dir))
-    state_path, registry_path, evidence_path, relative_paths = _speaker_state_paths(site, state_dir)
-    restored = int(pull_state(storage, state_dir, only_paths=relative_paths) or 0)
-    print(f"speaker-review: restored {restored} private state file(s)", flush=True)
-    state = (
-        json.loads(state_path.read_text())
-        if state_path.exists()
-        else {"candidates": {}, "reviews": []}
-    )
+    store = _open_store(site, args.output_dir)
+    has_state = store.has_evaluation()
+    state = store.evaluation() if has_state else {"candidates": {}, "reviews": []}
     reviewed = {
         str(row.get("candidate_id")) for row in state.get("reviews", []) if isinstance(row, dict)
     }
@@ -567,7 +540,7 @@ def package(args: argparse.Namespace) -> int:
         # blame the pilot selection for a state-restore failure (#3133).
         reasons.append(
             "private evaluation state missing"
-            if not state_path.exists()
+            if not has_state
             else "private evaluation state has no review candidates"
         )
     elif pilot_configured and not saw_pilot:
@@ -584,9 +557,6 @@ def package(args: argparse.Namespace) -> int:
 
 def ingest(args: argparse.Namespace) -> int:
     from citypods.config import load_site_config
-    from citypods.state import resolve_state_dir
-    from citypods.statesync import pull_state, push_state
-    from citypods.storage import make_storage
 
     body = Path(args.issue_body_file).read_text(encoding="utf-8")
     match = re.search(
@@ -601,15 +571,8 @@ def ingest(args: argparse.Namespace) -> int:
     outcomes = spec["outcomes"]
     label = require_one_decision(body, outcomes)
     site = load_site_config(args.site_config)
-    state_dir = resolve_state_dir(site, Path(args.output_dir))
-    storage = make_storage(site, site.get("base_url", ""), Path(args.output_dir))
-    state_path, registry_path, evidence_path, relative_paths = _speaker_state_paths(site, state_dir)
-    pull_state(storage, state_dir, only_paths=relative_paths)
-    state = (
-        json.loads(state_path.read_text())
-        if state_path.exists()
-        else {"candidates": {}, "reviews": []}
-    )
+    store = _open_store(site, args.output_dir)
+    state = store.evaluation() if store.has_evaluation() else {"candidates": {}, "reviews": []}
     ledger = state.get(spec["ledger"])
     current = (ledger or {}).get(candidate.get("candidate_id"))
     if not isinstance(current, dict) or any(
@@ -617,24 +580,19 @@ def ingest(args: argparse.Namespace) -> int:
     ):
         raise ValueError("R7 review payload differs from the private candidate ledger")
     if is_reference:
-        registry = load_registry(registry_path)
-        evidence = load_turn_evidence(evidence_path)
+        registry = store.registry()
+        episode = store.meeting(str(current.get("episode_uid") or "")) or {}
         _record_reference_review(
             state,
             registry,
-            evidence,
+            episode,
             current,
             approved=label == outcomes[0],
             reviewer=args.actor,
             review_id=f"github-issue-{args.issue_number}",
         )
-        save_registry(registry_path, registry)
-        save_evaluation(state_path, state)
-        push_state(
-            storage,
-            state_dir,
-            only_paths=relative_paths[:2],
-        )
+        store.save_registry(registry)
+        store.save_evaluation(state)
         print(json.dumps({"stored": True, "candidate_id": current["candidate_id"]}))
         return 0
     _record_calibration(
@@ -652,12 +610,7 @@ def ingest(args: argparse.Namespace) -> int:
         combination_key=str(current.get("combination_key") or "") or None,
         tier=str(current.get("tier") or "") or None,
     )
-    save_evaluation(state_path, state)
-    push_state(
-        storage,
-        state_dir,
-        only_paths=relative_paths[:1],
-    )
+    store.save_evaluation(state)
     print(json.dumps({"stored": True, "candidate_id": current["candidate_id"]}))
     return 0
 
@@ -665,7 +618,7 @@ def ingest(args: argparse.Namespace) -> int:
 def _record_reference_review(
     state: dict,
     registry: dict,
-    evidence: dict,
+    episode: dict,
     candidate: dict,
     *,
     approved: bool,
@@ -690,7 +643,6 @@ def _record_reference_review(
     rows.append(row)
     if not approved:
         return
-    episode = (evidence.get("episodes") or {}).get(candidate.get("episode_uid"), {})
     turns = episode.get("turns") if isinstance(episode, dict) else None
     match = next(
         (

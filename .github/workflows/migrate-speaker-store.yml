@@ -1,0 +1,70 @@
+name: "Maintenance: migrate speaker store"
+
+# One-time move of the speaker data from the public bucket to the private one (review/76 §6.0).
+# Run it in this order: dry run, then `apply`, then `apply` + `delete_public` once the speaker
+# lanes have run against the private bucket. Delete this workflow and its script afterwards.
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Copy into the private bucket (unchecked = dry-run)"
+        required: false
+        type: boolean
+        default: false
+      delete_public:
+        description: "After a verified apply, delete the public copies (cannot be undone here)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r7-speaker-evaluation-state
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+
+      - name: Install
+        run: pip install -e ".[storage]" -c constraints/prod.txt
+
+      - name: Migrate speaker data
+        env:
+          AUDIO_STORAGE_BACKEND: b2
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+          B2_PRIVATE_BUCKET: ${{ secrets.B2_PRIVATE_BUCKET }}
+          B2_PRIVATE_KEY_ID: ${{ secrets.B2_PRIVATE_KEY_ID }}
+          B2_PRIVATE_APP_KEY: ${{ secrets.B2_PRIVATE_APP_KEY }}
+          APPLY: ${{ inputs.apply }}
+          DELETE_PUBLIC: ${{ inputs.delete_public }}
+          GIT_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [ "$APPLY" = "true" ]; then
+            if [ "$GIT_REF" != "refs/heads/main" ]; then
+              echo "::error::apply can only mutate state from main"
+              exit 1
+            fi
+            args+=(--apply)
+          fi
+          if [ "$DELETE_PUBLIC" = "true" ]; then args+=(--delete-public); fi
+          PYTHONPATH=. python scripts/migrate_speaker_store.py "${args[@]}"

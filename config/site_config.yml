@@ -1059,9 +1059,7 @@ speakers:
   # 0 disables the reservation entirely. Long meetings bind on memory before the vCPU count.
   memory_budget_mb: 12000
   minimum_match_score: 0.75
-  registry_path: "r7_speaker_registry.json"
-  evaluation_state_path: "r7_speaker_evaluation.json"
-  turn_evidence_path: "r7_speaker_turn_evidence.json"
+  # Voiceprints, profiles and the review ledger live in the private bucket (citypods/speaker_store.py).
   runtime_state_path: "r7_diarization_runtime.json"
   weekly_review_limit: 8
   # Naming admission (review/31 §C.4.4). Both are thresholds on one *signal combination*, pooled

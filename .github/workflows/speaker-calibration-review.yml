@@ -35,6 +35,10 @@ jobs:
           B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
           B2_BUCKET: ${{ secrets.B2_BUCKET }}
           B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+          # Voiceprints and the review ledger (citypods/speaker_store.py).
+          B2_PRIVATE_BUCKET: ${{ secrets.B2_PRIVATE_BUCKET }}
+          B2_PRIVATE_KEY_ID: ${{ secrets.B2_PRIVATE_KEY_ID }}
+          B2_PRIVATE_APP_KEY: ${{ secrets.B2_PRIVATE_APP_KEY }}
           # Without this the routing backend has no coordination client and reads a stale B2
           # manifest instead of the authoritative R2 one, skipping the R7 state files (#3133).
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

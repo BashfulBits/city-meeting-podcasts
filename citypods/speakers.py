@@ -461,26 +461,6 @@ def save_registry(path: Path, registry: Mapping[str, Any]) -> None:
     _save_json(path, registry)
 
 
-def load_turn_evidence(path: Path) -> dict[str, Any]:
-    """Read the private per-turn embedding cache used by reviewer/identity workflows."""
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {"version": 1, "episodes": {}}
-    except (OSError, ValueError) as exc:
-        raise ValueError(f"could not read speaker turn evidence {path}") from exc
-    if not isinstance(value, dict):
-        raise ValueError("speaker turn evidence must be a JSON object")
-    value.setdefault("version", 1)
-    value.setdefault("episodes", {})
-    return value
-
-
-def save_turn_evidence(path: Path, evidence: Mapping[str, Any]) -> None:
-    """Persist raw embedding vectors only in the private state ledger."""
-    _save_json(path, evidence)
-
-
 def save_evaluation(path: Path, evaluation: Mapping[str, Any]) -> None:
     """Persist the private, append-only shadow-match review ledger."""
     _save_json(path, evaluation)
@@ -973,6 +953,15 @@ def observe_attendance(
             if isinstance(vote, Mapping) and vote.get("member"):
                 name = str(vote["member"]).strip()
                 seen.setdefault(_norm(name), name)
+    # One attendance row per person per meeting: this runs again on every projection pass, and
+    # appending each time had grown the registry to 616,670 rows for 5,738 real ones.
+    recorded = {
+        row.get("speaker_id")
+        for row in registry.get("history") or []
+        if isinstance(row, Mapping)
+        and row.get("kind") == "attendance"
+        and row.get("episode_uid") == episode_uid
+    }
     for name in seen.values():
         scoped_body_key = body_key(city_slug, body)
         found = _person_by_name(registry, name, body_key_value=scoped_body_key)
@@ -1004,6 +993,9 @@ def observe_attendance(
         section = sections.get(_norm(name))
         if section:
             person["section"] = section
+        if ident in recorded:
+            continue
+        recorded.add(ident)
         registry.setdefault("history", []).append(
             {
                 "kind": "attendance",
@@ -1326,7 +1318,6 @@ __all__ = [
     "cue_identity",
     "empty_registry",
     "load_registry",
-    "load_turn_evidence",
     "naming_candidate_id",
     "observe_attendance",
     "profile_matches",
@@ -1340,7 +1331,6 @@ __all__ = [
     "refresh_membership_status",
     "save_registry",
     "save_evaluation",
-    "save_turn_evidence",
     "self_introduction_candidates",
     "shadow_candidate_id",
     "speaker_id",
