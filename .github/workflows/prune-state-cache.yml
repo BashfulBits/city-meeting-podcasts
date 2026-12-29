@@ -1,0 +1,42 @@
+name: "Maintenance: prune build-state caches"
+
+# deploy.yml and search.yml save a ~1.7 GB `build-state-*` entry each six-hour window. Only the
+# newest is ever restored, and the older ones pushed the repository past its 10 GB cache cap,
+# which evicts the small caches other workflows need. The bucket stays the source of truth.
+
+on:
+  schedule:
+    - cron: "47 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write # delete cache entries
+
+concurrency:
+  group: prune-state-cache
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install pinned gh CLI
+        uses: ./.github/actions/setup-gh-cli
+
+      - name: Delete all but the newest build-state cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ids=$(gh cache list --key build-state- --ref refs/heads/main \
+            --sort created_at --order desc --limit 100 --json id --jq '.[1:][].id')
+          for id in $ids; do
+            # Another run or GitHub's own eviction may have removed it first.
+            gh cache delete "$id" || echo "::warning::could not delete cache $id"
+          done
