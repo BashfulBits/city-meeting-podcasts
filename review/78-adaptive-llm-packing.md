@@ -471,6 +471,52 @@ request, and the old request answered all of them on a resend. So the omission c
 towards packets that had failed. A dropped question is asked again. Re-measure 24 hours after
 deploy.
 
+**Re-measured 2026-12-29, after #3732: `validate` and `choose` pass; `gate` and `grade` do not.**
+Gateway logs for `judge:sibling` and `judge:adjudicator`, 2026-12-28 06:30 to 2026-12-29 07:00 UTC,
+parsed with the code on `main`: 865 calls, of which 809 new-format replies, 45 old-format requests
+(28 Qwen, 16 DeepSeek and 1 GLM adjudicator; some still arriving at the end of the window), 7
+Decider adjudicator calls (a different format), 3 calls with no reply and 1 with no request log.
+
+| Model, route (replies) | validate | gate | grade | choose |
+|---|---|---|---|---|
+| Nemotron, NVIDIA (459) | 9,864/9,904 (99.6%) | 527/605 (87.1%) | 394/426 (92.5%) | 68/68 |
+| Nemotron, Kilo (155) | 3,262/3,283 (99.4%) | 196/222 (88.3%) | 147/160 (91.9%) | 32/32 |
+| Nemotron, OpenRouter (162) | 3,347/3,382 (99.0%) | 221/240 (92.1%) | 172/176 (97.7%) | 12/14 |
+| Qwen, Groq (21) | 29/31 | 2/3 | 27/27 | none asked |
+| GLM adjudicator, NVIDIA (11) | 198/198 | 1/2 | 6/6 | 6/6 |
+| GLM adjudicator, BeatAPI (1) | 2/20 | none asked | none asked | none asked |
+| **All (809)** | **99.3%** | **88.3%** | **93.8%** | **98.3%** |
+
+| Nemotron | validate | gate | grade | choose | reply tokens per answered question |
+|---|---|---|---|---|---|
+| After #3663 (above) | 94.9% | 96.7% | 94.0% | 92.1% | 682 |
+| After #3732 | 99.4% | 88.5% | 93.6% | 98.2% | 583 |
+
+- **Ids and list names are fixed.** No reply id was anything but a `q` number; one `q` number was
+  not asked. No reply was rejected whole. One was empty (Nemotron on OpenRouter, all 10,228 output
+  tokens spent on reasoning; the job completed on its next attempt).
+- **`gate` is now mostly left out, and more often than before.** 17 of 293 Nemotron replies with
+  `gate` items listed none of them (94 of the 123 missed answers); they stopped normally and
+  answered the other kinds. Under the old request it was 9 of 357. By question, "unsafe or unfit
+  to publish" fell from 96.5% to 86.2% and "does the summary editorialize" from 97.9% to 94.1%
+  (the old-request window re-read, exact ids, right list). The change and the drop coincide; that
+  #3732 caused it is not proven.
+- **`grade` misses:** 34 questions absent (18 of them in three replies that answered everything else),
+  12 answered `4` on a four-level question (levels 0 to 3), 2 in the empty reply, 1 in two lists.
+  `4` also occurred before (15 of 1,379). Whether in-range grades are shifted by one is not known.
+- **GLM on NVIDIA no longer puts grades in the wrong list** in this sample, which is only 6
+  questions. The one BeatAPI reply, sent with no `response_format`, put 18 `validate` answers in
+  `picks`.
+- **Outcome records agree:** 1 of 877 sibling and 1 of 29 adjudicator jobs ended invalid, both
+  old-format requests. Completed sibling rows with a count answered 18,722 of 18,953 items (98.8%).
+
+**Proposed next step, not built (needs the maintainer).** A missed question is dropped and asked
+again, so this costs quota rather than judgments; whether the re-asks succeed was not checked. To
+close the gap, replay packets that lost all their `gate` items, one change at a time: a per-packet
+schema with `minItems` equal to the items due in each list (the decoders may ignore it), and the old
+list name `verdicts` against `checks`. For `grade`, numbering the listed levels in the prompt is a
+separate test.
+
 ### 9.3 PR 2: stop asking a question a model cannot answer
 
 - `judging/ledger.py`: count, per `question|judge_model`, replies that were accepted but left the
