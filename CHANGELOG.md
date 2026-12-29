@@ -15,6 +15,30 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Retire Gemini 3.5 Flash and 3.7 Flash from the provider catalog and lanes.** Only 3.6 Flash,
+  3.8 Flash, Helium and 4 Hydrogen remain active (20 requests/day per key each). Removed the
+  `also_serves` pool entries on the 3.6/3.8 routes and the `model_routing` overflow map; removed
+  3.5/3.7 from `interactive-classify`, `r6-moments`, city discovery, tokenizers and families.
+  Declared aliases redirect old queued/deferred selections to 3.6/3.8 so they drain.
+
+- **Fix queued lane health categories.** The health report now labels a queued lane as interactive
+  only when its lowest priority is strictly `0`; a missing priority in older cached stats is shown
+  as batch instead of falling through to interactive.
+
+- **Recover timed-out interactive remedy classifications.** Before classifying unexpected bodies,
+  the interactive script stores the exact batch evidence and workflow context under
+  `state/remedy/interactive-recovery/`. A scheduled recovery workflow resumes one ready request
+  when its deferred registry entry already holds a completed result (never resubmitting a pending
+  job), reuses the cached classification through the original apply and PR flow, and removes the
+  request only after a successful pass or a terminal invalid result.
+
+- **Clean up stale P3 remedy jobs and keep ready P3 results publishable.** Daily P3 runs cancel and
+  discard queued P3 chat jobs whose findings vanished from the current evidence while leaving
+  in-flight jobs alone. Completed reports are persisted under
+  `state/remedy/p3-ready/<hash>.json`; later daily runs merge them back into the report and
+  evidence bundle so the publisher still opens or updates their issues, then delete the ready
+  record after the publication outcome is recorded.
+
 - **Provider catalog can raise a configured route's input window.** When a probe was served more
   input than `input_context_limit` holds (`beatapi_hy4_1_flash_free`: 726k against a 128,000
   default), re-measurement now offers one checkbox that raises the window and sets
