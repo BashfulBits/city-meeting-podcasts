@@ -53,6 +53,7 @@ MAX_OUTPUT_TOKENS = {
     "moonshotai/kimi-k3": 8_192,
     "nvidia/nemotron-3-ultra-550b-a55b:free": 32_768,
     "openrouter/nvidia/nemotron-3.5-super-vl:free": 32_768,
+    "reflection/beam-contributor": 20_000,
     "tencent/hy3": 32_768,
     "zai/glm-5.3-flash": 65_536,
 }
@@ -139,6 +140,11 @@ def main() -> int:
     )
     parser.add_argument("--min-gap-seconds", type=float)
     parser.add_argument(
+        "--reasoning-effort",
+        choices=("low", "medium", "high"),
+        help="Send `reasoning.effort`; omit for the model's default.",
+    )
+    parser.add_argument(
         "--keep-fraction",
         type=float,
         default=None,
@@ -200,6 +206,7 @@ def main() -> int:
         "provider_labels_in_requests": False,
         "raw_responses_may_include_reasoning": True,
         "keep_fraction": args.keep_fraction,
+        "reasoning_effort": args.reasoning_effort,
     }
     write_json(out_dir / "run-metadata.json", metadata)
     results: list[dict[str, Any]] = []
@@ -312,6 +319,11 @@ def main() -> int:
                 # DeepSeek V4.1's evaluated arm uses the provider default thinking mode.
                 if model == "deepseek/deepseek-v4.1-flash":
                     options.pop("extra_body", None)
+                if args.reasoning_effort:
+                    options["extra_body"] = {
+                        **(options.get("extra_body") or {}),
+                        "reasoning": {"effort": args.reasoning_effort},
+                    }
                 if response_format is not None:
                     options["response_format"] = response_format
                 request_log = {

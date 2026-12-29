@@ -322,7 +322,7 @@ def _normalize_structured_output_methods(raw_methods: Any) -> dict[str, dict[str
 # a documented provider control (thinking/reasoning), never a way to override what the pipeline
 # sends (model, messages, response_format, max_tokens ...), which the Worker owns.
 _ALLOWED_REQUEST_PARAMS = frozenset(
-    {"chat_template_kwargs", "reasoning_effort", "generationConfig"}
+    {"chat_template_kwargs", "reasoning", "reasoning_effort", "generationConfig"}
 )
 
 
