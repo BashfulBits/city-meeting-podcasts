@@ -955,6 +955,12 @@ class ChatJudgeBackend:
             inputs={
                 "messages": self._messages(packet.items),
                 "structured_output": JUDGE_REQUEST_CONTRACT,
+                # Each list must hold the items answered in it. Without this Nemotron often left
+                # out every gate question and stopped (review/78 section 9.2).
+                "schema_min_items": {
+                    name: sum(ANSWER_FIELD[item.question.kind] == field for item in packet.items)
+                    for field, name in ANSWER_ARRAYS.items()
+                },
                 "llm_policy": _policy(packet.purpose, packet.judge_model),
                 "packet": {"items": len(packet.items), "splittable": len(packet.items) > 1},
                 "max_tokens": self.output_reservation,

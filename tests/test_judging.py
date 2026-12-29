@@ -838,6 +838,32 @@ def test_chat_judge_numbers_its_items_and_reads_the_reply_by_number():
     assert reordered.recipe_hash != packet.recipe_hash
 
 
+def test_each_reply_list_must_hold_the_items_answered_in_it():
+    """Without a minimum, Nemotron often left out every gate question and stopped."""
+    from citypods.compute.llm import LiteLLMBackend, LLMBackendConfig
+    from citypods.compute.structured import response_model
+
+    ensure_contract()
+    packet = _numbered_packet()
+    job = ChatJudgeBackend(max_total_tokens=10_000, max_items=25).build(packet)
+    assert job.inputs["schema_min_items"] == {"checks": 2, "grades": 1, "picks": 0}
+
+    backend = LiteLLMBackend(LLMBackendConfig(model="google/gemma-4-31b-it"))
+    model = response_model("judge-answers-v5")
+    payload = backend._payload(job, model, resolved_model="m", schema_only=True)
+    properties = payload["structured_output"]["schema"]["properties"]
+    assert {name: entry["minItems"] for name, entry in properties.items()} == {
+        "checks": 2,
+        "grades": 1,
+        "picks": 0,
+    }
+    # The registered contract is untouched, and a reply that falls short keeps its answers.
+    assert "minItems" not in model.model_json_schema()["properties"]["checks"]
+    assert _parsed(packet, checks=[{"id": "q1", "reason": "e", "verdict": True}]) == [
+        ("supported", True)
+    ]
+
+
 def test_a_collected_answer_is_read_by_the_number_it_was_asked_with():
     ensure_contract()
     packet = _numbered_packet()
