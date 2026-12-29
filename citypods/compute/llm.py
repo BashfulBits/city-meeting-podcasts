@@ -1079,22 +1079,25 @@ def _messages_with_schema(
     return messages_with_schema(messages, model.model_json_schema())
 
 
-def _job_schema(job: InferenceJob, model: ResponseModel) -> dict[str, Any]:
-    """The schema sent for ``job``: the contract's, with the job's own minimum list lengths.
+def with_min_items(schema: Mapping[str, Any], minimums: Mapping[str, int] | None) -> dict[str, Any]:
+    """``schema`` with a minimum length on each named list property.
 
-    ``inputs["schema_min_items"]`` maps a list property to the entries this job expects in it. It
-    only tells the decoder what to write; replies are validated by the contract, so a short reply
-    keeps the answers it has.
+    A job's ``inputs["schema_min_items"]`` says how many entries it expects in each list. This only
+    tells the decoder what to write; replies are validated by the contract, so a short reply keeps
+    the answers it has.
     """
-    schema = model.model_json_schema()
-    minimums = job.inputs.get("schema_min_items")
     if not minimums:
-        return schema
+        return dict(schema)
     properties = dict(schema["properties"])
     for name, least in minimums.items():
         if name in properties:
             properties[name] = {**properties[name], "minItems": least}
     return {**schema, "properties": properties}
+
+
+def _job_schema(job: InferenceJob, model: ResponseModel) -> dict[str, Any]:
+    """The schema sent for ``job``: the contract's, with the job's minimum list lengths."""
+    return with_min_items(model.model_json_schema(), job.inputs.get("schema_min_items"))
 
 
 class LiteLLMBackend(Backend):

@@ -843,6 +843,17 @@ ARRAY_REPLY = (
 )
 
 
+def _list_minimums(items: Sequence[Item]) -> dict[str, int]:
+    """Entries each reply list must hold: the items answered in it.
+
+    Without this Nemotron often left out every gate question and stopped (review/78 section 9.2).
+    """
+    return {
+        name: sum(ANSWER_FIELD[item.question.kind] == field for item in items)
+        for field, name in ANSWER_ARRAYS.items()
+    }
+
+
 class ChatJudgeBackend:
     role = "sibling"
 
@@ -931,22 +942,22 @@ class ChatJudgeBackend:
         (including any learned offset); otherwise it is the same chars/4 estimate enqueue sends.
         """
         ensure_contract()
-        from citypods.compute.llm import contract_payload, contract_tokens
+        from citypods.compute.llm import contract_payload, structured_output_tokens, with_min_items
 
+        contract = contract_payload(JUDGE_REQUEST_CONTRACT)
+        contract["schema"] = with_min_items(contract["schema"], _list_minimums(items))
         if self.counting_model:
             from citypods.compute.token_count import count_input_tokens
 
             counted = count_input_tokens(
                 self.counting_model,
                 self._messages(items),
-                contract_payload(JUDGE_REQUEST_CONTRACT),
+                contract,
                 include_offset=True,
             )
             if counted is not None:
                 return counted
-        return estimate_message_tokens(self._messages(items)) + contract_tokens(
-            JUDGE_REQUEST_CONTRACT
-        )
+        return estimate_message_tokens(self._messages(items)) + structured_output_tokens(contract)
 
     def build(self, packet: Packet) -> InferenceJob:
         ensure_contract()
@@ -955,12 +966,7 @@ class ChatJudgeBackend:
             inputs={
                 "messages": self._messages(packet.items),
                 "structured_output": JUDGE_REQUEST_CONTRACT,
-                # Each list must hold the items answered in it. Without this Nemotron often left
-                # out every gate question and stopped (review/78 section 9.2).
-                "schema_min_items": {
-                    name: sum(ANSWER_FIELD[item.question.kind] == field for item in packet.items)
-                    for field, name in ANSWER_ARRAYS.items()
-                },
+                "schema_min_items": _list_minimums(packet.items),
                 "llm_policy": _policy(packet.purpose, packet.judge_model),
                 "packet": {"items": len(packet.items), "splittable": len(packet.items) > 1},
                 "max_tokens": self.output_reservation,
