@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **TPU transcription VM moves off a yanked `transformers` release.** The VM's pin goes from
+  4.57.0, which PyPI marks yanked, to the 4.57.1 bugfix release with the same dependencies. No
+  change to transcript output is expected, so the pipeline version is unchanged.
+
 - **Cap offers stay current.** Daily provider-catalog runs now rebuild the cap checkboxes the way
   `/apply` does, instead of carrying last week's list. A box whose route is gone or already past
   its starting value is removed (the cause of repeated "current verified context offer
