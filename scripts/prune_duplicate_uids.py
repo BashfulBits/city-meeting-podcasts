@@ -19,7 +19,8 @@ For each affected source, this script:
     - mismatched records (``built_from_other_video``) that have a valid same-video counterpart;
     - orphaned duplicate UIDs where a recording (``provider_guid`` or its clip identity) has
       >1 non-suppressed UID and **exactly one** of them is in the live listing (never guessing
-      when 0 or >1 are live).
+      when >1 are live). With ``--resolve-unlisted-dups`` an unlisted pair with 0 live hits
+      keeps the record with the most retained work (ties: lowest UID).
   * Moves work only the duplicate holds (transcript, tags, judgments, chapters, ...) onto the
     kept record (``citypods.duplicate_carry``); a record whose work cannot move safely stays.
     Every removed record is first archived whole under ``state/archive/pruned-duplicates/``,
@@ -96,6 +97,28 @@ def _record_recording_identity(rec: Mapping) -> object:
     return guid or rec.get("video_url")
 
 
+_WORK_BLOCKS = (
+    "transcript",
+    "tags",
+    "moments",
+    "generated_chapters",
+    "agenda_text",
+    "minutes_text",
+    "resources",
+    "slides",
+)
+
+
+def _retained_work_score(rec: Mapping) -> int:
+    """Count non-empty derived blocks plus judging subjects, to pick a richer unlisted copy."""
+    score = sum(1 for key in _WORK_BLOCKS if rec.get(key))
+    judging = rec.get("judging")
+    subjects = judging.get("subjects") if isinstance(judging, Mapping) else None
+    if isinstance(subjects, Mapping):
+        score += len(subjects)
+    return score
+
+
 def has_duplicate_candidates(records: dict) -> bool:
     """True when ``records`` has a mismatched record or a recording with more than one UID."""
     recordings: dict[object, int] = collections.Counter()
@@ -121,6 +144,7 @@ def plan_removals(
     include_mismatched: bool = True,
     include_orphaned_dups: bool = True,
     protected: frozenset[str] = frozenset(),
+    resolve_unlisted_dups: bool = False,
 ) -> list[PlannedRemoval]:
     """Identify stale mismatched records and orphaned duplicate-GUID UIDs (pure, no I/O)."""
     removals: dict[str, PlannedRemoval] = {}
@@ -175,11 +199,19 @@ def plan_removals(
                     _record_recording_identity(rec) == _recording_identity(live_guid)
                 ):
                     live_hits.append(uid)
-            if len(live_hits) != 1:
+            if len(live_hits) == 1:
+                keep_uid = live_hits[0]
+            elif (
+                not live_hits
+                and resolve_unlisted_dups
+                and not any(uid in live_guids_by_uid for uid, _ in items)
+            ):
+                keep_uid = max(sorted(items), key=lambda item: _retained_work_score(item[1]))[0]
+            else:
                 continue
-            keep_uid = live_hits[0]
             keep_guid = next(rec.get("provider_guid") for uid, rec in items if uid == keep_uid)
             kept = (keep_uid,)
+            prefix = "orphaned" if live_hits else "unlisted"
             for uid, rec in sorted(items):
                 if uid == keep_uid:
                     continue
@@ -187,7 +219,7 @@ def plan_removals(
                 removals[uid] = PlannedRemoval(
                     uid=uid,
                     reason=(
-                        "orphaned-duplicate-guid" if same_guid else "orphaned-duplicate-recording"
+                        f"{prefix}-duplicate-guid" if same_guid else f"{prefix}-duplicate-recording"
                     ),
                     kept_uids=kept,
                     published=str(rec.get("published") or "")[:10],
@@ -327,6 +359,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skip-mismatched", action="store_true")
     parser.add_argument("--skip-orphaned-dups", action="store_true")
     parser.add_argument(
+        "--resolve-unlisted-dups",
+        action="store_true",
+        help=(
+            "When every duplicate UID is absent from the live listing, keep the record with "
+            "the most retained work (ties: lowest UID)"
+        ),
+    )
+    parser.add_argument(
         "--sync-manifest",
         action="store_true",
         help="Also refresh catalog/manifest.json for any source whose B2 digest drifted",
@@ -372,6 +412,7 @@ def main(argv: list[str] | None = None) -> int:
                 include_mismatched=include_mismatched,
                 include_orphaned_dups=include_orphaned,
                 protected=ambiguous,
+                resolve_unlisted_dups=args.resolve_unlisted_dups,
             )
             if not planned:
                 continue
@@ -406,6 +447,7 @@ def main(argv: list[str] | None = None) -> int:
                     include_mismatched=include_mismatched,
                     include_orphaned_dups=include_orphaned,
                     protected=fresh_ambiguous,
+                    resolve_unlisted_dups=args.resolve_unlisted_dups,
                 )
                 if not fresh_plan:
                     print(f"source {sk}: nothing left to remove under lock")

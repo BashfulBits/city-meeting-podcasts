@@ -1980,6 +1980,56 @@ def test_merge_preserving_foreign_audio_lane_keeps_remote_transcript():
     assert merged["u1"]["audio"]["url"] == "NEW"  # local audio written (this lane owns it)
 
 
+def test_merge_preserving_foreign_audio_lane_keeps_newer_remote_minutes_repair():
+    remote = {
+        "u1": {
+            "uid": "u1",
+            "links": {
+                "minutes_text_artifact": "https://cdn/new-text",
+                "minutes_text_artifact_key": "documents/src/u1/minutes-text-new",
+            },
+            "minutes_text": {"url": "https://city/minutes", "last_attempt": "new"},
+            "minutes_votes": {"url": "https://cdn/new-votes", "items": [{"new": True}]},
+            "minutes_roster": {
+                "url": "https://cdn/new-roster",
+                "members": [{"name": "Ann Lee", "status": "present"}],
+                "status": "parsed@8",
+            },
+            "stage_completion": {
+                "minutes_text": {"state": "complete-empty", "version": "3", "output": None}
+            },
+        }
+    }
+    local = {
+        "u1": {
+            "uid": "u1",
+            "links": {
+                "minutes_text_artifact": "https://cdn/old-text",
+                "minutes_text_artifact_key": "documents/src/u1/minutes-text-old",
+            },
+            "minutes_text": {"url": "https://city/minutes", "last_attempt": "old"},
+            "minutes_votes": {"url": "https://cdn/old-votes", "items": []},
+            "minutes_roster": {
+                "url": "https://cdn/old-roster",
+                "members": [],
+                "status": "parsed@4",
+            },
+            "stage_completion": {
+                "minutes_text": {"state": "complete-empty", "version": "3", "output": None}
+            },
+        }
+    }
+    merged = merge_preserving_foreign(
+        remote, local, protected_blocks_for_lane("audio"), lane="audio"
+    )
+    rec = merged["u1"]
+    assert rec["minutes_roster"] == remote["u1"]["minutes_roster"]
+    assert rec["minutes_votes"] == remote["u1"]["minutes_votes"]
+    assert rec["minutes_text"] == remote["u1"]["minutes_text"]
+    assert rec["links"] == remote["u1"]["links"]
+    assert rec["stage_completion"] == remote["u1"]["stage_completion"]
+
+
 def test_merge_preserving_foreign_audio_lane_defers_to_reset_tombstone_for_unchanged_local():
     # TOCTOU regression: AgendaTextStage's reuse fast-path decided this uid's
     # agenda_text_artifact_key was already present and left it byte-for-byte unchanged for the

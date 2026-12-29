@@ -81,6 +81,43 @@ def test_plan_removals_requires_matching_recording_identity() -> None:
     assert planned == []
 
 
+def test_plan_removals_resolves_unlisted_pair_to_richest_record_when_enabled() -> None:
+    views = "https://fortworthgov.granicus.com/DownloadFile.php?view_id={}&clip_id=6426"
+    richer = _granicus_rec("rich_uid", 6426)
+    richer["provider_guid"] = richer["video_url"] = views.format(9)
+    richer["judging"] = {"subjects": {"a": {}, "b": {}, "c": {}}}
+    poorer = _granicus_rec("poor_uid", 6426)
+    poorer["provider_guid"] = poorer["video_url"] = views.format(5)
+    poorer["judging"] = {"subjects": {"a": {}}}
+    records = {"rich_uid": richer, "poor_uid": poorer}
+
+    assert plan_removals(records, {}) == []
+    planned = plan_removals(records, {}, resolve_unlisted_dups=True)
+    assert [p.uid for p in planned] == ["poor_uid"]
+    assert planned[0].reason == "unlisted-duplicate-recording"
+    assert planned[0].kept_uids == ("rich_uid",)
+
+
+def test_plan_removals_unlisted_resolution_skips_a_live_uid_with_changed_guid() -> None:
+    records = {
+        "live_uid": _granicus_rec("live_uid", 1001),
+        "archived_uid": _granicus_rec("archived_uid", 1001),
+    }
+    records["archived_uid"]["judging"] = {"subjects": {"a": {}}}
+    changed_guid = "https://fortworthgov.granicus.com/DownloadFile.php?view_id=10&clip_id=9999"
+    assert plan_removals(records, {"live_uid": changed_guid}, resolve_unlisted_dups=True) == []
+
+
+def test_plan_removals_unlisted_tie_keeps_lowest_uid() -> None:
+    records = {
+        "b_uid": _granicus_rec("b_uid", 6427),
+        "a_uid": _granicus_rec("a_uid", 6427),
+    }
+    planned = plan_removals(records, {}, resolve_unlisted_dups=True)
+    assert [p.uid for p in planned] == ["b_uid"]
+    assert planned[0].kept_uids == ("a_uid",)
+
+
 def test_plan_removals_skips_when_multiple_live_hits() -> None:
     records = {
         "uid_a": _granicus_rec("uid_a", 2001),

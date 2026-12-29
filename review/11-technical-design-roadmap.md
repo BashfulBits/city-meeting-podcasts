@@ -2777,4 +2777,16 @@ view's row. `scripts/prune_duplicate_uids.py` groups duplicate candidates by rec
 as well as exact GUID, keeps the live UID, and derives live UIDs across every feed sharing a
 source key; conflicting feed mappings are skipped rather than guessed. No pipeline-version
 change and no automatic backfill: existing duplicate records are removed by a manual
-`prune-duplicate-uids.yml` run on `main`.
+`prune-duplicate-uids.yml` run on `main`. **Residual cleanup (2026-12-29):** the prune workflow
+gained the opt-in `resolve_unlisted_dups` input (`--resolve-unlisted-dups`) for duplicate pairs
+where neither UID is in the live listing: it keeps the record with the most retained work
+(non-empty derived blocks plus judging subjects; ties keep the lowest UID) and carries the rest
+onto it. `scripts/reparse_legacy_minutes_rosters.py` (with the manual `reparse-legacy-minutes-rosters.yml`
+workflow, apply only from `main`) repairs records with an explicit older `minutes_roster.status`
+from the stored minutes text only (no fetch or OCR): it re-parses when the current extraction is
+usable, otherwise clears the stale roster and votes and marks `unverified@<version>`, then restamps
+the completion marker. `merge_preserving_foreign` keeps remote's minutes blocks, artifact links,
+and `minutes_text` marker when remote carries a newer roster parser version, so a stale audio
+snapshot cannot undo the repair after its lock releases. Both tools are dry-run by default,
+require `--apply`, and write under the per-source record write lock against a fresh remote
+snapshot.
