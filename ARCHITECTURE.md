@@ -2202,12 +2202,19 @@ When implementing or tuning LLM pipeline verbs, select candidate models based on
   work only the duplicate holds onto the kept record (`citypods/duplicate_carry.py`, re-filing
   transcripts under the kept UID), keeps any record whose timed work fits a different cut, and
   archives each removed record under `state/archive/pruned-duplicates/`, whose non-audio files the
-  orphan GC treats as referenced. It also lists the removed UIDs under `state/archive/pruned-uids/`
+  orphan GC treats as referenced. With `--resolve-unlisted-dups` it also resolves a duplicate pair
+  with no live listing hit, keeping the record with the most retained work (ties: lowest UID).
+  It also lists the removed UIDs under `state/archive/pruned-uids/`
   for 14 days: the merged record push drops a listed UID that the remote no longer has, so a run
   holding an older snapshot cannot restore it. Each kept record lists the UIDs it absorbed
   (`absorbed_uids`), and a push whose copy lacks one keeps the stored record whole, so that run
   cannot undo the moved work either (anything it made for that record is redone later). The prune therefore does not wait for other writers,
   and runs in its own concurrency group rather than `audio`.
+  The manual `scripts/reparse_legacy_minutes_rosters.py` applies the archived stale-roster repair
+  (stored minutes text only, no fetch or OCR) to records with an older
+  `minutes_roster.status`: it re-parses when usable, otherwise clears stale roster and votes and
+  marks `unverified@<current parser version>`, and restamps the completion marker. It writes under
+  the per-source record write lock against a fresh remote snapshot.
   Opens/updates one rolling reclaimable-orphans issue + `orphans.tsv` artifact.
 - **Tests** run fully offline against recorded fixtures; feeds have byte-for-byte snapshot tests.
 

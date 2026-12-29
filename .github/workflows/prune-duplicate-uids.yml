@@ -30,6 +30,11 @@ on:
         required: false
         type: boolean
         default: false
+      resolve_unlisted_dups:
+        description: "Resolve unlisted duplicate pairs by keeping the record with most retained work"
+        required: false
+        type: boolean
+        default: false
       sync_manifest:
         description: "Also refresh catalog/manifest.json for any source whose B2 digest drifted"
         required: false
@@ -83,6 +88,7 @@ jobs:
           SOURCE: ${{ inputs.source }}
           SKIP_MISMATCHED: ${{ inputs.skip_mismatched }}
           SKIP_ORPHANED_DUPS: ${{ inputs.skip_orphaned_dups }}
+          RESOLVE_UNLISTED_DUPS: ${{ inputs.resolve_unlisted_dups }}
           SYNC_MANIFEST: ${{ inputs.sync_manifest }}
           GIT_REF: ${{ github.ref }}
           APPLY_INPUT: ${{ inputs.apply }}
@@ -91,6 +97,7 @@ jobs:
           if [ -n "$SOURCE" ]; then ARGS+=(--source "$SOURCE"); fi
           if [ "$SKIP_MISMATCHED" = "true" ]; then ARGS+=(--skip-mismatched); fi
           if [ "$SKIP_ORPHANED_DUPS" = "true" ]; then ARGS+=(--skip-orphaned-dups); fi
+          if [ "$RESOLVE_UNLISTED_DUPS" = "true" ]; then ARGS+=(--resolve-unlisted-dups); fi
           if [ "$SYNC_MANIFEST" = "true" ]; then ARGS+=(--sync-manifest); fi
           if [ "$APPLY_INPUT" = "true" ]; then
             if [ "$GIT_REF" != "refs/heads/main" ]; then
