@@ -37,14 +37,16 @@ CONTEXT_WORDS = {"T1": 500, "T2": 1_200}
 SUPPORTED = QuestionSpec(
     id="supported",
     kind="validate",
-    prompt_version="2",
+    prompt_version="3",
     instruction=(
         "Is this a real committee action (motion, formal vote, or acted-upon deferral) "
         "whose recorded outcome matches the transcript and agenda item? Mark false for "
-        "non-actions (adjournments, speaker-limit suspensions, agenda readings, or "
-        "informal direction requests) or wrong outcomes. Do not mark false solely "
-        "because extra details in the explanation (project names, file numbers, dollar "
-        "amounts) are absent from the short excerpt."
+        "non-actions (adjournments, speaker-limit suspensions, Reading of the Agenda "
+        "announcements/withdrawals/postponement previews without a vote, or informal "
+        "direction requests) or wrong outcomes. Do not mark false solely because the "
+        "transcript refers to the agenda item only by item or case number without "
+        "repeating its full title, or because extra details in the explanation (project "
+        "names, file numbers, dollar amounts) are absent from the short excerpt."
     ),
 )
 FINAL = QuestionSpec(
