@@ -2033,6 +2033,24 @@ def test_roster_mismatch_excuses_members_the_source_shows_as_departed():
     history[1] = claim("Dee Park", date(2026, 9, 1))
     assert check([ann], history) is not None
 
+    # Leaving the council does not excuse a library board list that omits them.
+    board = {
+        f"board{month}": {**records[f"uid{month}"], "body": "Library Board"}
+        for month in (8, 9, 10, 11)
+    }
+    records.update(board)
+    listed = [ann, ended, MembershipRecord(body="Library Board", full_name="Ann Lee")]
+    assert (
+        check_roster_mismatch(
+            "demo-tx-city-council",
+            records,
+            listed,
+            body=("City Council", "Library Board"),
+            now=now,
+        )
+        is not None
+    )
+
 
 def test_roster_mismatch_skips_undated_records_and_other_bodies_on_unfiltered_feeds():
     from citypods.audit import check_roster_mismatch
