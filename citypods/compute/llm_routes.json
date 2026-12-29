@@ -1288,6 +1288,13 @@
       "model": "reflection/beam-contributor",
       "provider": "kilo",
       "upstream_model": "reflection/beam-contributor",
+      "reasoning_controls": {
+        "low": {
+          "reasoning": {
+            "effort": "low"
+          }
+        }
+      },
       "structured_output_method": "json_object",
       "structured_output_verified_on": "2026-12-26",
       "input_context_limit": 1048576,

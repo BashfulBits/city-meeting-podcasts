@@ -45,7 +45,9 @@
       ],
       "backup_after_attempts": 2,
       "dispatch_shape": "pooled",
-      "reasoning": {},
+      "reasoning": {
+        "reflection/beam-contributor": "low"
+      },
       "write_units_per_job": 8
     },
     "chapter-titles": {

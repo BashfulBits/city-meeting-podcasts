@@ -1918,7 +1918,13 @@
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "low": {
+          "reasoning": {
+            "effort": "low"
+          }
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "openrouter_nvidia_nemotron_3_ultra_550b_a55b_free": {

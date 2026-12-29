@@ -251,6 +251,10 @@ llm_lanes:
       - moonshotai/kimi-k3.1-pro
       - nvidia/nemotron-3-ultra-550b-a55b:free
       - reflection/beam-contributor
+    # Beam reasons to its 20,000 output cap at its default (16 of 200 calls on 2026-12-28); low
+    # found the same items on the 12 long meetings. Not in the recipe hash. Revert: delete this.
+    reasoning:
+      "reflection/beam-contributor": "low"
     backup_after_attempts: 2
     # Reservation ratio (review/58 section 12.11) = the jobs/day reserved and tested in #2677.
     # One job per meeting with a completed agenda (7.6% of meetings); second feeder.
