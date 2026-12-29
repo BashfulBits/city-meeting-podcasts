@@ -1,4 +1,4 @@
-name: Daily unexpected-body P3 consensus
+name: "Feeds: daily body consensus"
 
 on:
   schedule:
