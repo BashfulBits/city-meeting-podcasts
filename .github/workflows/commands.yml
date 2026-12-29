@@ -1,7 +1,8 @@
 name: Issue commands
 
-# One workflow for every slash command, and for the two pipelines that issue traffic drives: the
-# provider-catalog apply/rate/removal consumers and the shared weekly review resolution.
+# One workflow for every slash command, and for the shared weekly review resolution that issue
+# traffic drives. The provider catalog's automatic rate and removal jobs are not comment-driven and
+# live in provider-catalog-automation.yml, so their failures show under their own name.
 #
 # GitHub starts one run per matching workflow for every event, and a run whose jobs all gate
 # themselves off still lands in the Actions list as `skipped`. With one file per command a single
@@ -23,9 +24,6 @@ on:
     types: [created]
   issues:
     types: [edited]
-  workflow_run:
-    workflows: [Provider catalog reconciliation]
-    types: [completed]
   schedule:
     - cron: "38 14 * * 1" # weekly review resolution, Monday
   workflow_dispatch:
@@ -45,25 +43,19 @@ on:
 
 permissions: {}
 
-# Only a real writer waits for the shared writer lock: an authorised `/apply` on the catalog issue,
-# or the success of a scheduled run on main. Every other comment, every review edit and every other
-# reconciliation completion also starts this workflow and then skips the jobs that do not apply; if
-# those entered the group they would replace a queued `/apply` (GitHub keeps one pending run per
-# group), as happened to the 2026-11-22 apply that waited behind a manual weekly run. They get a
-# group of their own. Per-issue command order is enforced per job instead (`stale-command-<n>`,
-# `remedy-command-<n>`), because this group now covers every job in the file.
+# Only an authorised `/apply` on the catalog issue waits for the shared writer lock. Every other
+# comment and every review edit also starts this workflow and then skips the jobs that do not
+# apply; if those entered the group they would replace a queued `/apply` (GitHub keeps one pending
+# run per group), as happened to the 2026-11-22 apply that waited behind a manual weekly run. They
+# get a group of their own. Per-issue command order is enforced per job instead
+# (`stale-command-<n>`, `remedy-command-<n>`), because this group covers every job in the file.
 concurrency:
   group: >-
-    ${{ ((github.event_name == 'issue_comment' && github.event.issue.pull_request == null &&
+    ${{ (github.event_name == 'issue_comment' && github.event.issue.pull_request == null &&
           github.event.comment.body == '/apply' &&
           contains(github.event.issue.body, '<!-- citypods:provider-catalog v=') &&
           contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'),
-            github.event.comment.author_association)) ||
-        (github.event_name == 'workflow_run' &&
-          github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.event == 'schedule' &&
-          github.event.workflow_run.head_branch == 'main' &&
-          github.event.workflow_run.head_repository.full_name == github.repository)) &&
+            github.event.comment.author_association)) &&
       'provider-catalog-writers' || format('provider-catalog-ignored-{0}', github.run_id) }}
   cancel-in-progress: false
 
@@ -561,115 +553,6 @@ jobs:
           path: provider-catalog-discovery-retry.json
           retention-days: 90
           if-no-files-found: ignore
-
-  catalog-limits:
-    # Rate tightening proven by the reconciliation's own evidence. No provider secret: it reads the
-    # retained artifact's bounded data and never executes it.
-    if: >-
-      ${{ github.event_name == 'workflow_run' &&
-        github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.event == 'schedule' &&
-        github.event.workflow_run.head_branch == 'main' &&
-        github.event.workflow_run.head_repository.full_name == github.repository }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: write
-      pull-requests: write
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: main
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version-file: .python-version
-          cache: pip
-      - uses: ./.github/actions/setup-gh-cli
-      - run: pip install -e ".[dev,llm]" -c constraints/dev.txt
-      - name: Prepare proven rate tightening
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT_PATH: ${{ github.event_path }}
-        run: |
-          gh auth setup-git
-          set +e
-          python scripts/provider_catalog_commands.py --event "$EVENT_PATH" \
-            --automatic-limits --out provider-catalog-limits.json
-          code=$?
-          set -e
-          # Always surface the reason; a designed deferral arrives as 78, not as a red run.
-          jq -r '.comment' provider-catalog-limits.json || true
-          if [ "$code" -eq 78 ]; then
-            echo "::warning title=Rate maintenance deferred::Nothing was published; see the log above."
-            exit 0
-          fi
-          exit "$code"
-
-  catalog-retirements:
-    needs: catalog-limits
-    if: >-
-      ${{ always() && github.event_name == 'workflow_run' &&
-        github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.event == 'schedule' &&
-        github.event.workflow_run.path == '.github/workflows/provider-catalog-reconcile.yml' &&
-        (github.event.workflow_run.display_title == 'Provider catalog reconciliation (weekly-full)' ||
-          github.event.workflow_run.display_title == 'Provider catalog reconciliation (daily-incremental)') &&
-        github.event.workflow_run.head_branch == 'main' &&
-        github.event.workflow_run.head_repository.full_name == github.repository }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    permissions:
-      contents: write
-      pull-requests: write
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: main
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version-file: .python-version
-          cache: pip
-      - uses: ./.github/actions/setup-gh-cli
-      - run: pip install -e ".[dev,llm]" -c constraints/dev.txt
-      - name: Prepare fresh evidence-gated route removals
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT_PATH: ${{ github.event_path }}
-          LLM_DISPATCH_V2_URL: ${{ secrets.LLM_DISPATCH_V2_URL }}
-          LLM_DISPATCH_V2_AUTH_TOKEN: ${{ secrets.LLM_DISPATCH_V2_AUTH_TOKEN }}
-          AIRFORCE_API_KEY: ${{ secrets.AIRFORCE_API_KEY }}
-          BEATAPI_API_KEY: ${{ secrets.BEATAPI_API_KEY }}
-          BEATAPI_API_KEY_SECONDARY: ${{ secrets.BEATAPI_API_KEY_SECONDARY }}
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          KILO_API_KEY: ${{ secrets.KILO_API_KEY }}
-          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          ORCAROUTER_API_KEY: ${{ secrets.ORCAROUTER_API_KEY }}
-          SAMBANOVA_API_KEY: ${{ secrets.SAMBANOVA_API_KEY }}
-          SILICONFLOW_API_KEY: ${{ secrets.SILICONFLOW_API_KEY }}
-          ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
-        run: |
-          gh auth setup-git
-          set +e
-          python scripts/provider_catalog_commands.py --event "$EVENT_PATH" \
-            --automatic-retirements --out provider-catalog-retirements.json
-          code=$?
-          set -e
-          # Always surface the reason; a designed deferral arrives as 78, not as a red run.
-          jq -r '.comment' provider-catalog-retirements.json || true
-          if [ "$code" -eq 78 ]; then
-            echo "::warning title=Route removals deferred::Nothing was published; see the log above."
-            exit 0
-          fi
-          exit "$code"
 
   asr-low-confidence-apply:
     # `/apply` on the weekly low-confidence audio review issue (GH#3215): records the ticked
