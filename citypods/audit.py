@@ -51,7 +51,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -92,10 +92,13 @@ from citypods.integrity import (
 )
 from citypods.media import AudioDurationProbe
 from citypods.membership import (
+    MembershipClaim,
     MembershipSourceResult,
     compare_roll_calls,
     configured_membership_sources,
+    departed_members,
     fetch_membership_source_outcomes,
+    load_membership,
     surname_key,
 )
 from citypods.models import City, Episode, MembershipRecord
@@ -1355,6 +1358,7 @@ def check_roster_mismatch(
     listed: Iterable[MembershipRecord],
     *,
     body: BodySelector,
+    history: Iterable[MembershipClaim] = (),
     now: datetime | None = None,
 ) -> Finding | None:
     """Warn when recent roll calls name a member the configured roster sources do not list."""
@@ -1365,12 +1369,32 @@ def check_roster_mismatch(
     if slug.endswith("-city-council"):
         wanted.add(body_key("City Council"))
     today = (now or datetime.now(UTC)).date()
+    rows = [row for row in listed if body_key(canonical_body(row.body)) in wanted]
+    claims: dict[str, list[MembershipClaim]] = {}
+    for claim in (
+        *history,
+        # A term source states its own past terms, with or without a stored ledger.
+        *(
+            MembershipClaim(
+                city=slug, body=row.body, full_name=row.full_name, end_date=row.end_date
+            )
+            for row in rows
+            if not row.snapshot
+        ),
+    ):
+        key = body_key(canonical_body(claim.body))
+        if key in wanted:
+            claims.setdefault(key, []).append(claim)
+    departed_by_body = {key: departed_members(found, on=today) for key, found in claims.items()}
+    departed: dict[str, date] = {}
+    for found in departed_by_body.values():
+        for name, day in found.items():
+            departed[name] = max(day, departed.get(name, day))
     # Legistar lists every term a body ever had; only today's members are its roster.
     names = [
         row.full_name
-        for row in listed
-        if body_key(canonical_body(row.body)) in wanted
-        and (row.start_date is None or row.start_date <= today)
+        for row in rows
+        if (row.start_date is None or row.start_date <= today)
         and (row.end_date is None or row.end_date >= today)
     ]
     roll_calls = []
@@ -1390,8 +1414,19 @@ def check_roster_mismatch(
         published = _published_timestamp(record)
         if math.isfinite(published):  # -inf marks an undated record
             day = datetime.fromtimestamp(published, UTC).date()
-            roll_calls.append((day, roster.get("members") or []))
-    comparison = compare_roll_calls(names, roll_calls, on=today)
+            members = roster.get("members") or []
+            roll_calls.append((day, members))
+            # Leaving one body says nothing about another whose list still has to name them.
+            left_here = departed_by_body.get(
+                body_key(canonical_body(str(record.get("body") or "")))
+            )
+            if left_here is not None:
+                for row in members:
+                    if isinstance(row, Mapping) and row.get("status") == "present":
+                        name = surname_key(str(row.get("name") or row.get("full_name") or ""))
+                        if name not in left_here:
+                            departed.pop(name, None)
+    comparison = compare_roll_calls(names, roll_calls, on=today, departed=departed)
     if comparison is None or not comparison.unlisted:
         return None
     unnamed = (
@@ -3308,6 +3343,7 @@ def audit_all(
             records,
             listed,
             body=source_body_filter(city.source),
+            history=load_membership(state_dir, city.city_entity or city.slug).claims,
             now=now,
         )
         if finding:

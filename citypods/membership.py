@@ -53,6 +53,8 @@ ROLL_CALL_MIN_MEETINGS = 4
 ROLL_CALL_MIN_ATTENDED = 2
 ROLL_CALL_NEWEST_MEETINGS = 2
 ROLL_CALL_MAX_AGE_DAYS = 180
+# Outgoing members sit until their successors are sworn in, a meeting or so after the term ends.
+DEPARTURE_GRACE_DAYS = 14
 # How far back stored roll calls are copied into the ledger. Older ones cannot enter the window.
 ROLL_CALL_BACKFILL_DAYS = 365
 # Generational suffixes are not surnames: "Alice Adams Jr" and "Bob Baker Jr" must not share "jr".
@@ -166,11 +168,14 @@ def compare_roll_calls(
     roll_calls: Iterable[tuple[date, Iterable[Mapping[str, Any]]]],
     *,
     on: date,
+    departed: Mapping[str, date] | None = None,
 ) -> RollCallComparison | None:
     """Compare ``listed`` names with the newest roll calls at or before ``on``.
 
     ``roll_calls`` holds ``(meeting date, parsed roster rows)``; rows from one date are one
     meeting. Returns ``None`` when there is no list or too few recent meetings to judge.
+    ``departed`` (see :func:`departed_members`) names people a source says have since left: one is
+    not missing from the list unless they attend after the handover.
     """
     names = [name for name in listed if surname_key(name)]
     listed_keys = {surname_key(name) for name in names}
@@ -216,7 +221,14 @@ def compare_roll_calls(
             sorted(
                 spelled[key]
                 for key, days in attended.items()
-                if key not in listed_keys and len(days) >= ROLL_CALL_MIN_ATTENDED and days & newest
+                if key not in listed_keys
+                and len(days) >= ROLL_CALL_MIN_ATTENDED
+                and days & newest
+                and not (
+                    departed
+                    and key in departed
+                    and max(days) <= departed[key] + timedelta(days=DEPARTURE_GRACE_DAYS)
+                )
             )
         ),
         unnamed=tuple(sorted({name for name in names if surname_key(name) not in named})),
@@ -1030,6 +1042,38 @@ def _merge_canonical(
     return sorted(members, key=lambda member: _name_key(member.full_name))
 
 
+def departed_members(claims: Iterable[MembershipClaim], *, on: date) -> dict[str, date]:
+    """Surname key -> the last day a source still listed someone it has since dropped.
+
+    Takes one body's claims. A term source says so with a past end date; a page or snapshot
+    source by leaving out of its newest snapshot a name an earlier one held.
+    """
+    departed: dict[str, date] = {}
+    snapshots: dict[str, dict[str, date]] = {}
+
+    def left(key: str, day: date) -> None:
+        if key and (key not in departed or day > departed[key]):
+            departed[key] = day
+
+    for claim in claims:
+        if claim.source_kind in _TERM_SOURCE_KINDS:
+            if claim.end_date is not None and claim.end_date < on:
+                left(surname_key(claim.full_name), claim.end_date)
+        elif claim.source_kind in _SNAPSHOT_SOURCE_KINDS:
+            if claim.observed_on is None or claim.observed_on > on:
+                continue
+            seen = snapshots.setdefault(claim.source or claim.source_kind, {})
+            key = surname_key(claim.full_name)
+            if key and (key not in seen or claim.observed_on > seen[key]):
+                seen[key] = claim.observed_on
+    for seen in snapshots.values():
+        latest = max(seen.values(), default=None)
+        for key, day in seen.items():
+            if latest is not None and day < latest:
+                left(key, day)
+    return departed
+
+
 def query_members(
     state_dir: str | Path,
     city_slug: str,
@@ -1138,7 +1182,10 @@ def _roll_call_additions(
             {"name": claim.full_name, "status": claim.status}
         )
     comparison = compare_roll_calls(
-        [claim.full_name for claim in selected], meetings.items(), on=day
+        [claim.full_name for claim in selected],
+        meetings.items(),
+        on=day,
+        departed=departed_members(claims, on=day),
     )
     if comparison is None:
         return []
