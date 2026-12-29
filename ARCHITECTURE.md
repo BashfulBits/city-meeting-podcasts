@@ -559,8 +559,9 @@ policies and completed artifacts are unchanged.
 
 A provider `rpm` is one minute allowance shared by all of the provider's routes: the v2 Worker
 sums their live RPM windows at claim time (`providerMinuteReadyAt`, margin
-`request_start_margin_seconds`), since BeatAPI allows one successful call a minute per account
-whichever model is asked.
+`request_start_margin_seconds`), since BeatAPI's limit is per account,
+whichever model is asked. A provider with `rpm_counted_from: completion` (the second BeatAPI
+account) has its minute counted from the end of its last successful call, not from the start.
 Provider-wide RPD pools use one provider ledger across all routes. OpenRouter's free models share
 1,000 requests/day after the qualifying credit purchase; OrcaRouter shares 800/day. The Perplexity
 decisions route retains the `openrouter` provider identity and overrides its API Gateway endpoint,

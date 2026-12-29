@@ -9907,6 +9907,12 @@ export class LLMSchedulerDO extends DurableObjectBase {
         }
         const packedRoutes = this._packed();
         const rolling = quotaAccountingMode(catalogRoute) === "rolling";
+        // A provider that counts its minute from the END of a successful call (BeatAPI): move the
+        // route's RPM window there and fill it. Zero leaves the claim-time window alone.
+        const completedAt = pending.completedAt;
+        const minuteCount = completedAt
+          ? Number(this._dispatchLimits()?.providers?.[catalogRoute.provider]?.rpm) || 1
+          : 0;
         if (packedRoutes) {
           const row = packedRoutes.routes[routeId];
           if (row) {
@@ -9929,6 +9935,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
               input_window_json: rolling ? inputWindowJson : row.input_window_json,
               input_accepted_at: raiseAccepted ? now : row.input_accepted_at,
               input_accepted_max: raiseAccepted ? pending.maxObservedInput : row.input_accepted_max,
+              ...(completedAt > (row.rpm_window_start || 0)
+                ? { rpm_window_start: completedAt, rpm_count: minuteCount } : {}),
             });
             packedRoutes.markDirty("routes");
           }
@@ -9954,7 +9962,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
                ELSE input_accepted_at END,
              input_accepted_max = CASE
                WHEN ? > 0 AND (? > input_accepted_max OR ? - input_accepted_at > ?) THEN ?
-               ELSE input_accepted_max END
+               ELSE input_accepted_max END,
+             rpm_count = CASE WHEN ? > COALESCE(rpm_window_start, 0) THEN ? ELSE rpm_count END,
+             rpm_window_start = CASE
+               WHEN ? > COALESCE(rpm_window_start, 0) THEN ? ELSE rpm_window_start END
            WHERE route_id = ?`,
           pending.reservation,
           pending.settledUsage,
@@ -9971,6 +9982,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
           pending.maxObservedInput, pending.maxObservedInput, now, LEARNED_CEILING_TTL_MS / 2, now,
           pending.maxObservedInput, pending.maxObservedInput, now, LEARNED_CEILING_TTL_MS / 2,
           pending.maxObservedInput,
+          completedAt, minuteCount, completedAt, completedAt,
           routeId
         );
       };
@@ -10555,7 +10567,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
             if (!pending) {
               pending = { reservation: 0, settledUsage: 0, budgetDelta: 0,
                 windowDeltas: new Map(), dailyDelta: 0, maxObservedInput: 0,
-                inputSettlements: [] };
+                completedAt: 0, inputSettlements: [] };
               pendingSuccess.set(job.lease_route_id, pending);
             }
             if (quotaAccountingMode(catalogRoute) === "rolling") {
@@ -10566,6 +10578,11 @@ export class LLMSchedulerDO extends DurableObjectBase {
             pending.budgetDelta += delta;
             pending.dailyDelta += observedTotal != null ? reservation - observedTotal : 0;
             pending.lastStatus = result.provider_status_code ?? 200;
+            const providerCfg = this._dispatchLimits()?.providers?.[catalogRoute?.provider];
+            if (providerCfg?.rpm_counted_from === "completion") {
+              const endedAt = Number.isFinite(result.actual_end_at) ? result.actual_end_at : now;
+              pending.completedAt = Math.max(pending.completedAt, Math.min(endedAt, now));
+            }
             pending.maxObservedInput = Math.max(
               pending.maxObservedInput,
               Number(result.observed_input_tokens) || 0

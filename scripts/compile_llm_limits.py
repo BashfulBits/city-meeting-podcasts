@@ -590,6 +590,7 @@ _WORKER_ROUTE_FIELDS = (
     "quota_accounting",
     "concurrency",
     "request_start_margin_seconds",
+    "rpm_counted_from",
     "tpm_window_margin_seconds",
     "free",
     "input_per_token",
@@ -649,6 +650,7 @@ _WORKER_PROVIDER_FIELDS = (
     "rpm",
     # Margin on the provider's shared minute window (pacing.js providerMinuteReadyAt).
     "request_start_margin_seconds",
+    "rpm_counted_from",
     "tpm",
     # A daily request pool shared by EVERY route of the provider (see `_validate_provider_rpd`).
     "rpd",

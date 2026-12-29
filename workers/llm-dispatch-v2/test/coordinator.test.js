@@ -5673,3 +5673,48 @@ test("claim holds a provider's rpm across its routes, not just per route", async
   assert.equal(third.jobs.length, 1);
   assert.notEqual(third.jobs[0].id, first.jobs[0].id);
 });
+
+test("a provider counting from completion holds its minute from the end of a success", async t => {
+  const route = (id) => ({
+    route_id: `acme-${id}`, model: `acme/${id}`, provider: "acme", upstream_model: id, rpm: 1,
+    free: true,
+    input_context_limit: 64000, output_context_limit: 4096,
+  });
+  const catalog = {
+    model_aliases: {},
+    model_routes_map: { "acme/a": ["acme-a"], "acme/b": ["acme-b"] },
+    routes_by_id: { "acme-a": route("a"), "acme-b": route("b") },
+    providers: {
+      acme: { rpm: 1, rpm_counted_from: "completion", request_start_margin_seconds: 0.5 },
+    },
+  };
+  const clock = { value: Date.UTC(2026, 10, 12, 12) };
+  t.mock.method(Date, "now", () => clock.value);
+  const { coordinator } = makeCoordinator({
+    MAX_JOBS_PER_UTC_DAY: "100", DISPATCH_LIMITS_OVERRIDE: catalog,
+    ESTIMATED_CALL_DURATION_CEILING_SECONDS: "5",
+  });
+  await coordinator.enqueueBatch(["a", "b"].map((id) => ({
+    id, idempotency_key: id, request_digest: id,
+    policy_json: JSON.stringify({ allowed_models: [`acme/${id}`] }), prompt_family: "tags",
+    input_token_estimate: 100, max_output_token_estimate: 50, payload_key: `payloads/${id}.json`,
+  })));
+  const first = await coordinator.claimDispatchWindow(clock.value, 25);
+  assert.equal(first.jobs.length, 1);
+  const [job] = first.jobs;
+  const started = clock.value;
+  clock.value += 90_000;
+  await coordinator.completeBatch(first.bundle_id, first.execution_token, [{
+    job_id: job.id, lease_token: job.lease_token, attempt_id: "att-long", planned_at: started,
+    actual_start_at: started, actual_end_at: started + 90_000, outcome: "success",
+    provider_status_code: 200, result_key: "results/long.json",
+    observed_input_tokens: 10, observed_output_tokens: 10,
+  }]);
+  clock.value += 30_000; // 120 s after the start (a start-based minute is over), 30 s after the end
+  const second = await coordinator.claimDispatchWindow(clock.value, 25);
+  assert.equal(second.jobs?.length ?? 0, 0);
+  assert.equal(second.claim_reason, "route_capacity");
+  clock.value += 31_000;
+  const third = await coordinator.claimDispatchWindow(clock.value, 25);
+  assert.equal(third.jobs.length, 1);
+});

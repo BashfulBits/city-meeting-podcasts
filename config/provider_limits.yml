@@ -243,7 +243,7 @@ providers:
     # Second BeatAPI free account (2026-10-16, key BEATAPI_API_KEY_SECONDARY). The free limit is
     # per account (1 successful call/min, single-flight), and the Worker scopes provider-level
     # rpm/concurrency by provider NAME, so the second account is a separate provider block with the
-    # same base URL, gateway slug and limits as `beatapi` above (read its comments for the
+    # same base URL and gateway slug as `beatapi` above; read its comments for the
     # measurements). It carries the five chat routes only: JEV (`beatapi_jev_1_13_free`) stays on
     # the primary account because its route id is pinned by the judge and remedy code. Do not top up.
     # Streamed 2026-11-02: BeatAPI's Cloudflare edge ends a non-streaming call at ~125 s with a 524
@@ -261,6 +261,10 @@ providers:
     ai_gateway_chat_path: /chat/completions
     reset_timezone: UTC
     rpm: 1
+    # This account is still 1/min (re-measured 2026-12-29, per key: the primary's calls do not
+    # count against it), and its minute runs from the END of the last successful call: after a
+    # 105 s call, a call 50 s after it ended was refused and one 62 s after was accepted.
+    rpm_counted_from: completion
     request_start_margin_seconds: 0.5
     concurrency: 1
     structured_output_method: prompt_only
