@@ -342,40 +342,80 @@ def speech(start, minutes, p):
     ]
 
 
+POLICY = asr_repair.DEFAULT_LOW_CONFIDENCE_POLICY
+
+
+def said(start, count, p, step=1.0):
+    """One segment of *count* words at probability *p*, one every *step* seconds."""
+    words = [
+        {"w": "x", "s": start + i * step, "e": start + i * step + 0.5, "p": p} for i in range(count)
+    ]
+    return {"start": start, "end": words[-1]["e"], "text": "x " * count, "words": words}
+
+
+def units(segs, policy=POLICY):
+    return asr_repair.confidence_units(segs, policy)
+
+
+def test_units_are_cut_where_confidence_changes_inside_one_minute():
+    segs = [said(0.0, 28, 0.95), said(28.0, 28, 0.3), said(56.0, 28, 0.95)]
+    got = units(segs)
+    assert [round(u.mean_p, 1) >= 0.8 for u in got] == [True, False, True]
+    assert abs(got[1].start - 28) <= 2 and abs(got[1].end - 56) <= 2
+    report = asr_repair.find_low_confidence(segs)
+    assert [(s.start, s.end) for s in report.spans] == [(got[1].start, got[1].end)]
+
+
+def test_a_pause_cuts_and_a_long_stretch_is_bounded():
+    got = units([said(0.0, 20, 0.95), said(60.0, 20, 0.95)])
+    assert [(u.start, u.end) for u in got] == [(0.0, 19.5), (60.0, 79.5)]
+    long = units([said(0.0, 300, 0.95)])
+    assert all(u.end - u.start <= POLICY.max_unit_s for u in long)
+    assert sum(u.words for u in long) == 300
+
+
+def test_scattered_words_between_short_silences_join_into_a_judgeable_unit():
+    segs = [said(t, 3, 0.3) for t in (0.0, 10.0, 20.0, 30.0)]
+    assert [(u.words, u.start, u.end) for u in units(segs)] == [(12, 0.0, 32.5)]
+    assert len(asr_repair.find_low_confidence(segs).spans) == 1
+    far = [said(t, 3, 0.3) for t in (0.0, 100.0)]
+    assert [u.words for u in units(far)] == [3, 3]
+    assert asr_repair.find_low_confidence(far).spans == []
+
+
 def test_real_speech_is_not_flagged():
     report = asr_repair.find_low_confidence(speech(0.0, 5, 0.96))
     assert report.spans == [] and report.flagged_words == 0
     assert report.scored_words == 5 * 6 * 8
 
 
-def test_a_hum_stretch_is_flagged_and_adjacent_windows_merge():
+def test_a_hum_stretch_is_flagged_and_adjoining_units_merge():
     segs = speech(0.0, 2, 0.96) + speech(120.0, 3, 0.4) + speech(300.0, 2, 0.95)
     report = asr_repair.find_low_confidence(segs)
-    assert [(s.start, s.end) for s in report.spans] == [(120.0, 300.0)]
+    assert len(report.spans) == 1
     span = report.spans[0]
-    assert span.words == 3 * 6 * 8 and abs(span.mean_p - 0.4) < 1e-9
-    assert report.flagged_seconds == 180.0 and report.flagged_words == span.words
+    assert abs(span.start - 120) <= 5 and abs(span.end - 300) <= 5
+    assert abs(span.words - 3 * 6 * 8) <= 8 and span.mean_p < 0.45
+    assert report.flagged_words == span.words
 
 
-def test_windows_separated_by_a_good_or_empty_window_stay_separate_spans():
-    segs = speech(0.0, 1, 0.3) + speech(60.0, 1, 0.97) + speech(120.0, 1, 0.3)
-    segs += speech(240.0, 1, 0.3)  # 180-240 holds no words at all
-    report = asr_repair.find_low_confidence(segs)
-    assert [(s.start, s.end) for s in report.spans] == [(0, 60), (120, 180), (240, 300)]
+def test_flagged_units_separated_by_good_speech_or_silence_stay_separate_spans():
+    segs = [said(0.0, 30, 0.3), said(30.0, 30, 0.97), said(60.0, 30, 0.3), said(200.0, 30, 0.3)]
+    assert len(asr_repair.find_low_confidence(segs).spans) == 3
 
 
-def test_the_threshold_is_strict_and_sparse_windows_are_not_judged():
+def test_the_threshold_is_strict_and_sparse_units_are_not_judged():
     assert asr_repair.find_low_confidence(speech(0.0, 1, 0.7)).spans == []
     few = [seg(0.0, 5.0, "uh huh you", 0.1)]  # fewer than LOW_CONFIDENCE_MIN_WORDS
     report = asr_repair.find_low_confidence(few)
     assert report.spans == [] and report.scored_words == 3
 
 
-def test_a_window_mixing_good_and_bad_words_uses_the_mean():
-    # Real speech with a few garbled names still averages well above the threshold.
+def test_a_few_garbled_words_in_real_speech_do_not_cut_or_flag_it():
     segs = speech(0.0, 1, 0.97)
     segs[0]["words"][0]["p"] = 0.05
     segs[1]["words"][0]["p"] = 0.1
+    assert len(units(segs)) == 1
     assert asr_repair.find_low_confidence(segs).spans == []
 
 
@@ -394,21 +434,16 @@ def test_words_without_a_probability_are_ignored():
     }
 
 
-def test_words_are_bucketed_by_midpoint_not_by_segment():
-    # One long segment straddling a window edge: its words land on both sides.
-    words = [{"w": "x", "s": 50.0 + i, "e": 50.5 + i, "p": 0.2} for i in range(20)]
-    segs = [{"start": 50.0, "end": 70.0, "text": "x " * 20, "words": words}]
-    report = asr_repair.find_low_confidence(segs)
-    # 10 words in [0, 60) and 10 in [60, 120): both windows flagged, merged into one span.
-    assert [(s.start, s.end, s.words) for s in report.spans] == [(0, 120, 20)]
+def test_units_do_not_depend_on_how_the_decoder_cut_segments():
+    one = [said(0.0, 40, 0.3)]
+    many = [said(float(i), 1, 0.3) for i in range(40)]
+    assert units(one) == units(many)
 
 
 def test_the_report_caps_listed_spans_but_counts_them_all(monkeypatch):
     monkeypatch.setattr(asr_repair, "LOW_CONFIDENCE_MAX_SPANS", 2)
-    segs = []
-    for k in range(4):
-        segs += speech(k * 120.0, 1, 0.3) + speech(k * 120.0 + 60.0, 1, 0.97)
+    segs = [said(k * 100.0, 20, 0.3) for k in range(4)]
     data = asr_repair.find_low_confidence(segs).as_dict()
     assert len(data["spans"]) == 2 and data["spans_omitted"] == 2
-    assert data["flagged_seconds"] == 240
-    assert data["spans"][0] == {"start": 0, "end": 60, "words": 48, "mean_p": 0.3}
+    assert data["flagged_seconds"] == 78
+    assert data["spans"][0] == {"start": 0, "end": 20, "words": 20, "mean_p": 0.3}

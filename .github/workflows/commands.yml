@@ -674,11 +674,13 @@ jobs:
   asr-low-confidence-apply:
     # `/apply` on the weekly low-confidence audio review issue (GH#3215): records the ticked
     # hide/keep labels and opens or updates a threshold PR only when the labels are confident.
+    # A comment box can keep the line break after `/apply` (#3778), so that is accepted too.
     # Shares the weekly workflow's group so labels have one writer at a time.
     if: >-
       ${{ github.event_name == 'issue_comment' &&
         github.event.issue.pull_request == null &&
-        github.event.comment.body == '/apply' &&
+        (github.event.comment.body == '/apply' ||
+          contains(fromJSON('["/apply\n","/apply\r\n"]'), github.event.comment.body)) &&
         github.event.issue.user.login == 'github-actions[bot]' &&
         contains(github.event.issue.body, '<!-- citypods:asr-low-confidence v=1 -->') &&
         contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) }}

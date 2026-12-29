@@ -131,9 +131,7 @@ def propose(
 
 
 def _summary(changed: int, decided: int, problems: list, s: lcr.Suggestion, pr: str) -> str:
-    lines = [
-        f"Recorded {decided} segment decision(s); {changed} labelled minute(s) new or changed."
-    ]
+    lines = [f"Recorded {decided} clip decision(s); {changed} label(s) new or changed."]
     lines += [f"- {p}" for p in problems]
     lines.append("")
     lines.append(f"**Calibration:** {s.status()}")
@@ -247,7 +245,7 @@ def cmd_weekly(args) -> int:
         (out_dir / "issue.md").write_text(body)
         (out_dir / "title.txt").write_text(f"Low-confidence audio review {week}\n")
     print(summary)
-    print(f"{len(segments)} segment(s) packaged for {week}")
+    print(f"{len(segments)} clip(s) packaged for {week}")
     return 0
 
 
