@@ -615,3 +615,51 @@ def test_a_record_shared_by_several_feeds_is_read_once_under_its_own_body(tmp_pa
     found = [(city.slug, ep.body) for city, ep in cli._episodes({}, tmp_path, "config")]
 
     assert found == [("council", "City Council"), ("all", "Library Board")]
+
+
+def test_hydrate_keeps_the_picked_order_and_drops_a_claim_that_is_gone():
+    city = SimpleNamespace(slug="dallas-tx")
+    spec = SimpleNamespace(subjects=lambda ep: [SimpleNamespace(subject_id=ep.uid + "-s")])
+    light = [
+        audit.Candidate(name, "tag", city.slug, None, None, None, spec, 1.0, (), frozenset())
+        for name in ("second", "gone", "first")
+    ]
+    where = {
+        "second": (city.slug, "b", "b-s"),
+        "gone": (city.slug, "a", "no-longer-there"),
+        "first": (city.slug, "a", "a-s"),
+    }
+    pairs = [(city, SimpleNamespace(uid=uid)) for uid in ("a", "b")]
+
+    found, cities = cli._hydrate(light, where, pairs)
+
+    assert [(c.item_id, c.episode.uid) for c in found] == [("second", "b"), ("first", "a")]
+    assert cities == {city.slug: city}
+
+
+def test_package_replaces_picks_without_evidence_from_a_later_group(layout, tmp_path, monkeypatch):
+    episodes = []
+    for index in range(30):
+        ep, _subject = _judged(f"e{index}", anchor=0.9, sibling=False)
+        ep.transcript_key, ep.transcript_format, ep.title = "t.vtt", "vtt", "Council"
+        episodes.append(ep)
+    city = SimpleNamespace(slug="dallas-tx")
+    monkeypatch.setattr(cli, "_episodes", lambda *a: iter([(city, ep) for ep in episodes]))
+    monkeypatch.setattr(cli, "_SPARES", 1)
+    monkeypatch.setattr(audit, "weekly_item_count", lambda **_k: 2)
+    monkeypatch.setattr("citypods.stages._read_storage_bytes", lambda s, k: _vtt(_segments()))
+    monkeypatch.setattr("citypods.judging.texts.tag_definitions", lambda: {"zoning-reform": "x"})
+    asked = []
+
+    def evidence(spec, subject, texts):
+        asked.append(subject.subject_id)
+        return None if len(asked) <= 3 else ("T1", SimpleNamespace(text="t", digest="d"))
+
+    monkeypatch.setattr("citypods.judging.runner._largest_tier_evidence", evidence)
+    monkeypatch.setattr(audit, "render_child", lambda *a, **k: "body")
+    out = tmp_path / "out"
+
+    assert cli.package(SimpleNamespace(out_dir=str(out), config_dir="config")) == 0
+
+    assert len(json.loads((out / "review-batch.json").read_text())["children"]) == 2
+    assert len(asked) == len(set(asked)) == 5
