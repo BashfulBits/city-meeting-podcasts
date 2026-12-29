@@ -257,7 +257,10 @@ non-empty), using persisted records even when no live audio probe is available.
   not among the current members its `membership_sources` list. A name counts when present in 2 of
   the newest 8 meetings, one of them among the newest 2, with at least 4 meetings in the last 180
   days; a roster naming nobody listed is ignored. Skipped when any source for the city returns no
-  rows. Listed members named in no roll call are shown in the message but never file on their own.
+  rows. Listed members named in no roll call are shown in the message but never file on their own. With #3782 a
+  member is not missing if their source shows them gone and they attend no more than 14 days after
+  that (the handover): a term that has ended, or a name a page has since dropped. A departure
+  applies only to the body left. `query_members` applies the same rule before adding attendees.
 - **`embedded-chapter-sync`** is covered in §3.3 because it is also an artifact-consistency check.
 
 ### 3.5 City meetings-page checks
@@ -439,6 +442,8 @@ re-dispatch. `/remedy` checks live repository write permission, requires the
   adds `--persist-timeline-integrity` plus the repair flags; `--timeline-diagnostics` is added for
   either diagnostic request or repair. With #3470 every run also passes `--enclosure-budget 200`. The diagnostic artifact is uploaded as
   `timeline-audio-integrity`.
+- **`prune-state-cache.yml`** (#3783): every six hours, deletes all but the newest `build-state`
+  cache on `main`, so it does not push other workflows' caches out.
 - **`commands.yml`**: `issue_comment`-driven jobs validate `/stale` lifecycle commands and `/remedy`
   (both re-check live repository permission, not just comment association), and handle remedy
   feedback commands.
@@ -492,11 +497,26 @@ in that day's entry below.
 
 | Added | Follow-on | How to check | Done when |
 |---|---|---|---|
-| 2026-12-28 | Confirm the audit is faster (#3746); runs took 99–115 min before | Read the `audit timing:` lines and total time of the first `audit.yml` run after the merge | The time is recorded here; if still long, the slowest phase has its own fix |
-| 2026-12-28 | Confirm the absent archive files stop reading as `rate_limited` (#3763): 12 San Antonio and 8 Fort Worth recordings | After `Audio` runs, read their records. San Antonio retries within days, Fort Worth at its monthly retry. Not yet run in production | All 20 are recorded as gone and #2781 no longer counts them |
-| 2026-12-28 | Find why classification jobs stall. #3760 only stops two stalls from using up the remedy run | Run 52015876224 had two 10-minute `InteractiveTimeout`s; check later remedy runs for more | The cause is found, or later runs show no timeouts |
-| 2026-12-28 | Confirm the Actions cache has room again (#3759) | `gh api repos/BashfulBits/city-meeting-podcasts/actions/cache/usage`, a few days after the merge | Usage stays clear of the 10 GB cap |
-| 2026-12-28 | 37 Austin 2008–09 recordings: the publisher's video pages return HTTP 500. Already settled; offer the maintainer a report to send the publisher | Open a `austintx.new.swagit.com/videos/<id>` page from the records | The maintainer has sent the report or declined |
+| 2026-12-28 | Confirm the absent archive files stop reading as `rate_limited` (#3763): 12 San Antonio and 8 Fort Worth recordings | Read their records. On 2026-12-29 none had been tried since the merge. San Antonio is due about 2026-12-30, Fort Worth about 2027-01-27 | All 20 are recorded as gone |
+| 2026-12-28 | Find why classification jobs stall. #3760 only stops two stalls from using up the remedy run | Run 52015876224 had two 10-minute `InteractiveTimeout`s. The one remedy run by 2026-12-29 found no unmatched label, so classify did not run | The cause is found, or later classify runs show no timeouts |
+| 2026-12-29 | Confirm the Actions cache stays under its cap (#3783) | `gh api repos/BashfulBits/city-meeting-podcasts/actions/cache/usage`, a day after the merge | Usage stays clear of the 10 GB cap |
+| 2026-12-29 | 37 Austin 2008–09 recordings: video ids 45360–45396 on `austintx.new.swagit.com` return HTTP 500. Already settled. The maintainer has a to-do to send the publisher a report or decline | Open one of those pages | The report is sent or declined |
+
+### 2026-12-29 (no open ticket)
+
+Both tickets open on 2026-12-28 (#2781, #3755) closed on that evening's audit (run 52402546525).
+The PRs in this section were open when written.
+
+| Found by | Root cause | Outcome |
+|---|---|---|
+| The audit holding `roster-mismatch` for Pflugerville | Legistar was right: two council terms ended (11-20 and 12-23) after the newest roll call (11-17). The check compared today's list with older minutes, so each election would file a ticket. `query_members` also added both people back into the speaker-naming roster | #3782: a member the source shows as departed is not missing |
+| The cache follow-on | #3759's six-hour key still saved up to 7 GB a day; usage was 10.86 GB | #3783 deletes all but the newest `build-state` cache |
+
+**The audit is fast again** (#3746): 35 minutes, down from 99–115 (feed checks 1720s, cross-source
+and enclosure checks 155s).
+
+**Rule for roster checks:** minutes are older than the list they are compared with. Attendance only
+shows a list is stale if it postdates what the source says about that person.
 
 ### 2026-12-28, third pass (the second pass's unfinished items)
 
