@@ -117,7 +117,11 @@ def test_labelled_windows_and_replaced_transcripts_are_skipped():
     cat.add("a", (0.3, 0.96))
     cat.add("b", (0.3, 0.96))
     key_a = cat.records["src"]["a"]["transcript"]["key"]
-    labels = {"labels": {lcr.clip_id("src", "a", key_a, 0.0, 55.0): {"hide": True, "mean_p": 0.3}}}
+    labels = {
+        "labels": {
+            lcr.clip_id("src", "a", key_a, POLICY.cut, 0.0, 55.0): {"hide": True, "mean_p": 0.3}
+        }
+    }
     cat.records["src"]["b"]["transcript"]["key"] = "transcripts/b-asr-new.vtt"  # replaced
     assert cat.select(labels=labels) == []
 
@@ -545,7 +549,14 @@ def test_a_new_threshold_keeps_the_clips_and_a_new_cut_does_not():
 
     first = pick(POLICY)
     assert pick(asr_repair.LowConfidencePolicy(max_mean_p=0.8)).id == first.id
-    assert pick(asr_repair.LowConfidencePolicy(min_unit_s=20)).id != first.id
+    for recut in (
+        asr_repair.LowConfidencePolicy(min_unit_s=20),
+        asr_repair.LowConfidencePolicy(min_words=12),
+    ):
+        assert pick(recut).id != first.id
+        assert lcr.clip_id("s", "u", "k", recut.cut, 0, 9) != lcr.clip_id(
+            "s", "u", "k", POLICY.cut, 0, 9
+        )
 
 
 def test_the_weekly_run_and_apply_share_one_concurrency_group():

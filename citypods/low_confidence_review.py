@@ -106,9 +106,10 @@ def save_labels(state_dir: Path, data: dict) -> None:
     _write(Path(state_dir) / LABELS_NAME, data)
 
 
-def clip_id(sk: str, uid: str, key: str, start: float, end: float) -> str:
-    """One unit of one transcript."""
-    return _id(sk, uid, key, f"{start:.2f}", f"{end:.2f}")
+def clip_id(sk: str, uid: str, key: str, cut: str, start: float, end: float) -> str:
+    """One unit of one transcript. The cut settings are part of it: the same times cut with other
+    settings are a new clip, which its old label neither covers nor hides from review."""
+    return _id(sk, uid, key, cut, f"{start:.2f}", f"{end:.2f}")
 
 
 # ── Selection ─────────────────────────────────────────────────────────────────
@@ -245,7 +246,7 @@ def select_segments(
             )
         )
         per_transcript[k] = per_transcript.get(k, 0) + 1
-        used.add(clip_id(sk, uid, key, unit.start, unit.end))
+        used.add(clip_id(sk, uid, key, policy.cut, unit.start, unit.end))
 
     def fill(kind: str, pool: list[str], target: int) -> None:
         for k in pool:
@@ -259,7 +260,7 @@ def select_segments(
             key = rec["transcript"]["key"]
 
             def cid(u, sk=sk, uid=uid, key=key):
-                return clip_id(sk, uid, key, u.start, u.end)
+                return clip_id(sk, uid, key, policy.cut, u.start, u.end)
 
             pick = _flagged_units if kind == "flagged" else _near_units
             for unit in pick(units, policy, labelled | used, cid):
@@ -417,7 +418,7 @@ def record_decisions(
     changed = 0
     for d in decisions:
         seg = review["segments"][d.segment_id]
-        cid = clip_id(seg["sk"], seg["uid"], seg["key"], seg["start"], seg["end"])
+        cid = clip_id(*(seg[k] for k in ("sk", "uid", "key", "cut", "start", "end")))
         old = labels["labels"].get(cid)
         if old and old.get("hide") == d.hide and old.get("mean_p") == seg["mean_p"]:
             continue

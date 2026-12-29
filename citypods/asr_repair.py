@@ -264,7 +264,8 @@ class LowConfidencePolicy:
     def cut(self) -> str:
         """What decides where units begin and end. Labels of another cut are not comparable."""
         settings = (self.pause_s, self.drop_p, self.recover_p, self.min_unit_s, self.max_unit_s)
-        return ":".join([LOW_CONFIDENCE_VERSION, *(repr(float(v)) for v in settings)])
+        floats = (repr(float(v)) for v in settings)
+        return ":".join([LOW_CONFIDENCE_VERSION, *floats, str(self.min_words)])
 
     @property
     def version(self) -> str:
@@ -274,7 +275,7 @@ class LowConfidencePolicy:
             return LOW_CONFIDENCE_VERSION
         # repr() is exact for floats: two thresholds that classify a unit differently never
         # share a version.
-        return f"{self.cut}:{self.max_mean_p!r}:{self.min_words}"
+        return f"{self.cut}:{self.max_mean_p!r}"
 
 
 DEFAULT_LOW_CONFIDENCE_POLICY = LowConfidencePolicy()
