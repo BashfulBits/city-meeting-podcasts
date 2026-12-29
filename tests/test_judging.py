@@ -770,7 +770,7 @@ def test_chat_judge_items_name_the_field_to_answer_and_list_choose_letters():
     assert [entry["answer_with"] for entry in sent] == ["verdict", "verdict", "level", "choice"]
     assert sent[3]["options"] == [letter for letter, _ in items[3].options]
     assert "options" not in sent[0] and "levels" not in sent[0]
-    assert sent[2]["levels"] == list(levels)
+    assert sent[2]["levels"] == [f"{n}: {text}" for n, text in enumerate(levels)]
     assert "answer_with" in ChatJudgeBackend.SYSTEM and "answer_with" in AdjudicatorBackend.SYSTEM
 
 

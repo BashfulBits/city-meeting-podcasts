@@ -1984,7 +1984,7 @@ per-pass parsed transcript cache retains eight episodes in memory and spills old
 private temporary storage; the existing quote-check read budget remains unchanged. 2% of
 subjects are also re-asked, worded differently, as stability probes. New chat packets request the
 typed `judge-answers-v5` reply contract: one list per value field (`checks`, `grades`, `picks`),
-each entry requiring its field, over items numbered `q1`, `q2` in the packet's order. A union of per-kind objects left Nemotron unable to answer `choose`,
+each entry requiring its field, over items numbered `q1`, `q2` in the packet's order, with grade levels sent with their numbers. A union of per-kind objects left Nemotron unable to answer `choose`,
 and one flat object with optional fields had it writing `verdict` for `grade` and `choose`
 (review/78 §9.1). An entry that fails its list's rules, or an id answered two ways, is dropped and
 asked again; the rest of the reply is kept. Historical v1 to v4 replies remain readable, and there
