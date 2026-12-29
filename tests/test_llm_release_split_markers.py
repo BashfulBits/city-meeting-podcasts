@@ -30,7 +30,7 @@ def test_release_resets_only_blocked_markers_another_route_could_fix():
     assert release(storage, apply=True)["released"] == 4
     after = release(storage)
     assert (after["eligible"], after["kept"]) == (0, 7)  # reset markers stay, no longer blocked
-    reset = json.loads(storage.get_bytes(deferred_failure_key("invalid")))
+    reset = json.loads(storage.get_bytes(deferred_failure_key("invalid"))[0])
     assert (reset["status"], reset["failure_count"]) == ("retryable", 0)
     # A new generation gives the resubmission its own Worker key.
     assert len(reset["retry_generation"]) == 32
