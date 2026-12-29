@@ -1559,7 +1559,7 @@ the provider's calendar day (`reset_timezone`, compiled onto every Worker route;
 | **`zai/glm-5.3-flash`** | ⚡ **Tier 3 (High-Throughput Frontier Reasoner)**<br>320B MoE (18B active) | OrcaRouter | 1,000k tokens | 10 RPM<br>800 Free RPD (one pool shared by all OrcaRouter free models) | Available in pool | Ultra-long context full-day hearings (1M tokens), high-reasoning moments judging & analysis |
 | **`zai/glm-4.7-flash`** | ⚡ **Tier 3 (Permanent Free MoE)**<br>Flash MoE | Z.AI (Zhipu AI) | 200k tokens | 15 RPM<br>500 Free RPD | Available in pool | Independent geo-redundant fallback for tagging, chaptering, and summarization |
 | **`gemini/gemini-3-flash-preview`** | 🚀 **Tier 4 (Flash Burst Pool)**<br>Flagship Flash | Google AI Studio (2x) | 1,000k tokens | Account-dependent | Excluded from high-volume R5 | Low-volume research only while account limits remain unsuitable |
-| **`gemini/gemini-3.6-flash` / `3.5-flash`** | 🚀 **Tier 4 (Flash Burst Pool)**<br>Flash Workhorses | Google AI Studio (2x) | 1,000k tokens | 10 RPM<br>40 Free RPD each | Direct fallback pool | Synchronous burst overflow for direct pipeline runs |
+| **`gemini/gemini-3.6-flash` / `3.8-flash`** | 🚀 **Tier 4 (Flash Burst Pool)**<br>Flash Workhorses | Google AI Studio (2x) | 1,000k tokens | 10 RPM<br>40 Free RPD each | Direct fallback pool | Synchronous burst overflow for direct pipeline runs |
 | **`deepseek/deepseek-v4-flash`** / **`-0731`** | 💰 **Tier 5 (Ultra Low-Cost Paid & Free)**<br>284B MoE (13B active), 0731 revision | SiliconFlow ($0.049/M) + DeepSeek Direct ($0.14/M, $0.0028 Cache) + NVIDIA build (Free) + OrcaRouter (Free) | 1,000k tokens | 10 Concurrency<br>(Pay-per-token + NVIDIA free route + OrcaRouter's one shared 800 Free RPD pool) | Direct paid / free fallback (off-peak routed) | Full-length meeting transcript summaries, agenda action item extraction, cost-capped overflow |
 | **`deepseek/deepseek-v4-pro`** | 💰 **Tier 5 (Frontier Paid)**<br>Pro MoE Flagship | DeepSeek Direct ($0.435/M) | 1,000k tokens | 5 Concurrency | Direct paid fallback | Deep reasoning evaluation benchmark runs |
 | **`openrouter/nvidia/nemotron-3-ultra-550b-a55b:free`** | 🏆 **Tier 1 (Frontier Open Free)**<br>550B MoE (55B active) | OpenRouter + Kilo + OpenCode (broker) + **NVIDIA build direct** | 1,000k tokens | Catalog quota; verify at runtime | **Agenda chapter extraction** (`llm_lanes["chapter-agenda"]`, NVIDIA-direct leg, `max_tokens=32768`) -- replaces `mistral/mistral-medium-latest` (blocked account-tier issue); 30-episode benchmark: 97% valid JSON, 87.4% precision (best of any model tested), see `scripts/research/agenda_chapters/audit_locator_crosswalk.py` | Elite reasoning verification and complex cross-examination validation. The NVIDIA-direct leg (added 2026-08-29) bypasses the broker hop after OpenRouter's free slot was observed returning 429/503 "no capacity" under load — see the `nvidia` provider block in `config/provider_limits.yml` for its self-imposed, unverified capacity caps |
@@ -1688,6 +1688,15 @@ retain their existing canonical IDs. A terminal disposition closes its issue; a 
 hold stays open. The publisher does not merge PRs or write feed configuration on main. No P3 calls
 or publication follow merely from these historical evaluation records; current two-route manual
 authorization is recorded separately below.
+
+The daily P3 pass records each generated recipe hash and, after processing current findings, sweeps
+pending P3 chat handles for vanished findings: remote v2 jobs are cancelled and records are
+discarded only for cancelled/not-found refs or synthetic deferred handles, while active recipes
+and in-flight jobs stay untouched. A completed report is also saved under
+`state/remedy/p3-ready/<hash(finding-id)>.json` with its exact finding evidence. Later daily runs
+merge stored ready rows back into the report and evidence bundle so the publisher still publishes
+them, and the publisher deletes each ready record only after the corresponding issue/PR outcome is
+recorded or the finding already has a current terminal P2 disposition.
 Four maintainer-approved JEV Worker observations on 2026-10-19 returned the pinned route and
 upstream identity, each in one attempt. This evaluation lane uses the Worker's DO queue, local handles/receipts
 and B2 payloads. An initial attempt to use the Python client's optional R2 registry failed after
@@ -1844,6 +1853,16 @@ answer cannot be replayed for a changed contract. The maintainer explicitly requ
 this same-run behavior on 2026-09-05 after the stale-cache/deferral incident: bounded synchronous
 work gives immediate findings at the cost of reporting unfinished batches when free quota is spent.
 No catalog audio/stage version changes or episode backfills are involved; only remedy is affected.
+
+When that bounded wait expires while the Worker job is still queued, `classify_unexpected_bodies`
+leaves a durable request under `state/remedy/interactive-recovery/<base-recipe-hash>.json` with
+the exact batch evidence, issue, apply flag and evidence digest. A scheduled
+`remedy-interactive-recovery.yml` pass checks whether the deferred registry already holds a
+completed `JobResult` (and no pending repair handle), then resumes the original script with
+`--batch-evidence` so the cached classification is reused through the same apply and PR flow.
+It processes one ready request per run, never submits a replacement model call while one is
+pending, and removes a request after a successful pass or a terminal invalid classification;
+expired requests are pruned after 14 days.
 
 The backend retries malformed structured replies once locally. Remedy additionally permits one
 bounded correction for missing decisions or invalid evidence references, within a two-minute batch
@@ -2221,7 +2240,9 @@ When implementing or tuning LLM pipeline verbs, select candidate models based on
   consolidated `unexpected-body` issue, dispatches `remedy-unexpected-bodies.yml` for it),
   `remedy-unexpected-bodies.yml` (classifies that issue's findings, applies what survives
   validation, and opens a PR; workflow_dispatch-only — see the trust-boundary note below for
-  why it does not also listen for `issues: opened`), `commands.yml` (the `/remedy`
+  why it does not also listen for `issues: opened`), `remedy-interactive-recovery.yml`
+  (hourly: resumes one timed-out interactive classification whose queued Worker result is ready),
+  `commands.yml` (the `/remedy`
   slash command that re-dispatches it for an issue that grew rows after its first pass),
   `contracts.yml` (weekly live endpoint contracts), `asr-bench.yml` (manual ASR benchmark), `audio-integrity.yml` (daily rotating,
   wall-clock-bounded audit of trusted content-addressed audio pointers — full catalog sweep

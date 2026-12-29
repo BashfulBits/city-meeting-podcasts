@@ -4801,6 +4801,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       const queuedCount = Number(scheduler.queued_job_count) || 0;
       const pendingByPurpose = new Map();
       const oldestByPurpose = new Map();
+      const lowestPriorityByPurpose = new Map();
       const modelsByPurpose = new Map();
       const unknownModelsByPurpose = new Map();
       const unroutableByPurpose = new Map();
@@ -4812,6 +4813,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
         if (cached.at && now - cached.at < PENDING_BREAKDOWN_MS) {
           for (const [p, c] of cached.pending) pendingByPurpose.set(p, c);
           for (const [p, at] of cached.oldest) oldestByPurpose.set(p, at);
+          for (const [p, priority] of cached.priority || []) {
+            lowestPriorityByPurpose.set(p, priority);
+          }
           for (const [p, models] of cached.models) modelsByPurpose.set(p, new Map(models));
           for (const [p, count] of cached.unknown) unknownModelsByPurpose.set(p, count);
           for (const [p, count] of cached.unroutable) unroutableByPurpose.set(p, count);
@@ -4823,11 +4827,19 @@ export class LLMSchedulerDO extends DurableObjectBase {
             // recorded queue_models ride along so the health report can age queued work and name
             // its required models without a second scan or a retained-history query.
             for (const row of sql.exec(
-              "SELECT purpose, queue_models, COUNT(*) AS pending, MIN(created_at) AS oldest " +
+              "SELECT purpose, queue_models, MIN(priority) AS lowest_priority, " +
+              "COUNT(*) AS pending, MIN(created_at) AS oldest " +
               "FROM jobs WHERE state = 'queued' GROUP BY purpose, queue_models"
             )) {
               const count = Number(row.pending) || 0;
               pendingByPurpose.set(row.purpose, (pendingByPurpose.get(row.purpose) || 0) + count);
+              const lowest = Number(row.lowest_priority);
+              if (Number.isFinite(lowest)) {
+                const previous = lowestPriorityByPurpose.get(row.purpose);
+                if (previous == null || lowest < previous) {
+                  lowestPriorityByPurpose.set(row.purpose, lowest);
+                }
+              }
               if (row.oldest != null) {
                 const oldest = Number(row.oldest);
                 const previous = oldestByPurpose.get(row.purpose);
@@ -4861,6 +4873,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
               count: queuedCount,
               pending: [...pendingByPurpose],
               oldest: [...oldestByPurpose],
+              priority: [...lowestPriorityByPurpose],
               models: [...modelsByPurpose].map(([p, counts]) => [p, [...counts]]),
               unknown: [...unknownModelsByPurpose],
               unroutable: [...unroutableByPurpose],
@@ -4918,6 +4931,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
           pending,
           oldest_pending_at: oldestPendingAt,
           oldest_pending_age_ms: oldestPendingAt == null ? null : Math.max(0, now - oldestPendingAt),
+          lowest_priority: lowestPriorityByPurpose.get(p) ?? null,
           queued_models: queuedModels,
           queued_models_unknown: unknownModelsByPurpose.get(p) || 0,
           queued_models_unroutable: unroutableByPurpose.get(p) || 0,
@@ -5597,6 +5611,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
         queued: Number(lane.pending) || 0,
         oldest_pending_at: lane.oldest_pending_at ?? null,
         oldest_pending_age_ms: lane.oldest_pending_age_ms ?? null,
+        lowest_priority: lane.lowest_priority ?? null,
+        category: lane.lowest_priority === 0 ? "interactive" : "batch",
         daily_quota: lane.daily_quota ?? null,
         percent_used: lane.percent_used ?? 0,
         models: (lane.queued_models || []).map((item) => {

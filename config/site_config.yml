@@ -15,7 +15,7 @@ city_request_form:
 # R12-only inference route. This is committed configuration, not a repository-wide LLM preference;
 # future summary/tag features may select different models without changing city discovery.
 city_discovery:
-  llm_model: "gemini/gemini-3.7-flash"
+  llm_model: "gemini/gemini-3.8-flash"
   llm_mode: "direct"  # direct | dispatch
 # Generated chapter records are persisted by the chapter lanes. Enabled 2026-12-03 by maintainer
 # decision (GH#2859) although the frozen provider-chapter validation gate has not passed: the
@@ -295,7 +295,7 @@ llm_lanes:
     # to review/58 §12.1 (no client-side per-pass counter): sized to the lane's own reservation,
     # not unbounded, and only the title lane needs it because its per-meeting recipe is cheap
     # enough to plan the whole catalogue at once.
-    max_dispatches_per_run: 694
+    max_dispatches_per_run: 695
   topic-tags:tagger:
     telemetry: {producer: tags, unit: episode, completion: consumed, scope: retained_catalog}
     # Primary recipe route is Gemini 3.5 Flash Lite (AA 11.7, 1000/day, unshared quota).
@@ -323,9 +323,7 @@ llm_lanes:
     backup_models:
       - "gemini/gemini-3.5-flash-lite"
       - "gemini/gemini-3.8-flash"
-      - "gemini/gemini-3.7-flash"
       - "gemini/gemini-3.6-flash"
-      - "gemini/gemini-3.5-flash"
     backup_after_attempts: 2
     # Reservation ratio (review/58 section 12.11) = the jobs/day reserved and tested in #2677.
     # One job per eligible meeting (council or P&Z with a transcript, 21%).
@@ -416,9 +414,7 @@ llm_lanes:
       - "gemini/gemini-helium"
       - "gemini/gemini-4-hydrogen"
       - "gemini/gemini-3.6-flash"
-      - "gemini/gemini-3.7-flash"
       - "gemini/gemini-3.8-flash"
-      - "gemini/gemini-3.5-flash"
     live: true
     # 50 of the 150 live jobs a day (remedy:p3 keeps its 100).
     reservation_ratio: 0.5
@@ -455,10 +451,8 @@ llm_lanes:
 llm_families:
   "typesafe/jev-1.13": typesafe
   "gemini/gemini-3.1-flash-lite": google
-  "gemini/gemini-3.5-flash": google
   "gemini/gemini-3.5-flash-lite": google
   "gemini/gemini-3.6-flash": google
-  "gemini/gemini-3.7-flash": google
   "gemini/gemini-3.8-flash": google
   "gemini/gemini-4-hydrogen": google
   "gemini/gemini-helium": google

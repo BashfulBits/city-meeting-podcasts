@@ -159,7 +159,7 @@ def test_the_lane_covers_both_callers_routes():
     assert INTERACTIVE_PURPOSE not in NON_DISPATCHING_PURPOSES
     models = set(lane_for(INTERACTIVE_PURPOSE).models)
     assert set(REMEDY_MODELS) <= models
-    assert set(discovery_allowed_models("gemini/gemini-3.7-flash")) <= models
+    assert set(discovery_allowed_models("gemini/gemini-3.8-flash")) <= models
 
 
 def test_the_configured_discovery_model_is_in_the_lane():

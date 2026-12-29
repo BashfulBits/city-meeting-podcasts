@@ -438,7 +438,7 @@ def test_upstream_capacity_429_retries_across_models_when_all_sibling_routes_cap
     policy = LLMRequestPolicy(
         allowed_models=(
             "gemini/gemini-3-flash-preview",
-            "gemini/gemini-3.5-flash",
+            "gemini/gemini-3.6-flash",
         )
     )
     result = backend.run_inference(job(content="meeting text", llm_policy=policy))
@@ -448,7 +448,7 @@ def test_upstream_capacity_429_retries_across_models_when_all_sibling_routes_cap
     assert attempted_models == [
         "gemini/gemini-3-flash-preview",
         "gemini/gemini-3-flash-preview",
-        # The 3.6 route also serves the 3.5 name, and sends its own upstream model.
+        # The fallback 3.6 model's primary route sends its own upstream model.
         "gemini/gemini-3.6-flash",
     ]
 
@@ -1186,8 +1186,8 @@ def test_gemini_direct_gateway_url_matches_litellm_request(gateway_env):
     """LiteLLM's native Google AI Studio adapter must produce the exact gateway URL."""
     from litellm.llms.vertex_ai.gemini.vertex_and_google_ai_studio_gemini import VertexLLM
 
-    route = ROUTE_CANDIDATES["gemini/gemini-3.5-flash"][0]
-    backend, _ = _recording_backend("gemini/gemini-3.5-flash")
+    route = ROUTE_CANDIDATES["gemini/gemini-3.6-flash"][0]
+    backend, _ = _recording_backend("gemini/gemini-3.6-flash")
     api_base, _ = backend._resolve_api_base_and_headers(route, direct=True)
 
     auth, url = VertexLLM()._get_token_and_url(
@@ -1347,7 +1347,7 @@ def test_immediate_direct_ignores_poisoned_cache_and_never_persists_results():
 
     backend = LiteLLMBackend(
         LLMBackendConfig(
-            model="gemini/gemini-3.5-flash",
+            model="gemini/gemini-3.6-flash",
             mode="dispatch",
             dispatch_v2_url="https://dispatch.example",
         ),
@@ -1362,7 +1362,7 @@ def test_immediate_direct_ignores_poisoned_cache_and_never_persists_results():
             num_retries=0,
             llm_policy=LLMRequestPolicy(
                 require_direct=True,
-                allowed_models=("gemini/gemini-3.5-flash",),
+                allowed_models=("gemini/gemini-3.6-flash",),
                 deadline_at=datetime.now(UTC) + timedelta(minutes=1),
             ),
         )
@@ -1377,7 +1377,7 @@ def test_immediate_direct_ignores_poisoned_cache_and_never_persists_results():
 
 def test_immediate_capacity_failure_never_leaves_a_sweep_job(monkeypatch):
     storage = MemStorage()
-    backend = LiteLLMBackend(LLMBackendConfig(model="gemini/gemini-3.5-flash"), storage=storage)
+    backend = LiteLLMBackend(LLMBackendConfig(model="gemini/gemini-3.6-flash"), storage=storage)
     monkeypatch.setattr(
         backend,
         "_run_policy_job_paced",
@@ -1435,7 +1435,7 @@ def test_immediate_schema_repair_is_local_and_never_persists_a_handle():
 
     storage = MemStorage()
     backend = LiteLLMBackend(
-        LLMBackendConfig(model="gemini/gemini-3.5-flash"), completion=completion, storage=storage
+        LLMBackendConfig(model="gemini/gemini-3.6-flash"), completion=completion, storage=storage
     )
     result = backend.run_immediate(
         job(
@@ -1443,7 +1443,7 @@ def test_immediate_schema_repair_is_local_and_never_persists_a_handle():
             structured_output="test-output",
             llm_policy=LLMRequestPolicy(
                 require_direct=True,
-                allowed_models=("gemini/gemini-3.5-flash",),
+                allowed_models=("gemini/gemini-3.6-flash",),
                 deadline_at=datetime.now(UTC) + timedelta(minutes=1),
             ),
         )
@@ -1578,7 +1578,7 @@ def test_a_rebuilt_deferred_job_keeps_its_lane_timeout_and_output_mode(monkeypat
     from citypods.compute.llm_policy import DeferredLLMRequest
 
     storage = MemStorage()
-    backend = LiteLLMBackend(LLMBackendConfig(model="gemini/gemini-3.5-flash"), storage=storage)
+    backend = LiteLLMBackend(LLMBackendConfig(model="gemini/gemini-3.6-flash"), storage=storage)
     seen = {}
 
     def fake_paced(job, policy, structured, messages):
@@ -1749,7 +1749,7 @@ def test_immediate_attempt_budget_bounds_schema_correction_and_records_count(lim
         return structured_response("not json" if len(calls) == 1 else '{"value":"fixed"}')
 
     backend = LiteLLMBackend(
-        LLMBackendConfig(model="gemini/gemini-3.5-flash"),
+        LLMBackendConfig(model="gemini/gemini-3.6-flash"),
         completion=completion,
         storage=MemStorage(),
     )
@@ -1760,7 +1760,7 @@ def test_immediate_attempt_budget_bounds_schema_correction_and_records_count(lim
         num_retries=7,
         llm_policy=LLMRequestPolicy(
             require_direct=True,
-            allowed_models=("gemini/gemini-3.5-flash",),
+            allowed_models=("gemini/gemini-3.6-flash",),
             deadline_at=datetime.now(UTC) + timedelta(seconds=10),
         ),
     )
@@ -1800,7 +1800,7 @@ def test_immediate_budget_is_shared_across_capacity_and_schema_retries():
         max_provider_attempts=2,
         llm_policy=LLMRequestPolicy(
             require_direct=True,
-            allowed_models=("gemini/gemini-3-flash-preview", "gemini/gemini-3.5-flash"),
+            allowed_models=("gemini/gemini-3-flash-preview", "gemini/gemini-3.6-flash"),
             deadline_at=datetime.now(UTC) + timedelta(seconds=10),
         ),
     )

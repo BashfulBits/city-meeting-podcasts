@@ -13,7 +13,6 @@ from citypods.compute.llm import LLMBackendConfig
 DISCOVERY_FALLBACK_MODELS = (
     "gemini/gemini-3.6-flash",
     "gemini/gemini-3.8-flash",
-    "gemini/gemini-3.5-flash",
 )
 
 

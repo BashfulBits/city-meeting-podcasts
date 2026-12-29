@@ -92,7 +92,6 @@ def test_discovery_allowed_models_are_vetted_and_keep_configured_model_first():
         "gemini/gemini-3-flash-preview",
         "gemini/gemini-3.6-flash",
         "gemini/gemini-3.8-flash",
-        "gemini/gemini-3.5-flash",
     )
     assert discovery_allowed_models("gemini/gemini-3.5-flash-lite")[0] == (
         "gemini/gemini-3.5-flash-lite"
@@ -106,7 +105,7 @@ def test_discovery_allowed_models_are_vetted_and_keep_configured_model_first():
 
 
 def test_discovery_models_are_free_direct_native_and_large_context():
-    for model in discovery_allowed_models("gemini/gemini-3.7-flash"):
+    for model in discovery_allowed_models("gemini/gemini-3.8-flash"):
         routes = ROUTE_CANDIDATES[model]
         assert routes
         assert all(route.free for route in routes)

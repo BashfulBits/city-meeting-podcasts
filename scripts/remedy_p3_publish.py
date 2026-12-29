@@ -32,7 +32,13 @@ from citypods.remedy_actions import _p3_generated_section
 from citypods.remedy_evaluation import RemedyConfig, config_fingerprint
 from citypods.remedy_ledger import REMEDY_LEASE_KEY, decision_id, load_decisions
 from citypods.remedy_p3_publication import validated_p3_plan
-from citypods.remedy_p3_runner import admitted_p3_models, p3_enabled, stable_finding_id
+from citypods.remedy_p3_runner import (
+    admitted_p3_models,
+    delete_ready_report,
+    p3_enabled,
+    ready_report_version,
+    stable_finding_id,
+)
 from citypods.remedy_policy import canonical_hash
 from citypods.remedy_queue import (
     Candidate,
@@ -351,6 +357,19 @@ def _publish_live(
     published: list[dict] = []
     failures: list[dict] = []
     unchanged: dict[str, dict] = {}
+    resolved_findings: set[str] = set()
+
+    def mark_resolved(decision_ids) -> None:
+        for identity in decision_ids:
+            meta = pr_meta.get(identity)
+            if isinstance(meta, dict) and isinstance(meta.get("finding_id"), str):
+                resolved_findings.add(meta["finding_id"])
+            issue = issue_meta.get(identity)
+            if isinstance(issue, tuple) and issue:
+                report = issue[0] if isinstance(issue[0], dict) else {}
+                finding_id = (report.get("decision") or {}).get("finding_id")
+                if isinstance(finding_id, str):
+                    resolved_findings.add(finding_id)
 
     def guarded(label: str, action) -> None:
         """One step's failure of any kind is recorded; it never stops the rest of the pass."""
@@ -364,6 +383,7 @@ def _publish_live(
         def reopen(item=item) -> None:
             github.reopen(item.artifact.kind, item.artifact.number)
             published.append({"type": "reopened", "url": item.artifact.url})
+            mark_resolved(item.artifact.decision_ids)
 
         guarded(f"reopen {item.artifact.url}", reopen)
     for item in plan.updates:
@@ -371,13 +391,11 @@ def _publish_live(
             if item.artifact.kind == "issue" and isinstance(issue_meta.get(identity), tuple):
                 p3_report, binding = issue_meta[identity]
 
-                def refresh(p3_report=p3_report, binding=binding) -> None:
-                    published.append(
-                        {
-                            "type": "issue_updated",
-                            "url": _reconcile_issue(p3_report, binding, dry_run=False),
-                        }
-                    )
+                def refresh(p3_report=p3_report, binding=binding, identity=identity) -> None:
+                    url = _reconcile_issue(p3_report, binding, dry_run=False)
+                    published.append({"type": "issue_updated", "url": url})
+                    if not str(url).startswith("deferred:"):
+                        mark_resolved([identity])
 
                 guarded(f"update {item.artifact.url}", refresh)
             elif item.artifact.kind == "pr":
@@ -392,6 +410,7 @@ def _publish_live(
                 entry["evidence_changed"] |= bool(
                     opened_with and current and opened_with.get("evidence_hash") != current
                 )
+                mark_resolved([identity])
     git = git or pub.Git(repo_root)
     if plan.prs:
         git.run("fetch", "origin", "main")
@@ -433,6 +452,7 @@ def _publish_live(
                 published.append(
                     {"type": "proposal_pr", "url": result.url, "created": result.created}
                 )
+                mark_resolved(unit.decision_ids)
 
             guarded(unit.branch, open_unit)
     finally:
@@ -443,12 +463,10 @@ def _publish_live(
             meta = issue_meta.get(planned.decision_id)
             if isinstance(meta, tuple):
                 p3_report, binding = meta
-                published.append(
-                    {
-                        "type": "manual_issue",
-                        "url": _reconcile_issue(p3_report, binding, dry_run=False),
-                    }
-                )
+                url = _reconcile_issue(p3_report, binding, dry_run=False)
+                published.append({"type": "manual_issue", "url": url})
+                if not str(url).startswith("deferred:"):
+                    mark_resolved([planned.decision_id])
             elif planned.decision_id in refinements:
                 tip = refinements[planned.decision_id]
                 body = pub.refinement_issue_body(
@@ -461,6 +479,7 @@ def _publish_live(
                 published.append(
                     {"type": "refinement_issue", "url": github.create_issue(title, body)}
                 )
+                mark_resolved([planned.decision_id])
 
         guarded(f"issue {planned.decision_id[:12]}", open_issue)
     status = (
@@ -478,6 +497,7 @@ def _publish_live(
         "deferred": deferred,
         "failures": failures,
         "unchanged": sorted(unchanged.values(), key=lambda row: row["url"]),
+        "resolved_finding_ids": sorted(resolved_findings),
         "publication_plan": report,
     }
 
@@ -857,6 +877,30 @@ def _publish_pr(plans, *, repo_root: Path, digest: str) -> str:
     return created.stdout.strip()
 
 
+def _consume_ready_reports(
+    storage, ready_rows, resolved: set[str], *, dry_run: bool = False
+) -> None:
+    """Delete durable ready records whose publication outcome is now committed."""
+    if dry_run:
+        return
+    rows = sorted(ready_rows, key=lambda row: row[0])
+    if not rows:
+        return
+    try:
+        with acquire(storage, owner="remedy-p3-publish", key=REMEDY_LEASE_KEY) as lease:
+            for key, finding_id, version in rows:
+                if finding_id not in resolved:
+                    continue
+                if not isinstance(version, str) or not version:
+                    continue
+                try:
+                    delete_ready_report(storage, key, expected_version=version, lease=lease)
+                except Exception:  # noqa: BLE001 -- retry cleanup on the next publish pass
+                    pass
+    except Exception:  # noqa: BLE001 -- cleanup contention defers deletion to the next pass
+        pass
+
+
 def publish(report_path: Path, evidence_path: Path, repo_root: Path, *, dry_run=False) -> dict:
     report_payload = _json(report_path)
     evidence_payload = _json(evidence_path)
@@ -884,6 +928,8 @@ def publish(report_path: Path, evidence_path: Path, repo_root: Path, *, dry_run=
     live = config.publication_mode == "live"
     pr_meta: dict[str, dict] = {}
     issue_meta: dict[str, object] = {}
+    ready_rows: list[tuple[str, str, str | None]] = []
+    terminal_resolved: set[str] = set()
     eligible_since, publication_plan_error = _eligibility(collected_at)
     findings_by_id = {}
     for source in sources:
@@ -898,6 +944,15 @@ def publish(report_path: Path, evidence_path: Path, repo_root: Path, *, dry_run=
         if not isinstance(p3_report, dict):
             continue
         decision = p3_report.get("decision") or {}
+        if isinstance(row.get("ready_key"), str):
+            version = row.get("ready_version")
+            if not isinstance(version, str):
+                version = ready_report_version(
+                    decision["finding_id"],
+                    decision.get("evidence_hash", ""),
+                    decision.get("policy_hash", ""),
+                )
+            ready_rows.append((row["ready_key"], decision["finding_id"], version))
         source, finding = findings_by_id[decision["finding_id"]]
         evidence = {**source, "unexpected_findings": [finding]}
         if decision.get("disposition") == "pr_candidate":
@@ -964,6 +1019,7 @@ def publish(report_path: Path, evidence_path: Path, repo_root: Path, *, dry_run=
                 if history is not None and history.diagnostics:
                     raise ValueError("P2 ledger history is damaged; refusing to publish issue")
                 if _terminal_disposition_is_current(history, binding):
+                    terminal_resolved.add(decision["finding_id"])
                     deferred.append(
                         {
                             "finding_id": decision["finding_id"],
@@ -984,7 +1040,7 @@ def publish(report_path: Path, evidence_path: Path, repo_root: Path, *, dry_run=
     if closed is not None:
         return closed
     if live:
-        return _publish_live(
+        result = _publish_live(
             config=config,
             candidates=candidates,
             pr_meta=pr_meta,
@@ -995,21 +1051,32 @@ def publish(report_path: Path, evidence_path: Path, repo_root: Path, *, dry_run=
             deferred=deferred,
             source_keys=candidate_sources | {source["source_key"] for source in sources},
         )
+        resolved = set(result.get("resolved_finding_ids", ())) | terminal_resolved
+        _consume_ready_reports(storage, ready_rows, resolved, dry_run=dry_run)
+        return result
     published = []
+    resolved = set(terminal_resolved)
     if plans:
         digest = _proposal_digest(plans)
         if dry_run:
             published.append({"type": "proposal_pr", "url": "dry-run", "count": len(plans)})
         else:
-            published.append(
-                {
-                    "type": "proposal_pr",
-                    "url": _publish_pr(plans, repo_root=repo_root, digest=digest),
-                }
-            )
+            url = _publish_pr(plans, repo_root=repo_root, digest=digest)
+            published.append({"type": "proposal_pr", "url": url})
+            if isinstance(url, str) and not url.startswith("no feed changes"):
+                resolved.update(
+                    finding_id
+                    for _plan, _paths, _context, finding_id, _evidence_hash in plans
+                    if isinstance(finding_id, str)
+                )
     for p3_report, binding in issue_rows:
         url = _reconcile_issue(p3_report, binding, dry_run=dry_run)
         published.append({"type": "manual_issue", "url": url})
+        if isinstance(url, str) and not url.startswith("deferred:"):
+            finding_id = (p3_report.get("decision") or {}).get("finding_id")
+            if isinstance(finding_id, str):
+                resolved.add(finding_id)
+    _consume_ready_reports(storage, ready_rows, resolved, dry_run=dry_run)
     status = "published" if published else "deferred" if deferred else "no_candidates"
     return {
         "status": status,

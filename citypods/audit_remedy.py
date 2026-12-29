@@ -1301,6 +1301,7 @@ def classify_unexpected_bodies(
     backend: LiteLLMBackend | None = None,
     deadline_minutes: float = 10,
     deadline_at: datetime | None = None,
+    recovery_context: dict[str, Any] | None = None,
 ) -> RemedyOutput:
     """Queued classification on the interactive lane; own a bounded corrective retry here.
 
@@ -1335,6 +1336,20 @@ def classify_unexpected_bodies(
             "content": REMEDY_TASK_PROMPT.format(evidence_json=json.dumps(compact, default=str)),
         }
     ]
+    recovery_key_value: str | None = None
+    if recovery_context is not None:
+        from citypods.remedy_interactive_recovery import save_recovery_request
+
+        try:
+            recovery_key_value = save_recovery_request(
+                storage,
+                evidence=evidence,
+                issue=recovery_context.get("issue"),
+                apply=bool(recovery_context.get("apply")),
+                digest=recovery_context.get("digest"),
+            )
+        except Exception:  # noqa: BLE001 -- recovery bookkeeping must not block classification
+            recovery_key_value = None
     if backend is None:
         backend = LiteLLMBackend(
             replace(
@@ -1372,8 +1387,25 @@ def classify_unexpected_bodies(
             resolved = _resolve_decisions(decisions, evidence, compact)
             resolved.model = result.model or "unknown"
             return resolved
+        except RemedyContextLimitError:
+            # A truncated reply is terminal for this evidence; retire its recovery request.
+            if recovery_key_value:
+                from citypods.remedy_interactive_recovery import delete_recovery_request
+
+                try:
+                    delete_recovery_request(storage, key=recovery_key_value)
+                except Exception:  # noqa: BLE001 -- a stale record is safe to expire later
+                    pass
+            raise
         except (ValidationError, ValueError, KeyError, IndexError, TypeError) as exc:
             if attempt:
+                if recovery_key_value:
+                    from citypods.remedy_interactive_recovery import delete_recovery_request
+
+                    try:
+                        delete_recovery_request(storage, key=recovery_key_value)
+                    except Exception:  # noqa: BLE001 -- a stale record is safe to retry later
+                        pass
                 raise
             # ValueError here is our fixed evidence-contract feedback, never provider text.
             feedback = (

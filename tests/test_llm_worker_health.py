@@ -33,6 +33,7 @@ def _report(*, findings: list[dict[str, Any]] | None = None) -> dict[str, Any]:
             "lanes": [
                 {
                     "purpose": "chapter-agenda",
+                    "category": "batch",
                     "queued": 12,
                     "daily_quota": 50,
                     "percent_used": 24.0,
@@ -245,6 +246,7 @@ def test_build_report_renders_findings_actions_routes_queue_and_diagnostics():
     # Stuck queue, claim diagnostics, decision batches, leases and failures.
     assert "Queued jobs: 12" in report
     assert "`chapter-agenda`" in report
+    assert "| `chapter-agenda` | batch |" in report
     assert "`model/ok` x9 (healthy route: `route-ok`)" in report
     assert "`model/capped` x2 (NO healthy route)" in report
     assert "unknown model x1" in report

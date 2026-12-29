@@ -379,7 +379,7 @@ def test_city_discovery_llm_route_is_committed_task_config_not_repo_variables():
     assert "vars.LLM_MODEL" not in workflow
     assert "vars.LLM_MODE" not in workflow
     assert site["city_discovery"] == {
-        "llm_model": "gemini/gemini-3.7-flash",
+        "llm_model": "gemini/gemini-3.8-flash",
         "llm_mode": "direct",
     }
 
@@ -2217,6 +2217,36 @@ def test_p3_daily_worker_is_main_only_minimally_privileged_and_preserves_reports
     )
 
 
+def test_interactive_recovery_workflow_runs_writer_only_when_result_is_ready():
+    workflow, check = _job("remedy-interactive-recovery.yml", "check")
+    assert set(_on(workflow)) == {"schedule", "workflow_dispatch"}
+    assert _on(workflow)["schedule"] == [{"cron": "51 * * * *"}]
+    assert workflow["permissions"] == {"contents": "read"}
+    assert "github.ref == 'refs/heads/main'" in check["if"]
+    assert check["outputs"]["ready_count"] == "${{ steps.check.outputs.ready_count }}"
+    check_step = next(
+        step for step in check["steps"] if step.get("name") == "Check ready recovery requests"
+    )
+    assert "--check" in check_step["run"]
+
+    recover = workflow["jobs"]["recover"]
+    assert recover["needs"] == "check"
+    assert "github.ref == 'refs/heads/main'" in recover["if"]
+    assert "needs.check.outputs.ready_count != '0'" in recover["if"]
+    assert recover["permissions"] == {
+        "contents": "write",
+        "issues": "write",
+        "pull-requests": "write",
+    }
+    assert recover["concurrency"]["group"] == "remedy-taxonomy-writes"
+    run = next(
+        step for step in recover["steps"] if step.get("name") == "Run ready recovery requests"
+    )
+    assert run["env"]["AUDIO_STORAGE_BACKEND"] == "routing"
+    assert "scripts/remedy_interactive_recovery.py" in run["run"]
+    assert "--run" in run["run"]
+
+
 def test_internal_scan_windows_use_the_matrix_lane_worker_count():
     _, job = _job("asr.yml", "asr")
     step = next(s for s in job["steps"] if "run-internal-worker" in s.get("run", ""))
@@ -2578,6 +2608,7 @@ def test_ocr_install_uses_the_shared_hardened_pinned_apt_script_everywhere():
     assert sorted(set(users)) == [
         "audio.yml",
         "ci.yml",
+        "remedy-interactive-recovery.yml",
         "remedy-p3-daily.yml",
         "remedy-unexpected-bodies.yml",
     ], users

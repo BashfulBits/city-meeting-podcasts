@@ -22,6 +22,7 @@ from citypods.remedy_ledger import REMEDY_LEASE_KEY
 from citypods.remedy_p3_runner import (
     P3DailyRunner,
     P3LocalReportRunner,
+    load_ready_reports,
     make_default_backend,
     p3_enabled,
 )
@@ -73,6 +74,29 @@ def _funnel_snapshot(findings: list[dict]) -> dict:
     )
     tracker.finish()
     return tracker.snapshot()
+
+
+def _merge_ready_findings(
+    payload: dict[str, Any], findings: list[dict[str, Any]], stored_ready: list[dict[str, Any]]
+) -> None:
+    """Add durable ready reports for findings absent from today's evidence."""
+    current_ids = {str(row.get("finding_id")) for row in findings}
+    sources = payload.setdefault("sources", [])
+    for record in stored_ready:
+        finding_id = record["finding_id"]
+        if finding_id in current_ids:
+            continue
+        findings.append(
+            {
+                "finding_id": finding_id,
+                "status": "report_ready",
+                "report": record["report"],
+                "ready_key": record["key"],
+                "ready_version": record.get("ready_version"),
+            }
+        )
+        sources.append(record["evidence"])
+        current_ids.add(finding_id)
 
 
 def _collect_evidence(repo_root: Path, path: Path) -> None:
@@ -131,8 +155,6 @@ def run_daily(
     sources = payload.get("sources") if isinstance(payload, dict) else None
     if not isinstance(sources, list):
         raise ValueError("unexpected-body evidence file must contain a sources array")
-    if evidence_output is not None:
-        _write_exclusive(evidence_output, payload)
 
     def lease_factory():
         return acquire(
@@ -156,6 +178,11 @@ def run_daily(
             if not isinstance(finding, dict):
                 raise ValueError("unexpected-body finding must be an object")
             findings.append(runner.run_finding(source, finding))
+    cleanup = runner.cleanup_stale_jobs()
+    stored_ready = load_ready_reports(storage, lease_factory=lease_factory)
+    _merge_ready_findings(payload, findings, stored_ready)
+    if evidence_output is not None:
+        _write_exclusive(evidence_output, payload)
     result = {
         "schema_version": 1,
         "status": (
@@ -164,6 +191,7 @@ def run_daily(
             else "pending"
         ),
         "findings": findings,
+        "stale_jobs": cleanup,
         "llm_work": _funnel_snapshot(findings),
     }
     _write_exclusive(output, result)

@@ -196,6 +196,8 @@ test("health report ages queued jobs, surfaces empty claims, failures and expire
   // Oldest age is the oldest across lanes, not the newest lane's minimum.
   assert.ok(report.queued.oldest_age_ms >= 44 * 60_000);
   assert.equal(report.queued.lanes[0].purpose, "unspecified");
+  assert.equal(report.queued.lanes[0].lowest_priority, 1);
+  assert.equal(report.queued.lanes[0].category, "batch");
   assert.ok(report.queued.lanes[0].oldest_pending_age_ms >= 44 * 60_000);
   assert.deepEqual(report.queued.lanes[0].models, [{
     model: "model/one",
@@ -226,6 +228,43 @@ test("health report ages queued jobs, surfaces empty claims, failures and expire
   const lane = stats.ingress.by_purpose.find((row) => row.purpose === "unspecified");
   assert.ok(lane.oldest_pending_age_ms >= 44 * 60_000);
   assert.deepEqual(lane.queued_models, [{ model: "model/one", queued: 2 }]);
+});
+
+test("health queued lanes label interactive priority-0 work separately from batch work", async () => {
+  const catalog = makeCatalog({ "r-one": { model: "model/one", provider: "pa" } });
+  const { coordinator } = makeCoordinator(catalog);
+  await coordinator.enqueueBatch([
+    { ...job("interactive", "model/one"), priority: 0, purpose: "r6-moments" },
+    { ...job("batch", "model/one"), priority: 1, purpose: "unspecified" },
+  ]);
+  const report = await coordinator.healthStats(NOW, 100);
+  const interactive = report.queued.lanes.find((row) => row.purpose === "r6-moments");
+  const batch = report.queued.lanes.find((row) => row.purpose === "unspecified");
+  assert.equal(interactive.lowest_priority, 0);
+  assert.equal(interactive.category, "interactive");
+  assert.equal(batch.lowest_priority, 1);
+  assert.equal(batch.category, "batch");
+});
+
+test("health queued lanes keep an older cache without priority data in the batch category", async () => {
+  const catalog = makeCatalog({ "r-one": { model: "model/one", provider: "pa" } });
+  const { coordinator, sql } = makeCoordinator(catalog);
+  await coordinator.enqueueBatch([
+    { ...job("batch", "model/one"), priority: 1, purpose: "unspecified" },
+  ]);
+  sql.exec("UPDATE scheduler SET stats_pending_json = ? WHERE id = 1", JSON.stringify({
+    at: NOW,
+    count: 1,
+    pending: [["unspecified", 1]],
+    oldest: [["unspecified", NOW - 44 * 60_000]],
+    models: [["unspecified", [["model/one", 1]]]],
+    unknown: [],
+    unroutable: [],
+  }));
+  const report = await coordinator.healthStats(NOW, 100);
+  const lane = report.queued.lanes.find((row) => row.purpose === "unspecified");
+  assert.equal(lane.lowest_priority, null);
+  assert.equal(lane.category, "batch");
 });
 
 test("health report names stuck lane models and their healthy-route coverage", async () => {

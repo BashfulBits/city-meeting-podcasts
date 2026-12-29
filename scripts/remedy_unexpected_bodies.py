@@ -110,11 +110,32 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=MAX_BATCHES_PER_RUN,
         help="Maximum number of bounded classification batches to process in one run",
     )
+    parser.add_argument(
+        "--batch-evidence",
+        action="store_true",
+        help="Treat each evidence source as one already-built classification batch",
+    )
     return parser.parse_args(argv)
 
 
 def _log(message: str) -> None:
     print(message, file=sys.stderr, flush=True)
+
+
+def _clear_recovery_requests(
+    storage, bundles: list[dict[str, Any]], *, issue: str | None = None, apply: bool = True
+) -> None:
+    if storage is None or not bundles:
+        return
+    from citypods.audit_remedy import evidence_recipe_hash
+    from citypods.remedy_interactive_recovery import delete_recovery_request, recovery_key
+
+    for bundle in bundles:
+        try:
+            key = recovery_key(evidence_recipe_hash(bundle), issue=issue, apply=bool(apply))
+            delete_recovery_request(storage, key=key)
+        except Exception:  # noqa: BLE001 -- a retryable record is safe if cleanup fails
+            pass
 
 
 def _run(command: list[str], *, cwd: Path, check: bool = True) -> subprocess.CompletedProcess:
@@ -175,6 +196,7 @@ def main(argv: list[str] | None = None) -> int:
             - timedelta(seconds=VERIFY_BUDGET_SECONDS, minutes=3),
         )
     reports: list[str] = []
+    classified_bundles: list[dict[str, Any]] = []
     modified: list[Path] = []
     accepted_all: list[BodyProposal] = []
     unresolved_all: list[tuple[str, str]] = []
@@ -190,9 +212,13 @@ def main(argv: list[str] | None = None) -> int:
     for source in bundles:
         source_key = source.get("source_key", "")
         city_slug = source.get("city", {}).get("slug", source_key)
-        open_findings, blocked_findings = split_blocked_findings(
-            source.get("unexpected_findings", []), dispositions, source_key
-        )
+        if args.batch_evidence:
+            open_findings = list(source.get("unexpected_findings", []))
+            blocked_findings = []
+        else:
+            open_findings, blocked_findings = split_blocked_findings(
+                source.get("unexpected_findings", []), dispositions, source_key
+            )
         if blocked_findings:
             blocked_total += len(blocked_findings)
             reports.append(
@@ -209,12 +235,15 @@ def main(argv: list[str] | None = None) -> int:
             continue
         source = {**source, "unexpected_findings": open_findings}
         selected = []
-        for batch in enumerate(remedy_batches(source), 1):
-            if processed_batches >= args.max_batches:
-                deferred_batches += 1
-                continue
-            processed_batches += 1
-            selected.append(batch)
+        if args.batch_evidence:
+            selected.append((1, source))
+        else:
+            for batch in enumerate(remedy_batches(source), 1):
+                if processed_batches >= args.max_batches:
+                    deferred_batches += 1
+                    continue
+                processed_batches += 1
+                selected.append(batch)
 
         def classify(batch: tuple[int, dict[str, Any]], city: str = city_slug) -> Any:
             number, bundle = batch
@@ -223,7 +252,16 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 if datetime.now(UTC) >= deadline:
                     raise TimeoutError("Run classification deadline reached")
-                return classify_unexpected_bodies(bundle, storage=storage, deadline_at=deadline)
+                return classify_unexpected_bodies(
+                    bundle,
+                    storage=storage,
+                    deadline_at=deadline,
+                    recovery_context={
+                        "issue": args.issue,
+                        "apply": bool(args.apply),
+                        "digest": payload.get("digest"),
+                    },
+                )
             except Exception as exc:  # noqa: BLE001 - reported with the batch below
                 return exc
 
@@ -248,6 +286,7 @@ def main(argv: list[str] | None = None) -> int:
                 continue
 
             plan = validate_proposals(remedy, bundle, feed_paths, dispositions)
+            classified_bundles.append(bundle)
             accepted_total += len(plan.accepted)
             deferred_count = sum(item.reason.startswith("deferred:") for item in plan.rejected)
             deferred_total += deferred_count
@@ -386,7 +425,12 @@ def main(argv: list[str] | None = None) -> int:
             failed_total=failed_total,
             cwd=repo_root,
         )
-        return _exit_code(failed_total, unclassified_total, accepted_total)
+        code = _exit_code(failed_total, unclassified_total, accepted_total)
+        if code == 0:
+            _clear_recovery_requests(
+                storage, classified_bundles, issue=args.issue, apply=bool(args.apply)
+            )
+        return code
     if not modified:
         _log("No files needed modification.")
         _post_final_comment(
@@ -398,7 +442,12 @@ def main(argv: list[str] | None = None) -> int:
             failed_total=failed_total,
             cwd=repo_root,
         )
-        return _exit_code(failed_total, unclassified_total, accepted_total)
+        code = _exit_code(failed_total, unclassified_total, accepted_total)
+        if code == 0:
+            _clear_recovery_requests(
+                storage, classified_bundles, issue=args.issue, apply=bool(args.apply)
+            )
+        return code
 
     # Re-run the audit's own matcher on the evidence against the edited config: the PR is only
     # "ready" if the labels it claims to fix no longer show up as unexpected.
@@ -491,7 +540,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     if not args.issue:
         _log("Changes applied and verified. Pass --issue N to open a pull request.")
-    return _exit_code(failed_total, unclassified_total, accepted_total)
+    code = _exit_code(failed_total, unclassified_total, accepted_total)
+    if code == 0:
+        _clear_recovery_requests(
+            storage, classified_bundles, issue=args.issue, apply=bool(args.apply)
+        )
+    return code
 
 
 def _exit_code(failed: int, unclassified: int, accepted: int) -> int:
