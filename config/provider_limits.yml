@@ -228,6 +228,9 @@ providers:
     ai_gateway_chat_path: /chat/completions
     reset_timezone: UTC
     rpm: 1
+    # The Worker holds `rpm` across all of the account's models. The margin covers a claim that
+    # lands a fraction of a second inside BeatAPI's minute.
+    request_start_margin_seconds: 0.5
     concurrency: 1
     structured_output_method: prompt_only
     # One upstream try per dispatch (2026-12-22). The gateway's default of 3 re-sent every
@@ -258,6 +261,7 @@ providers:
     ai_gateway_chat_path: /chat/completions
     reset_timezone: UTC
     rpm: 1
+    request_start_margin_seconds: 0.5
     concurrency: 1
     structured_output_method: prompt_only
     # One upstream try per dispatch (2026-12-22). The gateway's default of 3 re-sent every

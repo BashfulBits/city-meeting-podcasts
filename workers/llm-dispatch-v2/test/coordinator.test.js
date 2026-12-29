@@ -5638,3 +5638,38 @@ test("detailedStats reads an earlier day's usage and failures when asked", async
   const guarded = await coordinator.detailedStatsGuarded(now, 20, { utcDay: yesterday });
   assert.equal(guarded.stats_day, yesterday);
 });
+
+test("claim holds a provider's rpm across its routes, not just per route", async t => {
+  const route = (id) => ({
+    route_id: `acme-${id}`, model: `acme/${id}`, provider: "acme", upstream_model: id, rpm: 1,
+    free: true,
+    input_context_limit: 64000, output_context_limit: 4096,
+  });
+  const catalog = {
+    model_aliases: {},
+    model_routes_map: { "acme/a": ["acme-a"], "acme/b": ["acme-b"] },
+    routes_by_id: { "acme-a": route("a"), "acme-b": route("b") },
+    providers: { acme: { rpm: 1, request_start_margin_seconds: 0.5 } },
+  };
+  const clock = { value: Date.UTC(2026, 10, 12, 12) };
+  t.mock.method(Date, "now", () => clock.value);
+  const { coordinator } = makeCoordinator({
+    MAX_JOBS_PER_UTC_DAY: "100", DISPATCH_LIMITS_OVERRIDE: catalog,
+    ESTIMATED_CALL_DURATION_CEILING_SECONDS: "5",
+  });
+  await coordinator.enqueueBatch(["a", "b"].map((id) => ({
+    id, idempotency_key: id, request_digest: id,
+    policy_json: JSON.stringify({ allowed_models: [`acme/${id}`] }), prompt_family: "tags",
+    input_token_estimate: 100, max_output_token_estimate: 50, payload_key: `payloads/${id}.json`,
+  })));
+  const first = await coordinator.claimDispatchWindow(clock.value, 25);
+  assert.equal(first.jobs.length, 1, "one of the two models may start this minute");
+  clock.value += 30_000;
+  const second = await coordinator.claimDispatchWindow(clock.value, 25);
+  assert.equal(second.jobs?.length ?? 0, 0);
+  assert.equal(second.claim_reason, "route_capacity");
+  clock.value += 31_000;
+  const third = await coordinator.claimDispatchWindow(clock.value, 25);
+  assert.equal(third.jobs.length, 1);
+  assert.notEqual(third.jobs[0].id, first.jobs[0].id);
+});

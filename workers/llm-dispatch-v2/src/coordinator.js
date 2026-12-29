@@ -7538,6 +7538,23 @@ export class LLMSchedulerDO extends DurableObjectBase {
     return { limit, used: providerDailyUsed(ledgers, now, providerCfg?.reset_timezone || "UTC") };
   }
 
+  /**
+   * The shared minute window of a provider that declares one (provider `rpm`), or null: each of
+   * its routes' live RPM windows, which pacing.js sums against the provider limit. `ledgerFor` as
+   * in `_providerDailyPool`.
+   */
+  _providerMinutePool(providerName, dispatchLimits, ledgerFor) {
+    const providerCfg = dispatchLimits?.providers?.[providerName];
+    const limit = Number(providerCfg?.rpm);
+    if (!Number.isFinite(limit) || limit <= 0) return null;
+    const windows = Object.values(dispatchLimits?.routes_by_id || {})
+      .filter((candidate) => candidate.provider === providerName)
+      .map(ledgerFor)
+      .filter(Boolean)
+      .map((ledger) => ({ start: ledger.rpm_window_start, count: ledger.rpm_count }));
+    return { limit, windowMs: rpmWindowDurationMs(providerCfg), windows };
+  }
+
   /** Remaining share (0..1) of each pooled provider's daily request pool, for ranking and stats. */
   _providerDailyFractions(ledgerRows, now, dispatchLimits) {
     const byRoute = new Map(ledgerRows.map((row) => [row.route_id, row]));
@@ -8690,6 +8707,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
           providerDaily: route.provider
             ? this._providerDailyPool(route.provider, now, dispatchLimits, getMergedRoute)
             : null,
+          providerMinute: route.provider
+            ? this._providerMinutePool(route.provider, dispatchLimits, getMergedRoute)
+            : null,
           reasoningLevel: this._laneReasoningLevel(job.purpose, route),
         };
       };
@@ -9354,6 +9374,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
             providerLedger,
             providerDaily: route.provider
               ? this._providerDailyPool(route.provider, now, dispatchLimits, getMergedRoute)
+              : null,
+            providerMinute: route.provider
+              ? this._providerMinutePool(route.provider, dispatchLimits, getMergedRoute)
               : null,
             ceilingTolerance: drainedJobIds.has(job.id),
             reasoningLevel: this._laneReasoningLevel(job.purpose, route),

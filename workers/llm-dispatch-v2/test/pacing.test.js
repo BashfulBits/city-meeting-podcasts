@@ -19,6 +19,7 @@ import {
   providerDailyPoolLimit,
   providerDailyQuotaReadyAt,
   providerDailyUsed,
+  providerMinuteReadyAt,
 } from "../src/pacing.js";
 
 const NOW = 1_700_000_000_000;
@@ -630,4 +631,19 @@ test("earliestSafeStart waits for the reset when the provider's shared pool is s
     job, NOW, NOW, { providerDaily: { limit: 800, used: 1 } }
   );
   assert.equal(own.notBeforeAt, nextZonedMidnightMs(NOW, "UTC"));
+});
+
+test("providerMinuteReadyAt: the provider's routes share one minute allowance", () => {
+  const pool = (limit, windows, windowMs = 60_500) => ({ limit, windowMs, windows });
+  assert.equal(providerMinuteReadyAt(pool(1, []), NOW), NOW);
+  assert.equal(providerMinuteReadyAt(pool(null, [{ start: NOW, count: 1 }]), NOW), NOW);
+  // A sibling route called 10 s ago holds the account until its window ends.
+  assert.equal(providerMinuteReadyAt(pool(1, [{ start: NOW - 10_000, count: 1 }]), NOW), NOW + 50_500);
+  assert.equal(providerMinuteReadyAt(pool(1, [{ start: NOW - 61_000, count: 1 }]), NOW), NOW);
+  // Refunded (count 0) windows hold nothing.
+  assert.equal(providerMinuteReadyAt(pool(1, [{ start: NOW - 1000, count: 0 }]), NOW), NOW);
+  // Above a limit of 2, only as many of the oldest windows need to expire as make room.
+  assert.equal(providerMinuteReadyAt(
+    pool(2, [{ start: NOW - 5000, count: 1 }, { start: NOW - 20_000, count: 1 }]), NOW
+  ), NOW - 20_000 + 60_500);
 });

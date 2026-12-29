@@ -647,6 +647,8 @@ _WORKER_PROVIDER_FIELDS = (
     "chat_path",
     "ai_gateway_max_attempts",
     "rpm",
+    # Margin on the provider's shared minute window (pacing.js providerMinuteReadyAt).
+    "request_start_margin_seconds",
     "tpm",
     # A daily request pool shared by EVERY route of the provider (see `_validate_provider_rpd`).
     "rpd",
