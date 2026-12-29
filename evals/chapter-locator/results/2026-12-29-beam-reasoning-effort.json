@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "dataset": "chapter-locator/manual-review-v2",
+  "evaluated_at_utc": "2026-12-29",
+  "model": "reflection/beam-contributor",
+  "route_id": "kilo_reflection_beam_contributor",
+  "prompt": "baseline",
+  "max_attempts_per_meeting": 2,
+  "cohort": "the 12 long-context meetings of 2026-10-02",
+  "max_tokens": 20000,
+  "arms": {
+    "default": {
+      "reasoning": "default",
+      "valid_meetings": 12,
+      "calls": 15,
+      "item_and_timing_hits_60s": 94,
+      "item_targets_in_valid_meetings": 108,
+      "item_and_timing_recall_pct": 87.0,
+      "timing_recall_pct": 83.6,
+      "reasoning_tokens_median": 6855,
+      "reasoning_tokens_max": 20000,
+      "seconds_median": 57.0
+    },
+    "low": {
+      "reasoning": {
+        "effort": "low"
+      },
+      "valid_meetings": 12,
+      "calls": 13,
+      "item_and_timing_hits_60s": 94,
+      "item_targets_in_valid_meetings": 108,
+      "item_and_timing_recall_pct": 87.0,
+      "timing_recall_pct": 83.6,
+      "reasoning_tokens_median": 1095,
+      "reasoning_tokens_max": 2912,
+      "seconds_median": 15.3
+    }
+  }
+}
