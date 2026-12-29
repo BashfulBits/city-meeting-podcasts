@@ -6,6 +6,8 @@
 (input-size learning), [`review/79`](79-llm-dispatch-health-and-update-log.md)
 (telemetry and the daily session).
 
+Issues: #3766 tracks all phases; #3513 (1), #3767 (2), #3768 (3), #3769 (4), #3770 (5), #3771 (6).
+
 ## 1. Goal
 
 Return the most valid items per day across every LLM job type that packs work, on every route,
@@ -516,6 +518,26 @@ close the gap, replay packets that lost all their `gate` items, one change at a 
 schema with `minItems` equal to the items due in each list (the decoders may ignore it), and the old
 list name `verdicts` against `checks`. For `grade`, numbering the listed levels in the prompt is a
 separate test.
+
+**Replay of the proposed changes (2026-12-29).** 54 packets from 2026-12-28 and 29 on which
+Nemotron had listed no `gate` item or answered a level off the scale, each sent once in four forms
+to the NVIDIA and Kilo routes (`purpose: schema-test`). All four forms replied on every packet.
+These packets had failed before, so the shares are below normal traffic.
+
+| Form | validate | gate | grade | choose | replies with no usable answer |
+|---|---|---|---|---|---|
+| Current request | 98.8% | 80.7% | 91.2% | 94.7% | 0 |
+| Numbered grade levels | 97.4% | 88.1% | 93.8% | 100% | 0 |
+| List `checks` renamed `verdicts` | 94.5% | 91.3% | 79.2% | 94.7% | 3 |
+| Both | 93.3% | 89.1% | 86.5% | 89.5% | 3 |
+
+- **Numbered grade levels ship** (`"0: …"`, `"1: …"`): no level off the scale (11 before).
+- **The rename does not.** An earlier replay of 25 packets favoured it, but here it answered fewer
+  `grade` and `validate` questions, and some replies stopped partway or returned every list empty.
+- **The request revision is unchanged:** the questions and their meaning are the same, so queued
+  jobs are not sent again.
+- `gate` stays short of 95%. A minimum list length helped in the 25-packet replay (91.3% against
+  79.1%) and was not built.
 
 ### 9.3 PR 2: stop asking a question a model cannot answer
 

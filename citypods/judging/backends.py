@@ -914,7 +914,8 @@ class ChatJudgeBackend:
                 "item": item.text(),
             }
             if item.question.kind == "grade":
-                entry["levels"] = list(item.question.levels)
+                # Numbered: unnumbered, models answered 4 on a scale of 0 to 3.
+                entry["levels"] = [f"{n}: {text}" for n, text in enumerate(item.question.levels)]
             if item.question.kind == "choose":
                 entry["options"] = [letter for letter, _value in item.options]
             items.append(entry)
