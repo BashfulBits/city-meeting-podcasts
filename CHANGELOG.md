@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Cap offers stay current.** Daily provider-catalog runs now rebuild the cap checkboxes the way
+  `/apply` does, instead of carrying last week's list. A box whose route is gone or already past
+  its starting value is removed (the cause of repeated "current verified context offer
+  unavailable" replies), a tick follows the same edit when a newer measurement refreshes it,
+  `/apply` matches ticks on the edit itself, and a later, weaker measurement no
+  longer hides an earlier raise.
+
 - **Chapter locator asks Reflection Beam to reason less.** At its default it sometimes used its
   whole output allowance on reasoning and returned nothing. At low effort it found the same agenda
   items on 12 long meetings with about a sixth of the reasoning.
