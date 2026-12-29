@@ -92,10 +92,13 @@ from citypods.integrity import (
 )
 from citypods.media import AudioDurationProbe
 from citypods.membership import (
+    MembershipClaim,
     MembershipSourceResult,
     compare_roll_calls,
     configured_membership_sources,
+    departed_members,
     fetch_membership_source_outcomes,
+    load_membership,
     surname_key,
 )
 from citypods.models import City, Episode, MembershipRecord
@@ -1355,6 +1358,7 @@ def check_roster_mismatch(
     listed: Iterable[MembershipRecord],
     *,
     body: BodySelector,
+    history: Iterable[MembershipClaim] = (),
     now: datetime | None = None,
 ) -> Finding | None:
     """Warn when recent roll calls name a member the configured roster sources do not list."""
@@ -1365,12 +1369,26 @@ def check_roster_mismatch(
     if slug.endswith("-city-council"):
         wanted.add(body_key("City Council"))
     today = (now or datetime.now(UTC)).date()
+    rows = [row for row in listed if body_key(canonical_body(row.body)) in wanted]
+    departed = departed_members(
+        [
+            *(c for c in history if body_key(canonical_body(c.body)) in wanted),
+            # A term source states its own past terms, with or without a stored ledger.
+            *(
+                MembershipClaim(
+                    city=slug, body=row.body, full_name=row.full_name, end_date=row.end_date
+                )
+                for row in rows
+                if not row.snapshot
+            ),
+        ],
+        on=today,
+    )
     # Legistar lists every term a body ever had; only today's members are its roster.
     names = [
         row.full_name
-        for row in listed
-        if body_key(canonical_body(row.body)) in wanted
-        and (row.start_date is None or row.start_date <= today)
+        for row in rows
+        if (row.start_date is None or row.start_date <= today)
         and (row.end_date is None or row.end_date >= today)
     ]
     roll_calls = []
@@ -1391,7 +1409,7 @@ def check_roster_mismatch(
         if math.isfinite(published):  # -inf marks an undated record
             day = datetime.fromtimestamp(published, UTC).date()
             roll_calls.append((day, roster.get("members") or []))
-    comparison = compare_roll_calls(names, roll_calls, on=today)
+    comparison = compare_roll_calls(names, roll_calls, on=today, departed=departed)
     if comparison is None or not comparison.unlisted:
         return None
     unnamed = (
@@ -3308,6 +3326,7 @@ def audit_all(
             records,
             listed,
             body=source_body_filter(city.source),
+            history=load_membership(state_dir, city.city_entity or city.slug).claims,
             now=now,
         )
         if finding:
