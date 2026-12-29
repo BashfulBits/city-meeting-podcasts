@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Separate silent / no-speech ASR outputs from `invalid-word-sidecar`.** External ASR workers
+  and Kaggle harvest/kernel now distinguish valid-empty word sidecars (e.g. `{"segments": []}`
+  after VAD drops silent audio) from malformed JSON or bad timestamps via
+  `is_valid_empty_word_sidecar`, quarantining them under `media_error="no-speech"` keyed to the
+  current audio identity instead of looping on `invalid-word-sidecar` exponential backoff.
+  `_admit_claim` also skips episodes with `media_availability.state == "silent"`.
+
 - **Actions cache.** A scheduled run now deletes superseded `build-state` caches, which had kept
   the repository over its 10 GB cap despite the six-hour key.
 
