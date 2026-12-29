@@ -1392,12 +1392,13 @@ def check_roster_mismatch(
         for name, day in found.items():
             departed[name] = max(day, departed.get(name, day))
     # Legistar lists every term a body ever had; only today's members are its roster.
-    names = [
-        row.full_name
+    active = [
+        row
         for row in rows
         if (row.start_date is None or row.start_date <= today)
         and (row.end_date is None or row.end_date >= today)
     ]
+    names = [row.full_name for row in active]
     roll_calls = []
     for record in records.values():
         roster = record.get("minutes_roster")
@@ -1429,7 +1430,7 @@ def check_roster_mismatch(
                             departed.pop(name, None)
     # With several bodies, judge by the one whose list changed longest ago.
     starts: dict[str, list[date | None]] = {}
-    for row in rows:
+    for row in active:
         starts.setdefault(body_key(canonical_body(row.body)), []).append(row.start_date)
     newest = [newest_term_start(found, on=today) for found in starts.values()]
     comparison = compare_roll_calls(

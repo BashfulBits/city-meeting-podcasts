@@ -2068,7 +2068,16 @@ def test_roster_mismatch_ignores_minutes_older_than_the_newest_listed_term():
     }
 
     def check(start):
-        listed = [MembershipRecord(body="City Council", full_name="Ann Lee", start_date=start)]
+        listed = [
+            MembershipRecord(body="City Council", full_name="Ann Lee", start_date=start),
+            # An ended term says nothing about how fresh the current list is.
+            MembershipRecord(
+                body="City Council",
+                full_name="Bea Old",
+                start_date=date(2026, 9, 1),
+                end_date=date(2026, 9, 2),
+            ),
+        ]
         return check_roster_mismatch(
             "demo-tx-city-council",
             records,
