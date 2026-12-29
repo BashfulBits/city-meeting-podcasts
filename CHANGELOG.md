@@ -15,6 +15,24 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **OpenTelemetry updated in the ASR lock.** `opentelemetry-*` moves from 1.44.0 to 1.45.2,
+  closing two denial-of-service advisories in header parsing. The `transformers` and Pillow
+  advisories that cannot or should not be fixed yet are recorded as accepted risk in review/22.
+  Not output-affecting: no pipeline version changes and no stored artifacts are invalidated.
+- **Blocked security upgrades announce themselves.** A weekly workflow opens an issue when
+  WhisperX's pins admit the fixed torch or transformers. It stays green while they do not.
+- **Renovate moves OpenTelemetry together.** Its packages pin each other exactly.
+- **TPU VM Python pins are tracked.** They moved to `scripts/compute/tpu-requirements.txt`; the
+  versions are unchanged.
+
+- **Artificial Analysis contract no longer depends on two named models.** AA still lists
+  GPT-OSS-120B and Nemotron-3 Super but publishes no Intelligence Index for them, which failed the
+  weekly endpoint contract. The pinned fallback pair is removed; the contract now checks the bar
+  production computes from the models our lanes run. The quality fetch also stops calling AA's
+  retired `/api/v2/data/llms/models` path (HTTP 410). The issue
+  now also follows AA's index version: scores from different versions are never compared, and a
+  withdrawn lane score no longer moves the bar. No stored artifacts are invalidated.
+
 - **A moments reply is kept when one of its quotes is too long.** A quote over 500 characters
   failed the whole reply. It is now dropped alone and the rest is used.
 
