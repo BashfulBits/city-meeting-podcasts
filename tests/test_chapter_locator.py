@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from pydantic import ValidationError
 
 import citypods.chapter_locator as chapter_locator
 from citypods.chapter_locator import (
@@ -702,3 +703,25 @@ def test_locator_contract_keeps_a_reply_whose_evidence_label_is_too_long(written
     }
     parsed = ensure_locator_contract().model_validate({"anchors": [anchor]})
     assert parsed.anchors[0].evidence_type == expected
+
+
+def test_junk_item_keys_and_empty_anchors_do_not_discard_a_reply():
+    model = ensure_locator_contract()
+    anchor = {
+        "agenda_item_index": 0,
+        "unit_id": "u00001",
+        "transition_quote": "item one",
+        "confidence": 0.9,
+        "rationale": "announced",
+    }
+    parsed = model.model_validate({"anchors": [{}, {**anchor, "sentence_id": 4}]})
+    assert [a.unit_id for a in parsed.anchors] == ["u00001"]
+    # A degenerate reply, a missing field and a misnamed list are still refused.
+    for bad in (
+        {"anchors": [{}]},
+        {"anchors": [{"Why": None}]},
+        {"anchors": [{**anchor, "rationale": None, "reason": "announced"}]},
+        {"anchor": [anchor]},
+    ):
+        with pytest.raises(ValidationError):
+            model.model_validate(bad)

@@ -2,12 +2,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from citypods.compute.base import JobHandle, JobResult
 from citypods.compute.llm_deferred import write_deferred
 from citypods.models import Episode
 from citypods.moments import (
     apply_admission,
+    ensure_moment_contract,
     normalize_quote_candidate,
     parse_transcript_segments,
     transcript_region,
@@ -823,3 +825,21 @@ def test_moment_reply_with_a_score_on_no_known_scale_is_still_refused():
     model = _moments.ensure_moment_contract()
     with pytest.raises(ValueError):
         model.model_validate({"pull_quotes": [{"quote": "abc def", "quality_score": 500}]})
+
+
+def test_junk_item_keys_do_not_discard_a_moments_reply():
+    model = ensure_moment_contract()
+    parsed = model.model_validate(
+        {
+            "summary_points": [{"chapter_id": "c1", "text": "The budget passed.", "net": 1}],
+            "pull_quotes": [{"quote": "We will vote.", "What is the chapter text?": "x"}],
+        }
+    )
+    assert parsed.summary_points[0].text == "The budget passed."
+    assert parsed.pull_quotes[0].quote == "We will vote."
+    for bad in (
+        {"summary_points": [{"chapter_id": "c1", "summary": "The budget passed."}]},
+        {"decisions": [{}]},
+    ):
+        with pytest.raises(ValidationError):
+            model.model_validate(bad)

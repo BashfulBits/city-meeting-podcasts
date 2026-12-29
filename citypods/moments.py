@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from citypods.compute.structured import (
+    drop_unknown_item_keys,
     parse_structured_json,
     register_response_model,
     response_model,
@@ -739,6 +740,14 @@ def ensure_moment_contract():
         @model_validator(mode="before")
         @classmethod
         def repair(cls, data: Any) -> Any:
+            data = drop_unknown_item_keys(
+                data,
+                {
+                    "summary_points": SummaryPoint,
+                    "pull_quotes": PullQuote,
+                    "decisions": Decision,
+                },
+            )
             return _repair_moment_reply(data)
 
     model = register_response_model(MOMENTS_CONTRACT, Response)
