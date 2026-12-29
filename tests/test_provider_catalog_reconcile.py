@@ -4022,4 +4022,10 @@ def test_scores_from_another_index_version_are_not_compared_with_the_bar():
     assert without_other_version_scores(state, "5.1") is state
     assert without_other_version_scores(state, None) is state
     [row] = without_other_version_scores(state, "6.0")["last_full"]["candidates"]
-    assert row == {"score": None, "below_floor": None, "discovery": None}
+    assert row == {
+        "score": None,
+        "below_floor": None,
+        "discovery": None,
+        "lanes": [],
+        "other_lanes": [],
+    }

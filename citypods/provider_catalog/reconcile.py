@@ -377,7 +377,10 @@ def without_other_version_scores(
         return previous_state
     rows = []
     for row in last_full["candidates"]:
-        row = {**row, "score": None, "below_floor": None}
+        # Lane advice was derived from the old score, and `/apply` checks the digest over it.
+        row = {**row, "score": None, "below_floor": None, "lanes": [], "other_lanes": []}
+        if row.get("evidence"):
+            row["evidence_digest"] = candidate_digest(RouteEvidence.from_dict(row["evidence"]), ())
         if (row.get("discovery") or {}).get("reason") == "below_automatic_quality_floor":
             row["discovery"] = None
         rows.append(row)
