@@ -192,6 +192,14 @@ Scope when it is picked up:
 - Verify clean install, `ffmpeg`/`ffprobe` loading, the container and host fallback, ASR decoding
   and the relevant workflow checks on 26.04.
 
+- **Revisit the remote workers' FFmpeg (maintainer, 2026-12-29).** The preference is one FFmpeg
+  version across all dispatchers and remote workers, moved only for a pressing need. That is not
+  yet true: Actions jobs and the audio runner use the pinned bundle, while the TPU VM and the
+  Modal, Beam and GCP batch images install their distro's apt `ffmpeg`, unpinned. They are left as
+  they are because the remote work decodes audio for inference. When this upgrade is picked up,
+  decide whether they move to the bundle; it is built for one Ubuntu release, so check that it
+  loads on each worker's image.
+
 Required evidence: compare 24.04 + FFmpeg 7.1.6 against 26.04 + the candidate build with identical
 inputs and production settings, freezing both build checksums. Use retained short fixtures from every
 provider family (Granicus, Swagit, CivicPlus, CivicClerk); a missing fixture or failed comparison is
