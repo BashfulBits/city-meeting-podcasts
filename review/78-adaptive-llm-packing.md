@@ -534,6 +534,8 @@ These packets had failed before, so the shares are below normal traffic.
 - **Numbered grade levels ship** (`"0: …"`, `"1: …"`): no level off the scale (11 before).
 - **The rename does not.** An earlier replay of 25 packets favoured it, but here it answered fewer
   `grade` and `validate` questions, and some replies stopped partway or returned every list empty.
+- GLM on NVIDIA, 10 packets, current against numbered: `validate` 147/153 to 153/153, `grade` 24/24
+  in both, `gate` 2/3 in both.
 - **The request revision is unchanged:** the questions and their meaning are the same, so queued
   jobs are not sent again.
 - `gate` stays short of 95%. A minimum list length helped in the 25-packet replay (91.3% against
