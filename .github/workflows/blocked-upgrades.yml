@@ -1,0 +1,38 @@
+name: Blocked upgrades
+
+# Says when a security upgrade that another package's pin blocks becomes possible (review/22).
+# Stays green while blocked; opens one issue per upgrade when the pin is lifted.
+
+on:
+  schedule:
+    - cron: "23 7 * * 2"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: blocked-upgrades
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-gh-cli
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+      - name: Install
+        run: pip install requests packaging -c constraints/dev.txt
+      - name: Check the pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: python scripts/check_blocked_upgrades.py --repository "$REPOSITORY"

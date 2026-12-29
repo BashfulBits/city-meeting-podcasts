@@ -141,6 +141,39 @@ Revisit when WhisperX relaxes its torch pin (then let Renovate bump torch and re
 from a new source, or on **2027-01-12** at the latest. Dropping WhisperX alignment for the in-repo
 MMS_FA aligner would remove the pin; it is in the review/11 §6 deferred backlog, not planned.
 
+### Accepted risk: transformers and Pillow advisories (2026-12-29)
+
+`opentelemetry-api` in `asr.txt` moved to 1.45.2. Renovate could not do it: the OpenTelemetry
+packages pin each other exactly, so a one-package upgrade does not resolve. The rest of that day's
+Dependabot alerts (other than torch, above) stay open for these reasons.
+
+- **`transformers` 4.57.6 in `asr.txt`** (GHSA-69w3, GHSA-29pf, GHSA-fgcw, GHSA-xrqw, GHSA-x9r9,
+  GHSA-p9cj). No fixed version resolves: every 5.x release needs `huggingface-hub>=1.3` (5.25.0
+  needs 2.4), and WhisperX 3.8.6 (latest) requires `huggingface-hub<1.0.0`. The affected paths are `Trainer`,
+  `save_pretrained`, LightGlue, custom generation code, `transformers serve`, and loading a model
+  repository with a malicious config. ASR runs none of the first five. Whisper runs on CTranslate2,
+  and English alignment loads a torchaudio bundle. **A non-English `asr_language` would make
+  WhisperX load a Hugging Face alignment model through `transformers`; re-review before setting one.**
+- **`transformers` 5.17.0 in `decision-gpu.txt`** (GHSA-p9cj). Affects `transformers serve` only,
+  which the Karpo job never starts. 5.25.0 resolves, but the live Karpo pin records this lock's
+  SHA-256, so it is taken with the next planned image rebuild and requalification.
+- **Pillow 13.0.0, all lanes** (GHSA-rr9w). No fixed release exists. The fault needs `ImageMath`
+  division or modulo, which this repository does not call.
+
+Revisit when WhisperX relaxes `huggingface-hub` (or torch), when a fixed Pillow is published (take
+it through the output-affecting lane), when the Karpo image is next rebuilt, or on **2027-01-12**
+with the torch review.
+
+**How we hear about a fix.** The alerts stay open: dismissing one also silences it when the fix
+becomes installable, and an open alert fails no workflow. `blocked-upgrades.yml` reads WhisperX's
+latest release weekly and opens an issue when its pins admit the fixed torch or transformers
+(`scripts/check_blocked_upgrades.py`). A first Pillow fix reaches us as an ordinary Renovate
+security PR.
+
+**TPU VM pins.** `scripts/compute/tpu-requirements.txt` holds the VM's torch 2.8.0 and
+transformers 4.57.0, outside the lock lanes. Renovate and GitHub now read it, so expect alerts for
+it. CI cannot run a TPU: no update to that file merges without a trial on one.
+
 ### Planned upgrade: Ubuntu 26.04 and FFmpeg (#2522, backlog, L0)
 
 `ubuntu-latest` moving to 26.04 broke the vendored FFmpeg bundle (it needs noble's `libvpx9` and

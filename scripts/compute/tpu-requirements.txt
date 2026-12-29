@@ -1,0 +1,10 @@
+# Python pins of the TPU transcription VM (review/72 §14.3), installed by tpu_vm_setup.sh.
+# Kept in a requirements file so Renovate and GitHub's dependency graph see them. These are used
+# as constraints, so each install command there still chooses its own index and extras.
+# A change can alter transcripts or break the VM, and CI cannot test it: try it on a TPU first.
+jax==0.7.2
+torch==2.8.0
+flax==0.12.0
+transformers==4.57.0
+librosa==0.11.0
+cached-property==2.0.1

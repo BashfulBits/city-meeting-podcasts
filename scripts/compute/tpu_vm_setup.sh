@@ -13,16 +13,17 @@ WHISPER_JAX_COMMIT=e2bf707deb8c54af1ed8f17238142aadd3cfb2a3
 sudo apt-get update -qq >/dev/null
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg git python3.11 python3.11-venv >/dev/null
 
+mkdir -p "$REPO_DIR"
+tar -xzf "$SOURCE_TARBALL" -C "$REPO_DIR"
+PINS=$REPO_DIR/scripts/compute/tpu-requirements.txt
+
 /usr/bin/python3.11 -m venv "$HOME/venv"
 pip() { "$HOME/venv/bin/pip" -q "$@"; }
 pip install -U pip
-pip install "jax[tpu]==0.7.2" -f https://storage.googleapis.com/jax-releases/libtpu_releases.html
-pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
-pip install "flax==0.12.0" "transformers==4.57.0" "librosa==0.11.0" "cached-property==2.0.1" \
+pip install "jax[tpu]" -c "$PINS" -f https://storage.googleapis.com/jax-releases/libtpu_releases.html
+pip install torch -c "$PINS" --index-url https://download.pytorch.org/whl/cpu
+pip install -c "$PINS" flax transformers librosa cached-property \
     pyyaml huggingface_hub faster-whisper numba absl-py boto3 onnx scipy
-
-mkdir -p "$REPO_DIR"
-tar -xzf "$SOURCE_TARBALL" -C "$REPO_DIR"
 pip install "$REPO_DIR[storage,diarize]"
 
 fetch=$(mktemp -d)
