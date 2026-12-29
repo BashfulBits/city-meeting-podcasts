@@ -15,6 +15,14 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **LLM dispatch sends one provider request per dispatch by default.** AI Gateway made up to three
+  attempts for most providers, so a refused call could spend three of a route's daily requests while
+  the Worker counted one. Retries stay with the Worker, which charges them to the route's quota.
+
+- **Moments and locator replies with junk keys are kept.** A reply whose items carried an extra
+  key, such as `sentence_id` or a fragment of the prompt, or an empty `{}` anchor beside real ones,
+  was rejected whole and asked again. Requested fields are still validated as before.
+
 - **LLM dispatch holds a provider's requests-per-minute limit across its models.** The Worker
   checked `rpm` per route only, so one BeatAPI account was asked for a second model inside the same
   minute and refused (about 170 refusals a day), each costing that account a call.
