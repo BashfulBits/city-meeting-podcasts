@@ -831,6 +831,11 @@ def context_cap_changes(history, config, *, now):
                 continue
             if success.count_basis == "combined_reserved":
                 value -= production_output
+            # With no ceiling the input cap is already what each request's own output
+            # reservation leaves of the window. Writing the clamped value would not raise
+            # anything and would cut requests that reserve less than the route's output limit.
+            if route.get(field) is None and value >= window - production_output:
+                continue
             value = min(value, window - production_output)
         else:
             value = min(value, window)
@@ -922,8 +927,14 @@ def compiled_tpm(route, config):
     return int(math.floor(scaled)) if scaled >= 1 else scaled
 
 
-def context_edit_plan(changes, config, *, selected=(), deferred=(), history=(), now=None):
-    """Every context edit requires its exact freshly reconstructed maintainer selection."""
+def context_edit_plan(
+    changes, config, *, selected=(), deferred=(), history=(), now=None, details=None
+):
+    """Every context edit requires its exact freshly reconstructed maintainer selection.
+
+    ``details`` is the re-measure review's per-choice record; a window raise reads the ceiling it
+    also sets from there.
+    """
     from citypods.provider_catalog.apply import SOURCE_PATHS, EditPlan
     from citypods.provider_catalog.evidence import digest
 
@@ -942,6 +953,7 @@ def context_edit_plan(changes, config, *, selected=(), deferred=(), history=(), 
         ):
             blocked.add(route["route_id"])
     chosen = tuple(c for c in chosen if c[0] not in blocked)
+    chosen, unproven = _expand_window_raises(chosen, routes_by_id, details or {})
     notes = []
     for rid, field, _old, new, _stamp in chosen:
         route = routes_by_id.get(rid) or {}
@@ -955,6 +967,8 @@ def context_edit_plan(changes, config, *, selected=(), deferred=(), history=(), 
     if history and now is not None:
         states = context_history_states(history, now=now)
         for rid, field, _old, _new, _stamp in chosen:
+            if field == "input_context_limit":
+                continue  # the ceiling it sets carries the input evidence
             dimension = "input" if field == "hard_input_ceiling" else "output"
             state = next(
                 (
@@ -1002,8 +1016,36 @@ def context_edit_plan(changes, config, *, selected=(), deferred=(), history=(), 
                 for rid in blocked
             ),
             *(f"{c}: current verified context offer unavailable" for c in missing),
+            *(f"{c}: current verified context offer unavailable" for c in unproven),
         ),
     )
+
+
+def _expand_window_raises(chosen, routes_by_id, details):
+    """Each selected window raise also sets the route's ``hard_input_ceiling`` to what was served.
+
+    It replaces any other selected ceiling change for that route. A raise whose ceiling cannot be
+    read is returned as unproven instead.
+    """
+    raises, unproven = {}, []
+    for change in chosen:
+        if change[1] == "input_context_limit":
+            ceiling = (details.get(context_choice(change)) or {}).get("ceiling")
+            if type(ceiling) is int and ceiling > 0:
+                raises[change[0]] = (change, ceiling)
+            else:
+                unproven.append(context_choice(change))
+    edits = [
+        c
+        for c in chosen
+        if c[1] != "input_context_limit" and not (c[1] == "hard_input_ceiling" and c[0] in raises)
+    ]
+    for rid, (change, ceiling) in raises.items():
+        edits.append(change)
+        old = (routes_by_id.get(rid) or {}).get("hard_input_ceiling")
+        if old is None or ceiling > old:
+            edits.append((rid, "hard_input_ceiling", old, ceiling, change[4]))
+    return tuple(sorted(edits, key=lambda c: (c[0], c[1]))), tuple(unproven)
 
 
 def _rejections_on_two_days(observations, cap):
@@ -1297,7 +1339,7 @@ def reduction_state(results, cap, *, now):
     return confirmed, (None if confirmed else last)
 
 
-def _clip_remeasured(route, axis, value):
+def _clip_remeasured(route, axis, value, kind):
     """Keep input plus output inside the route's window (§8.14.B)."""
     window = route.get("input_context_limit")
     if type(window) is not int or window <= 0:
@@ -1309,8 +1351,30 @@ def _clip_remeasured(route, axis, value):
         return min(value, window - output)
     ceiling = route.get("hard_input_ceiling")
     if type(ceiling) is int and 0 < ceiling < window:
+        # A ceiling plus the current output limit can already exceed the window (every route
+        # added from a measurement is like this). The window then does not bound the pair, and
+        # clipping a reduction to what the ceiling leaves would cut output to a few hundred.
+        current = route.get("output_context_limit")
+        if kind == "reduction" and type(current) is int and current > window - ceiling:
+            return min(value, window)
         return min(value, window - ceiling)
     return min(value, window)
+
+
+def _served_output(history, identity, session_id, admitted):
+    """Output generated by the admission of ``admitted`` input tokens, on a pure input basis."""
+    generated = [
+        item.reported_output or 0
+        for item in history
+        if item.request.identity == identity
+        and item.request.axis == "input"
+        and item.request.session_id == session_id
+        and item.outcome == "admitted"
+        and item.verified
+        and item.coordinate == admitted
+        and item.count_basis in {"input", "prompt_tokens"}
+    ]
+    return max(generated) if generated else None
 
 
 def _raise_value(result, cap):
@@ -1374,13 +1438,25 @@ def remeasure_review(history, config, *, now):
                 kind, value, sessions = "raise", raised, (last,)
             if kind is None:
                 continue
-            value = _clip_remeasured(route, axis, value)
+            ceiling = None
+            window = route["input_context_limit"]
+            if kind == "raise" and axis == "input":
+                generated = _served_output(history, identity, last.session_id, value)
+                if generated is not None and value + generated > window:
+                    # More was served than the configured window holds, so the window is wrong.
+                    # Offer what a new route gets: admitted input plus generated output.
+                    field, ceiling, value = "input_context_limit", value, value + generated
+            if ceiling is None:
+                value = _clip_remeasured(route, axis, value, kind)
             old = route.get(field)
             if old is not None and (type(old) is not int or old <= 0):
                 continue
             if value is None or value <= 0 or value == old:
                 continue
-            if kind == "raise" and old is not None and value <= old:
+            # A missing ceiling counts as the window's own limit (window minus output): clipping
+            # a larger measurement to it is not a raise, and writing it would lower the room of
+            # requests that reserve less output than the route allows.
+            if kind == "raise" and value <= (old if old is not None else cap):
                 continue
             # With no hard ceiling the effective input cap is window minus output; a cut below it
             # creates the ceiling and is still a reduction.
@@ -1408,6 +1484,7 @@ def remeasure_review(history, config, *, now):
                         "output_context_limit" if axis == "input" else "hard_input_ceiling"
                     ),
                     "value": value,
+                    **({"ceiling": ceiling} if ceiling is not None else {}),
                 }
             )
             change = (route["route_id"], field, old, value, stamp)
@@ -1419,6 +1496,7 @@ def remeasure_review(history, config, *, now):
                 "old": old,
                 "effective_old": old if old is not None else cap,
                 "new": value,
+                **({"ceiling": ceiling} if ceiling is not None else {}),
                 "sessions": [
                     {
                         "date": s.observed_at.date().isoformat(),
@@ -1488,9 +1566,10 @@ def remeasure_notes(changes, details):
             if detail["old"] is not None
             else f"unset (effective {detail.get('effective_old')})"
         )
+        also = f", sets hard_input_ceiling to {detail['ceiling']}" if detail.get("ceiling") else ""
         notes.append(
             f"Re-measured `{detail['route_id']}` {detail['field']}: {old} → "
-            f"{detail['new']} ({detail['kind']}; {sessions})"
+            f"{detail['new']}{also} ({detail['kind']}; {sessions})"
         )
     return tuple(notes)
 

@@ -100,6 +100,17 @@ guard: Gemma AI Studio's 14,400 ceiling (compiled from its 16,000 TPM quota, `tp
 `token_estimate_buffer` x `split_cap_multiplier`) cannot rise on context evidence, even after a
 measured reduction (review/48 Slice 5).
 
+**Window raise.** `input_context_limit` is sometimes a default rather than a measured or published
+value. When the admitted input plus the output generated with it (pure `input` or `prompt_tokens`
+basis) exceeds the window, the offer is on `input_context_limit` instead of the ceiling: admitted
+plus generated, as for a new route. One checkbox applies it and sets `hard_input_ceiling` to the
+admitted value.
+
+A route with no `hard_input_ceiling` is never offered one at or above window minus output: that is
+already its cap, and writing it would cut requests that reserve less output. Where a ceiling plus
+the current output limit already exceeds the window, an output reduction is clipped to the window
+only, not to `input_context_limit − hard_input_ceiling`.
+
 ### 8.14.C Lowering a cap: two probes on different days
 
 The reference is the current configured value (`hard_input_ceiling` or `output_context_limit`),

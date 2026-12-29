@@ -1832,7 +1832,8 @@ routes:
     output_context_limit: 131072
   # hy4.1-flash replaces tencent/hy3 in chapter-agenda (OrcaRouter withdrew hy3-free 2026-12-28).
   # json_object: BeatAPI ignores a json_schema response_format (bare list, 2026-12-27). The input
-  # limit is the conservative BeatAPI default; the catalog's probe may raise it.
+  # limit is the conservative BeatAPI default. The catalog's re-measurement offers to
+  # raise it when a probe has been served more than it holds (review/54 §8.14.B).
   - route_id: beatapi_hy4_1_flash_free
     model: hy4.1-flash
     provider: beatapi

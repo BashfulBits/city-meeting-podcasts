@@ -6,12 +6,21 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
+import yaml
 
 from citypods.provider_catalog import limits as limits_module
-from citypods.provider_catalog.apply import EditPlan, proposal_body
+from citypods.provider_catalog.apply import (
+    SOURCE_PATHS,
+    ApplyConfig,
+    EditPlan,
+    parse_context_choice,
+    proposal_body,
+)
+from citypods.provider_catalog.config_edit import apply_config_edits
 from citypods.provider_catalog.discovery import DiscoveryObservation, DiscoveryRequest
 from citypods.provider_catalog.limits import (
     context_choice,
+    context_edit_plan,
     is_reduction,
     merge_context_changes,
     producer_review_title,
@@ -55,7 +64,7 @@ def fixed_identity(monkeypatch):
 _attempts = iter(range(1_000_000))
 
 
-def obs(session, days, outcome, size, *, axis="input", basis=None, hint=None):
+def obs(session, days, outcome, size, *, axis="input", basis=None, hint=None, generated=None):
     """One discovery observation ``days`` before NOW in ``session``."""
     basis = basis or axis
     request = DiscoveryRequest(
@@ -80,6 +89,8 @@ def obs(session, days, outcome, size, *, axis="input", basis=None, hint=None):
         **(
             {"finish_reason": "length", "reported_output": size}
             if axis == "output" and outcome == "admitted"
+            else {"reported_output": generated}
+            if generated is not None
             else {}
         ),
     )
@@ -126,6 +137,67 @@ def test_a_raise_above_tpm_is_offered_without_a_quota_guard():
     # A reduced ceiling still offers the measured raise above tpm.
     reduced = {**config, "routes": [{**route, "hard_input_ceiling": 13000}]}
     assert remeasure_cap_changes(history, reduced, now=NOW)[0][3] == 20349
+
+
+def test_a_missing_ceiling_is_not_raised_to_the_window_minus_output():
+    # A measurement beyond the window clips to the limit an unset ceiling already implies.
+    route = {k: v for k, v in ROUTE.items() if k != "hard_input_ceiling"}
+    history = [obs("s1", 2, "admitted", size) for size in (130000, 131000)]
+    assert not remeasure_cap_changes(history, {**CONFIG, "routes": [route]}, now=NOW)
+
+
+NO_CEILING = {k: v for k, v in ROUTE.items() if k != "hard_input_ceiling"}
+
+
+@pytest.mark.parametrize("route", [NO_CEILING, ROUTE], ids=["unset", "set"])
+def test_more_served_than_the_window_holds_raises_the_window_and_the_ceiling(route):
+    config = {**CONFIG, "routes": [route]}
+    history = [obs("s1", 2, "admitted", size, generated=500) for size in (390000, 400000)]
+    review = remeasure_review(history, config, now=NOW)
+    (change,) = review.changes
+    assert change[:4] == ("r", "input_context_limit", 131072, 400500)
+    assert review.details[context_choice(change)]["ceiling"] == 400000
+    assert "sets hard_input_ceiling to 400000" in remeasure_notes([change], review.details)[0]
+
+
+def test_a_ticked_window_raise_edits_the_window_and_the_ceiling():
+    config = {**CONFIG, "routes": [NO_CEILING]}
+    history = [obs("s1", 2, "admitted", size, generated=500) for size in (390000, 400000)]
+    review = remeasure_review(history, config, now=NOW)
+    (change,) = review.changes
+    assert parse_context_choice(context_choice(change)) == change
+    texts = {
+        SOURCE_PATHS[0]: yaml.safe_dump(config, sort_keys=False),
+        SOURCE_PATHS[1]: "llm_lanes: {}\n",
+        SOURCE_PATHS[2]: "version: 1\n",
+    }
+    cfg = ApplyConfig(config, {}, texts, "main", NOW.date())
+    # An older-path ceiling offer for the same route is superseded, not applied twice.
+    other = ("r", "hard_input_ceiling", None, 90000, "c" * 64)
+    plan = context_edit_plan(
+        (change, other),
+        cfg,
+        selected=[context_choice(change), context_choice(other)],
+        details=review.details,
+    )
+    edited = yaml.safe_load(apply_config_edits(texts, plan)[SOURCE_PATHS[0]])["routes"][0]
+    assert edited["input_context_limit"] == 400500
+    assert edited["hard_input_ceiling"] == 400000
+    assert edited["output_context_limit"] == 8192
+
+
+def test_a_window_raise_without_its_record_is_deferred():
+    change = ("r", "input_context_limit", 131072, 400500, "a" * 64)
+    cfg = ApplyConfig(CONFIG, {}, {p: "" for p in SOURCE_PATHS}, "main", NOW.date())
+    plan = context_edit_plan((change,), cfg, selected=[context_choice(change)])
+    assert not plan.context_changes and plan.deferred
+
+
+def test_an_output_reduction_is_not_clipped_to_overlapping_caps():
+    # A raised or newly added route: ceiling plus output already exceeds the window.
+    route = {**ROUTE, "input_context_limit": 100500, "hard_input_ceiling": 100000}
+    value = limits_module._clip_remeasured(route, "output", 4000, "reduction")
+    assert value == 4000
 
 
 def test_a_raise_within_the_bracket_width_is_noise():
