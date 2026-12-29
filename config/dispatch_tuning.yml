@@ -202,12 +202,17 @@ ROUTE_HEALTH_RUNG_4_SECONDS: 3600
 # - Headroom: production wrote about 2,100 billed rows in the first 94 minutes of 2026-11-13 UTC
 #   (about 32,000 rows/day at that pace), and idle hold was still 43-49% of held slot-time on
 #   2026-11-12/13. The earlier 1,000 (about 500 partials) left most of that headroom unused.
-# - Hard bound: a bundle makes at most one partial at MAX_COMMITS 2, charged 2 rows, and the claim
-#   refuses past MAX_BUNDLES_PER_UTC_DAY (1,400, reset at UTC midnight). Up to MAX_ACTIVE_BUNDLES
-#   (12) bundles claimed before midnight may also make their partial after it, so partials write
-#   at most (1,400 + 12) x 2 = 2,824 rows a day. 3,000 therefore does not refuse for budget at any
-#   volume (except perhaps a few partials just after midnight, where the prorated line is lowest)
-#   and still bounds the day if MAX_COMMITS or the bundle cap is raised.
+# - Hard bound: DAILY_ROWS. At MAX_COMMITS 3 a bundle may make two partials, but most need only
+#   one: a replay of 2026-12-28's 1,312 bundles gives 1,282 partials a day (835 at debounce 60 and
+#   MAX_COMMITS 2), about 2,564 rows charged.
+#
+# Why DEBOUNCE is under 60: the cron claims every 60 s and a bundle starts just after its claim.
+# At 60 the partial landed just after the next claim, so a call that finished in seconds still held
+# its in-flight slot and route through that claim, and a concurrency-1 account (BeatAPI, NVIDIA)
+# ran every other minute (live tail 2026-12-29). Why MAX_COMMITS is 3: with one partial, a call that
+# finished after it held its slot until the bundle's slowest call ended, up to 12 minutes. The
+# replay puts the change at about a quarter fewer blocked account-minutes on BeatAPI and OrcaRouter
+# and a tenth fewer on NVIDIA.
 # - Trade at 6,000 results/day (other work about 84,000 rows): a uniformly heavy day sits on the
 #   pace line, which refuses partials; a back-loaded day can spend up to 3,000, so it ends at or
 #   under about 87,000 rows (simulated: at most 86,950), above the 85,000 target but under the
@@ -215,8 +220,8 @@ ROUTE_HEALTH_RUNG_4_SECONDS: 3600
 # Set EARLY_SLOT_RELEASE_ENABLED to 0 (or MAX_COMMITS to 1) to restore the single commit without a
 # code rollback; the DO then refuses any partial it is sent.
 EARLY_SLOT_RELEASE_ENABLED: 1
-EARLY_SLOT_RELEASE_DEBOUNCE_SECONDS: 60
-EARLY_SLOT_RELEASE_MAX_COMMITS: 2
+EARLY_SLOT_RELEASE_DEBOUNCE_SECONDS: 55
+EARLY_SLOT_RELEASE_MAX_COMMITS: 3
 EARLY_SLOT_RELEASE_ROW_PACE: 85000
 EARLY_SLOT_RELEASE_DAILY_ROWS: 3000
 MAX_5XX_RETRIES: 1

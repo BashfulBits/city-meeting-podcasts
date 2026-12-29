@@ -422,16 +422,12 @@ test("WP4 projection at 6,000 results/day: review/58's 20 s / 3 commits passes 8
   assert.equal(ungated(2, 1), 88_728, "20 s / 3 commits, every bundle flushes twice, 1 row each");
   assert.equal(ungated(2, 2), 93_456, "worst case: every partial shares a shard with the final");
   assert.equal(ungated(1, 1), 86_364, "even one partial per bundle passes 85,000");
-  // The 2,364 bundles above exceed the claim's day cap; the cap is what bounds partials. At
-  // MAX_COMMITS 2 a bundle makes at most one partial (2 rows worst), and up to MAX_ACTIVE_BUNDLES
-  // bundles claimed before midnight may make theirs after it, so the most partials can write in
-  // a UTC day is (MAX_BUNDLES_PER_UTC_DAY + MAX_ACTIVE_BUNDLES) x 2. DAILY_ROWS sits above that
-  // (it does not refuse for budget) while still being a hard bound.
+  // The 2,364 bundles above exceed the claim's day cap. At MAX_COMMITS 3 a bundle may make two
+  // partials, so the theoretical most is above DAILY_ROWS, which is the hard bound.
   const dayCap = TUNING.values.MAX_BUNDLES_PER_UTC_DAY;
   const maxPartialRows = (dayCap + TUNING.values.MAX_ACTIVE_BUNDLES)
     * (EARLY_RELEASE_DEFAULTS.EARLY_SLOT_RELEASE_MAX_COMMITS - 1) * 2;
-  assert.equal(maxPartialRows, 2_824);
-  assert.ok(maxPartialRows <= EARLY_RELEASE_DEFAULTS.EARLY_SLOT_RELEASE_DAILY_ROWS);
+  assert.equal(maxPartialRows, 5_648);
   // The day's ceiling: other work plus the whole budget stays under the 90,000 stop.
   assert.ok(base + EARLY_RELEASE_DEFAULTS.EARLY_SLOT_RELEASE_DAILY_ROWS < 90_000);
 

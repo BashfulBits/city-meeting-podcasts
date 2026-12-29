@@ -214,7 +214,9 @@ Classification:
   partials past `EARLY_SLOT_RELEASE_DAILY_ROWS` (3,000 rows a day, prorated; section 8) or while the day is
   ahead of the 85,000-row pace. `EARLY_SLOT_RELEASE_ENABLED: 0` switches it off. `bundle_completed`
   adds `partial_flushes`, `commits` and per call `released_by`; `hold_ms` now ends at the commit
-  that released the call.
+that released the call.
+- 2026-12-29: debounce 55 s and three commits. At 60 s the partial landed just after the next
+  claim, so concurrency-1 accounts ran every other minute (review/79).
 
 ### B2. Doomed calls run to the 720 s response timeout
 
