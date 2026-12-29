@@ -201,6 +201,26 @@ anything voiceprint-bearing to the existing bucket in the meantime.
 **Reaffirmed 2026-12-22:** the maintainer again decided not to block the public speaker-state URLs now;
 they are expected to move to the private bucket gradually as the new diarization flow takes over.
 
+**Built 2026-12-29: private speaker store (`citypods/speaker_store.py`).** Supersedes the routing-prefix idea
+above. The module is the only reader and writer of speaker data and uses the private bucket directly.
+
+- One object per meeting (`speakers/meetings/<uid>.npz`: turns, with voiceprints as one float32 array),
+  replacing the single 3.3 GB turn-evidence JSON. A dry run over the live data packed 338 meetings and 480,884
+  turns into 371 MB with every value unchanged.
+- `speakers/registry.json.gz` (voice profiles; `speaker()` / `voiceprints()` accessors) and
+  `speakers/evaluation.json.gz` (review ledger). The migration drops 610,932 duplicate attendance rows.
+- The diarize lane now sets `StageContext.private_storage`, so engine artifacts in the private bucket are
+  adopted in production.
+- Rollout: add the `B2_PRIVATE_*` repository secrets, merge, run `migrate-speaker-store.yml` (dry run, then
+  apply), check the speaker lanes, then apply again with `delete_public`.
+
+**Old and new diarization data.** All published diarization so far is pipeline version 3 on the CPU engine,
+which stored one voiceprint per turn and no window embeddings or clustering tree. Those cannot be derived from
+what was stored, so these meetings cannot be re-cut until they are diarized again. The voiceprints are
+compatible with the TPU path (§1), so they are converted rather than discarded; re-diarizing a meeting replaces
+its object. Only an engine that saves a sidecar (window embeddings and clustering tree, as the TPU worker does)
+restores re-cutting; re-running the CPU engine writes none.
+
 ### 6.1 Stage adoption (`NativeDiarizeStage`) — built
 
 `StageContext.private_storage` (None when the private bucket is not configured, so CI and forks behave exactly
