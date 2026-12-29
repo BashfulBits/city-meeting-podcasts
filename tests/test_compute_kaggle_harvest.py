@@ -78,8 +78,8 @@ class _Worker(ExternalTranscribeWorker):
         self.log.append(("settle",))
         super()._settle_claims_done()
 
-    def _quarantine_media_decode(self, item, exc):
-        self.log.append(("quarantine", item.episode_uid))
+    def _quarantine_media_decode(self, item, exc, *, error="decode"):
+        self.log.append(("quarantine", item.episode_uid, error))
 
     def _push_owned_transcript_record(self, item, ep, records, *, ref_uid):
         self.log.append(
@@ -273,7 +273,7 @@ def test_corrupt_or_missing_artifacts_are_rejected(words, vtt, outcome):
     assert _item("a").key_vtt not in store.objs and _lease(store, "a").state == "queued"
 
 
-def test_a_sidecar_with_no_timed_words_counts_as_invalid_words_and_backs_off():
+def test_a_valid_empty_sidecar_quarantines_as_no_speech():
     store, worker, run = _setup(("a",))
     empty = b'{"segments": []}'
     receipt = _receipt(
@@ -286,6 +286,24 @@ def test_a_sidecar_with_no_timed_words_counts_as_invalid_words_and_backs_off():
 
     _harvest(worker, _cli("complete")[0])
 
+    assert kg.load_runs(store)[run.run_id].outcomes["a"] == "failed:no-speech"
+    assert ("quarantine", "a", "no-speech") in worker.log
+    assert _item("a").key_vtt not in store.objs and _lease(store, "a").state == "queued"
+
+
+def test_a_malformed_sidecar_counts_as_invalid_words_and_backs_off():
+    store, worker, run = _setup(("a",))
+    bad = b'{"segments": [{"words": [{"w": "hi", "s": 1, "e": 1}]}]}'
+    receipt = _receipt(
+        run,
+        "a",
+        sha256_words=hashlib.sha256(bad).hexdigest(),
+        bytes_words=len(bad),
+    )
+    _stage(store, run, "a", receipt=receipt, words=bad)
+
+    _harvest(worker, _cli("complete")[0])
+
     assert kg.load_runs(store)[run.run_id].outcomes["a"] == "failed:invalid-words"
     assert ("push", "a", 0, 1) in worker.log
     assert _item("a").key_vtt not in store.objs and _lease(store, "a").state == "queued"
@@ -294,7 +312,8 @@ def test_a_sidecar_with_no_timed_words_counts_as_invalid_words_and_backs_off():
 @pytest.mark.parametrize(
     "reason, expected_log",
     [
-        ("decode-error", ("quarantine", "a")),
+        ("decode-error", ("quarantine", "a", "decode")),
+        ("no-speech", ("quarantine", "a", "no-speech")),
         ("oom", ("push", "a", 1, 0)),
         ("timeout", ("push", "a", 1, 0)),
         ("invalid-words", ("push", "a", 0, 1)),

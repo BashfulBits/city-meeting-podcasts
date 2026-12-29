@@ -23,6 +23,7 @@ from citypods.diarize import (
     _ensure_embedding_model,
     diarize,
     has_valid_timed_words,
+    is_valid_empty_word_sidecar,
 )
 
 
@@ -554,6 +555,16 @@ def test_diarize_restores_the_real_stderr_fd_after_capturing(monkeypatch, tmp_pa
 def test_has_valid_timed_words_unchanged_by_the_engine_swap():
     assert has_valid_timed_words({"word_segments": [{"start": 0.0, "end": 1.0, "word": "hi"}]})
     assert not has_valid_timed_words({"word_segments": []})
+
+
+def test_is_valid_empty_word_sidecar_distinguishes_silence_from_malformed():
+    assert is_valid_empty_word_sidecar(b'{"schema": "2", "segments": []}')
+    assert is_valid_empty_word_sidecar({"segments": [{"words": []}]})
+    assert not is_valid_empty_word_sidecar(b"not json")
+    assert not is_valid_empty_word_sidecar(b"{}")
+    assert not is_valid_empty_word_sidecar({"segments": [{"words": [{"w": "hi", "s": 1, "e": 1}]}]})
+    assert not is_valid_empty_word_sidecar({"segments": [{"text": "hello", "words": []}]})
+    assert not is_valid_empty_word_sidecar({"word_segments": [{"start": 0, "end": 1, "word": "a"}]})
 
 
 def test_decode_pins_a_narrow_protocol_whitelist_and_a_timeout(monkeypatch, tmp_path):

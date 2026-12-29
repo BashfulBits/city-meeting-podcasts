@@ -777,6 +777,45 @@ def test_admit_claim_quarantines_same_audio_after_decode_failure(tmp_path):
     assert "media-decode-quarantine" in str(reason)
 
 
+def test_admit_claim_skips_silent_availability_and_no_speech_quarantine(tmp_path):
+    worker = _loop_worker(tmp_path, ["a"])
+
+    admitted, reason = worker._admit_claim(
+        _queued("a"),
+        metadata={"duration_hours": 1.0, "media_availability_state": "silent"},
+        estimated_runtime_seconds=60.0,
+    )
+    assert admitted is False
+    assert reason == "media-availability-silent"
+
+    admitted, reason = worker._admit_claim(
+        _queued("a"),
+        metadata={
+            "duration_hours": 1.0,
+            "audio_identity": "audio-key",
+            "transcript_media_error": "no-speech",
+            "transcript_media_error_audio_identity": "audio-key",
+        },
+        estimated_runtime_seconds=60.0,
+    )
+    assert admitted is False
+    assert reason == "media-no-speech-quarantine"
+
+    # Replaced audio clears the quarantine naturally.
+    admitted, reason = worker._admit_claim(
+        _queued("a"),
+        metadata={
+            "duration_hours": 1.0,
+            "audio_identity": "new-audio-key",
+            "transcript_media_error": "no-speech",
+            "transcript_media_error_audio_identity": "audio-key",
+        },
+        estimated_runtime_seconds=60.0,
+    )
+    assert admitted is True
+    assert reason is None
+
+
 def test_decode_error_classifier_unwraps_local_inference_worker_error():
     # ProcessLocalBackend (the killable local-subprocess ASR backend used on GitHub Actions)
     # can't cross the process boundary with the worker's original exception object — it
