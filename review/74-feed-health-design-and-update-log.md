@@ -447,7 +447,7 @@ re-dispatch. `/remedy` checks live repository write permission, requires the
 - **`prune-state-cache.yml`** (#3783): every six hours, deletes all but the newest `build-state`
   cache on `main`, so it does not push other workflows' caches out.
 - **`availability-report.yml`** (manual, read-only): per city, year and body counts of available,
-  unavailable, no-video, cancelled and pending meetings, plus a CSV dating each one without audio
+  unavailable, no-video, cancelled and pending meetings, plus a CSV dating each unavailable, no-video and cancelled one
   (`citypods/availability_report.py`). No-video needs a calendar source, and is matched to a
   recording by date and the distinctive words of the board name, so treat it as an estimate.
 - **`commands.yml`**: `issue_comment`-driven jobs validate `/stale` lifecycle commands and `/remedy`

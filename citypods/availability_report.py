@@ -46,6 +46,8 @@ _SPELLINGS = {
 }
 # Calendar rows that announce something without being a meeting.
 _NOTICES = ("public notice", "possible quorum")
+# Only a calendar can show these.
+_CALENDAR_ONLY = frozenset({NO_VIDEO, CANCELLED})
 # A calendar row this recent may simply not have its recording posted yet.
 VIDEO_POSTING_DELAY = timedelta(days=14)
 # Across two stores holding one recording, the earlier status in this tuple wins.
@@ -180,8 +182,7 @@ def build_city_report(
     for uid, row in calendar.items():
         day, words = _day(row), _name_words(city, row)
         if (
-            row.get("video_url")
-            or not day
+            not day
             or day > newest
             or uid in known_ids
             or str(row.get("video_guid") or "") in known_ids
@@ -190,14 +191,21 @@ def build_city_report(
         ):
             continue
         title = str(row.get("title") or "")
-        cancelled = any(word in title.casefold() for word in ("cancel", "postpone"))
+        if row.get("video_url"):
+            # The calendar links a video that no stored recording matches yet.
+            status, reason = PENDING, "linked on the calendar, not processed"
+        elif any(word in title.casefold() for word in ("cancel", "postpone")):
+            status, reason = CANCELLED, ""
+        else:
+            status, reason = NO_VIDEO, ""
         unrecorded.append(
             Meeting(
                 city=city,
                 date=day,
                 body=_body(row),
                 title=title,
-                status=CANCELLED if cancelled else NO_VIDEO,
+                status=status,
+                reason=reason,
                 url=_public_url(row),
                 uid=uid,
                 predates_recordings=day
@@ -241,14 +249,18 @@ def render_csv(reports: Iterable[CityReport]) -> str:
     return out.getvalue()
 
 
-def _table(first: str, rows: Iterable[tuple[str, Counter]]) -> list[str]:
+def _table(
+    first: str, rows: Iterable[tuple[str, Counter]], unknown: frozenset[str] = frozenset()
+) -> list[str]:
+    """One count row per label; statuses in ``unknown`` show ``-`` rather than zero."""
     lines = [
         f"| {first} | Available | Partial | Unavailable | No video | Cancelled | Pending |",
         "|---|--:|--:|--:|--:|--:|--:|",
     ]
     for label, counts in rows:
         name = label.replace("|", "\\|").replace("\n", " ")
-        lines.append(f"| {name} | " + " | ".join(str(counts[s]) for s in STATUSES) + " |")
+        cells = ("-" if s in unknown else str(counts[s]) for s in STATUSES)
+        lines.append(f"| {name} | " + " | ".join(cells) + " |")
     return lines
 
 
@@ -275,12 +287,13 @@ def render_markdown(reports: list[CityReport], *, now: datetime, by_body: bool =
         "## Cities",
         "",
     ]
-    totals = _table("City", [(report.city, report.counts()) for report in reports])
-    for index, report in enumerate(reports, start=2):
-        if not report.has_calendar:
-            cells = totals[index].split("|")
-            cells[5] = cells[6] = " - "
-            totals[index] = "|".join(cells)
+
+    def unknown(report: CityReport) -> frozenset[str]:
+        return frozenset() if report.has_calendar else _CALENDAR_ONLY
+
+    totals = _table("City", [])
+    for report in reports:
+        totals += _table("City", [(report.city, report.counts())], unknown(report))[2:]
     lines += totals
     for report in reports:
         lines += ["", f"## {report.city}", ""]
@@ -304,8 +317,10 @@ def render_markdown(reports: list[CityReport], *, now: datetime, by_body: bool =
                 "body, so the recording may only have aged out.",
                 "",
             ]
-        lines += _table("Year", _grouped(report.meetings, lambda m: m.date[:4] or "undated"))
+        years = _grouped(report.meetings, lambda m: m.date[:4] or "undated")
+        lines += _table("Year", years, unknown(report))
         if by_body:
             lines += ["", "### By body", ""]
-            lines += _table("Body", _grouped(report.meetings, lambda m: m.body or "(none)"))
+            bodies = _grouped(report.meetings, lambda m: m.body or "(none)")
+            lines += _table("Body", bodies, unknown(report))
     return "\n".join(lines) + "\n"

@@ -1,7 +1,7 @@
 name: "Media availability report"
 
 # On demand only. Counts each city's available and unavailable recordings and the calendar
-# meetings with no video, and dates every meeting that has no audio. Read-only.
+# meetings with no video, and dates each unavailable, no-video and cancelled one. Read-only.
 
 on:
   workflow_dispatch:

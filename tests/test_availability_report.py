@@ -56,10 +56,11 @@ def test_calendar_rows_without_a_recording_are_no_video():
         "u2": _record("2026-03-11", "Library Board"),
     }
     calendar = {
+        # Linked, but no stored recording matches it.
+        "n4": _row("2026-06-03", video_url="https://v.example/3"),
         # Recorded: same day under a shorter name, or linked by the provider's id.
         "c1": _row("2026-03-04", "Briefing"),
         "c2": _row("2026-04-01", "City Council", video_guid="guid-1"),
-        "c3": _row("2026-04-01", "City Council", video_url="https://v.example/2"),
         # Not meetings, or too recent to judge.
         "c4": _row("2026-03-05", "Public Notices - Proposed Budget"),
         "c5": _row("2026-12-28"),
@@ -76,6 +77,7 @@ def test_calendar_rows_without_a_recording_are_no_video():
         "n1": "no_video",
         "n2": "no_video",
         "n3": "cancelled",
+        "n4": "pending",
     }
     assert listed["n1"].other_recording_that_day
     assert listed["n2"].predates_recordings and not listed["n1"].predates_recordings
@@ -101,5 +103,8 @@ def test_outputs_date_the_missing_meetings_and_disarm_formulas():
     markdown = render_markdown([report], now=NOW)
     # No calendar source: the no-video columns are unknown, not zero.
     assert "| demo-tx | 1 | 0 | 1 | - | - | 0 |" in markdown
+    # The year and body tables say the same.
+    assert "| 2026 | 1 | 0 | 1 | - | - | 0 |" in markdown
+    assert "| City Council | 1 | 0 | 1 | - | - | 0 |" in markdown
     assert "### By body" in markdown
     assert "### By body" not in render_markdown([report], now=NOW, by_body=False)
