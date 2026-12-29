@@ -15,6 +15,22 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Applied repair workflows removed.** Removed three one-off repair workflows that have been
+  applied: the agenda/chapter state reset, the raw-PDF agenda state reset, and the blocked-recipe
+  release. Git history keeps them.
+
+- **Rate tightening unblocked.** The automatic provider rate tightening is no longer blocked by a
+  unit test that pinned one route's daily request limit.
+
+- **Endpoint contracts signal.** The weekly endpoint contracts run no longer fails when an AI
+  provider times out on the gateway routing probe (it is skipped with a warning), and a gateway
+  probe failure no longer skips the meeting-provider endpoint checks.
+
+- **Oversized diarization deferred.** Diarization no longer admits a meeting whose predicted
+  memory use exceeds the whole runner ceiling. One 15-hour meeting was claimed first on every run
+  and killed the runner; it is now deferred with a run warning. No pipeline version change; stored
+  results are unaffected.
+
 - **Board rosters.** Members a Granicus board page still lists after their term ends are counted as
   members, and minutes older than a list's newest term no longer report it as stale.
 - **Feed-health noise.** A membership source that returns nothing must do so on two runs before a
