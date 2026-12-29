@@ -1,4 +1,4 @@
-name: Remedy unexpected bodies
+name: "Feeds: remedy unexpected bodies"
 
 # Dispatched automatically by audit.yml the moment it *creates* a new consolidated
 # `unexpected-body` issue (not on later updates to an already-open one -- see

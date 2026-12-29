@@ -1,4 +1,4 @@
-name: Remedy feedback
+name: "Feeds: remedy feedback"
 
 # Review/51 P4: what a person does to a remedy PR or issue (merge, close, reopen) becomes an
 # immutable P2 decision event, so a rejected change cannot regenerate and a refinement issue can
