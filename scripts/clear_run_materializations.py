@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Clear the audio materializations produced by one Actions run, so they re-materialize cleanly.
 
-Run it from the `Maintenance: reset materialization` workflow with mode=run.
+Run it from the `Maintenance: resets` workflow with operation=run.
 
 Use this to undo a bad `Audio` run wholesale: the first sharded run (before #39's per-host cap +
 truncation guard) hosted truncated/empty audio (e.g. 258-byte Swagit stubs). Rather than guess which
