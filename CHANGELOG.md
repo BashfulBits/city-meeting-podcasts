@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Workflow health reasons.** The Workflow health issue now says why each failing run failed (for
+  example a lost runner or a timeout), read from the job's annotations.
+
 - **Applied repair workflows removed.** Removed three one-off repair workflows that have been
   applied: the agenda/chapter state reset, the raw-PDF agenda state reset, and the blocked-recipe
   release. Git history keeps them.
