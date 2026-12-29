@@ -646,4 +646,7 @@ test("providerMinuteReadyAt: the provider's routes share one minute allowance", 
   assert.equal(providerMinuteReadyAt(
     pool(2, [{ start: NOW - 5000, count: 1 }, { start: NOW - 20_000, count: 1 }]), NOW
   ), NOW - 20_000 + 60_500);
+  // A future reservation replaced its route's window, so what that window held is unknown.
+  assert.equal(providerMinuteReadyAt(pool(2, [{ start: NOW + 10_000, count: 1 }]), NOW),
+    NOW + 70_500);
 });

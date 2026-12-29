@@ -212,6 +212,10 @@ export function nextZonedMidnightMs(now, timeZone = "UTC") {
  * allowance shared by EVERY route of the provider (BeatAPI: one successful call a minute per
  * account, whichever model). `pool.windows` holds each sibling route's live RPM window as
  * `{start, count}`; returns when enough of them have expired to leave room for one more request.
+ *
+ * A window starting after `now` is a claim's reservation that replaced that route's previous
+ * window, whose calls may still be inside the minute and are no longer on record. It therefore
+ * counts as the whole limit: exact for a limit of 1, and on the safe side above it.
  */
 export function providerMinuteReadyAt(pool, now) {
   const limit = Number(pool?.limit);
@@ -219,12 +223,16 @@ export function providerMinuteReadyAt(pool, now) {
   const windowMs = Number(pool.windowMs) || MS_PER_MINUTE;
   const live = (pool.windows || [])
     .filter((w) => Number(w.count) > 0 && now - Number(w.start) < windowMs)
-    .sort((a, b) => Number(a.start) - Number(b.start));
-  let used = live.reduce((sum, w) => sum + Number(w.count), 0);
+    .map((w) => ({
+      start: Number(w.start),
+      count: Number(w.start) > now ? Math.max(limit, Number(w.count)) : Number(w.count),
+    }))
+    .sort((a, b) => a.start - b.start);
+  let used = live.reduce((sum, w) => sum + w.count, 0);
   for (const w of live) {
     if (used < limit) break;
-    used -= Number(w.count);
-    if (used < limit) return Number(w.start) + windowMs;
+    used -= w.count;
+    if (used < limit) return w.start + windowMs;
   }
   return now;
 }
