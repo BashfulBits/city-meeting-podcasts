@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Media availability report.** An on-demand workflow counts available, unavailable and no-video
+  meetings per city, year and body, and dates each unavailable, no-video and cancelled meeting in a
+  CSV.
+
 - **Retire Gemini 3.5 Flash and 3.7 Flash from the provider catalog and lanes.** Only 3.6 Flash,
   3.8 Flash, Helium and 4 Hydrogen remain active (20 requests/day per key each). Removed the
   `also_serves` pool entries on the 3.6/3.8 routes and the `model_routing` overflow map; removed
