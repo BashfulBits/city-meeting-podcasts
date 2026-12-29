@@ -446,6 +446,10 @@ re-dispatch. `/remedy` checks live repository write permission, requires the
   `timeline-audio-integrity`.
 - **`prune-state-cache.yml`** (#3783): every six hours, deletes all but the newest `build-state`
   cache on `main`, so it does not push other workflows' caches out.
+- **`availability-report.yml`** (manual, read-only): per city, year and body counts of available,
+  unavailable, no-video, cancelled and pending meetings, plus a CSV dating each unavailable, no-video and cancelled one
+  (`citypods/availability_report.py`). No-video needs a calendar source, and is matched to a
+  recording by date and the distinctive words of the board name, so treat it as an estimate.
 - **`commands.yml`**: `issue_comment`-driven jobs validate `/stale` lifecycle commands and `/remedy`
   (both re-check live repository permission, not just comment association), and handle remedy
   feedback commands.
@@ -502,7 +506,10 @@ in that day's entry below.
 | 2026-12-28 | **Next pick-up, on or after 2026-12-31:** confirm the absent archive files stop reading as `rate_limited` (#3763): 12 San Antonio (source `9a896aa4d045`) and 8 Fort Worth (`6540eef2dc2e`) recordings | Read `audio` and `media_availability` for those records in the two `episodes.json` stores. On 2026-12-29 all 20 still read `rate_limited` and none had been tried since the merge (San Antonio 2 tries, last 12-28; Fort Worth 8–15). San Antonio is due about 12-30, Fort Worth about 2027-01-27 | The 12 San Antonio ones are recorded as gone (then note it and keep the row for Fort Worth); all 20 to delete the row |
 | 2026-12-28 | Find why classification jobs stall. #3760 only stops two stalls from using up the remedy run | Run 52015876224 had two 10-minute `InteractiveTimeout`s. The one remedy run by 2026-12-29 found no unmatched label, so classify did not run | The cause is found, or later classify runs show no timeouts |
 | 2026-12-29 | Confirm the Actions cache stays under its cap (#3783). The first manual prune worked (below) | On or after 2026-12-30, `gh api repos/BashfulBits/city-meeting-podcasts/actions/cache/usage`, and check that scheduled `prune-state-cache.yml` runs succeed | Usage is still under 10 GB |
-| 2026-12-29 | 37 Austin 2008–09 recordings: video ids 45360–45396 on `austintx.new.swagit.com` return HTTP 500. Already settled. The maintainer has a to-do to send the publisher a report or decline | Open one of those pages | The report is sent or declined |
+
+**Decided 2026-12-29: no report goes to Austin** about its 37 broken 2008–09 video pages (ids
+45360–45396 on `austintx.new.swagit.com`). Instead #PRNUM adds an on-demand record of what is
+missing anywhere (§6, `availability-report.yml`).
 
 ### 2026-12-29, after the merges (#3793)
 
