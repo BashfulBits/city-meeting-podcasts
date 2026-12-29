@@ -133,8 +133,8 @@ branches on a provider name.
   reset; a daily `--due-only` run picks it up. A spent quota is a deferral, never a verdict.
 
 **R4 Quality is informational.** The Artificial Analysis Intelligence Index is fetched once per
-run and shown next to each lane's incumbents. The floor (lower of GPT-OSS-120B and Nemotron-3
-Super) is a flag, not a gate. Matching is exact identity plus generic naming rules and a
+run and shown next to each lane's incumbents. The floor (the Phase 6 **Quality bar** below) marks
+candidates; it is not a lane gate. Matching is exact identity plus generic naming rules and a
 publisher-alias table — no per-model aliases: AA may prefix the creator; `-it`/`-instruct`/`-chat`/
 `-preview`/`-reasoning` are optional on either side; a bare ID from a multi-publisher host matches
 only a slug exactly one creator has. An exact slug always wins, and a normalized match is used only
@@ -3606,7 +3606,8 @@ machine state.
   `evaluations.artificial_analysis_intelligence_index` that may be null. `fetch_quality_index` now
   calls that endpoint first (one parameterless request per run) and falls back to the earlier
   paginated `/language/models/free` path only on an HTTP error or empty result; malformed data is
-  not retried. Scores are keyed by AA's creator slug (and the slugified display name as an alias).
+  not retried. (**Updated 2026-12-29:** AA retired `/api/v2/data/*` on 2026-11-04, HTTP 410, so
+  only the paginated `/language/models/free` path is called.) Scores are keyed by AA's creator slug (and the slugified display name as an alias).
   Failures are reported in `Report.quality_error` and shown in the issue header. Matching gains the
   `minimaxai` publisher alias and strips `-<N>b-a<M>b` MoE size tags from both sides (still
   exact-or-single-match only).
@@ -3630,8 +3631,10 @@ Superseded: the provisional 16k input / 4,096 output caps for route-only adds (p
 
 - **Quality bar.** `production_floor` = the weakest AA-scored model across the lanes that accept
   catalog backups (recomputed from AA's current scores each run, so it follows index revisions and
-  never depends on one model staying indexed). The pinned GPT-OSS-120B / Nemotron-3 Super pair is a
-  fallback only when no lane model is scored. The issue header states the bar and its source.
+  never depends on one model staying indexed). The issue header states the bar and its source.
+  **Updated 2026-12-29:** the pinned GPT-OSS-120B / Nemotron-3 Super fallback is removed. AA lists
+  both with a null index, so it could no longer produce a bar, and it failed the live contract.
+  With no scored lane model there is no bar; the contract now asserts the bar the lanes produce.
 - **Who gets measured.** Automatic discovery skips only a *scored* model at or below the bar;
   an unscored model (AA has not indexed it) is measured, since waiting on AA would leave every new
   model unmeasured while it lags. This applies to the weekly run too.

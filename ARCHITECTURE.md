@@ -461,7 +461,8 @@ IDs. Failed attempts may also retain a 128-character escaped provider error or r
 excerpt after prompt/credential redaction, including retrieval-quality failures on API-admitted
 input probes; ordinary successful text and full bodies are never retained. The #2223 first-route
 gate shipped. The current weekly workflow automatically runs input discovery for newly qualified
-free routes whose AA score exceeds GPT-OSS-120B, under the v2 provider pause
+free routes whose AA score is above the weakest AA-scored model the lanes run,
+under the v2 provider pause
 and bounded session/run budgets described above. It does not probe configured routes for recurring
 maintenance or publish cap changes automatically.
 

@@ -309,19 +309,19 @@ def lane_incumbent_scores(
 
 
 def production_floor(
-    incumbents: Mapping[str, list[float]], quality: QualityIndex
+    incumbents: Mapping[str, list[float]],
 ) -> tuple[float | None, str]:
     """The quality bar a candidate is held to: the weakest AA-scored model our lanes run.
 
-    Pinning the bar to two named models failed the day AA stopped publishing an index for both
-    (2026-11): no floor, no automatic measurement. The models our lanes actually run are ours to
-    keep current, and the bar moves with every index revision because it is recomputed from AA's
-    current scores each run. The pinned reference models remain only as a fallback.
+    Pinning the bar to named models failed each time AA stopped publishing an index for one of
+    them. The models our lanes actually run are ours to keep current, and the bar moves with every
+    index revision because it is recomputed from AA's current scores each run. With no scored
+    incumbent there is no bar, and the issue header says so.
     """
     scores = [score for lane_scores in incumbents.values() for score in lane_scores]
     if scores:
         return min(scores), "weakest AA-scored model our lanes run"
-    return quality.floor, "pinned reference models"
+    return None, "no lane model is scored"
 
 
 def _score_at_or_below(score: float | None, floor: float | None) -> bool:
@@ -622,7 +622,7 @@ def reconcile(
     remeasure_session_factory: Callable[[], Any] | None = None,
     remeasure_daily_rpd_share: float | None = None,
 ) -> Report:
-    report = Report(floor=quality.floor, floor_source="pinned reference models")
+    report = Report()
     new_model_budget = new_model_limit
     from citypods.provider_catalog.discovery import MAX_RUN_SESSIONS as MAX_SESSIONS
 
@@ -784,7 +784,7 @@ def reconcile(
         )
 
     incumbents = lane_incumbent_scores(lanes, routes, quality)
-    report.floor, report.floor_source = production_floor(incumbents, quality)
+    report.floor, report.floor_source = production_floor(incumbents)
     report.ceiling = max((x for scores in incumbents.values() for x in scores), default=None)
     # Data-driven usability floor: no candidate smaller than the smallest configured free route.
     min_context = min(

@@ -1,13 +1,19 @@
 """Live contract for the quality catalog used by provider reconciliation."""
 
 import os
+from pathlib import Path
 
 import pytest
 import requests
+import yaml
 
-from citypods.provider_catalog.quality import AA_KEY_ENV, FLOOR_MODELS, fetch_quality_index
+from citypods.compute.llm_lanes import load_lanes
+from citypods.provider_catalog.quality import AA_KEY_ENV, fetch_quality_index
+from citypods.provider_catalog.reconcile import lane_incumbent_scores, production_floor
 
 pytestmark = pytest.mark.live
+
+LIMITS_PATH = Path(__file__).resolve().parents[2] / "config" / "provider_limits.yml"
 
 
 def test_artificial_analysis_quality_catalog():
@@ -17,9 +23,8 @@ def test_artificial_analysis_quality_catalog():
     with requests.Session() as session:
         quality = fetch_quality_index(session)
     assert quality.error is None, quality.error
-    assert quality.scores, "Artificial Analysis returned no usable Intelligence Index scores"
-    for identity in FLOOR_MODELS:
-        assert identity in quality.scores, (
-            f"Artificial Analysis reference model missing: {identity}"
-        )
-    assert quality.floor is not None, "Artificial Analysis quality floor could not be computed"
+    # The bar production computes, from the models our lanes run today. No model name is pinned:
+    # AA withdrawing one model's index leaves the others.
+    routes = yaml.safe_load(LIMITS_PATH.read_text(encoding="utf-8"))["routes"]
+    floor, _source = production_floor(lane_incumbent_scores(load_lanes(), routes, quality))
+    assert floor is not None, "Artificial Analysis scores none of the models our lanes run"

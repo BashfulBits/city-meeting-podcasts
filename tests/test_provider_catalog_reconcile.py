@@ -630,7 +630,6 @@ def test_quality_matching_rules():
     assert q.score("nvidia/nemo-3:free", free_suffix=":free") == 36.0  # AA creator prefix
     assert q.score("qwen/qwen3-8b") == 20.0  # publisher alias
     assert q.score("google/gemma-4-26b") is None  # never a nearby model's score
-    assert QualityIndex().floor is None
 
 
 # ---- issue --------------------------------------------------------------------------------------
