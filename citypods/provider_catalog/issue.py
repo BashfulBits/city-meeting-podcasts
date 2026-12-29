@@ -750,8 +750,13 @@ def _remeasure_lines(remeasure) -> list[str]:
     lines = ["**Configured route caps**", ""]
     for detail in details.values():
         dates = ", ".join(s.get("date", "?") for s in detail.get("sessions") or [])
+        also = (
+            f", also sets hard_input_ceiling to {detail['ceiling']}"
+            if detail.get("ceiling")
+            else ""
+        )
         lines.append(
-            f"- `{detail['route_id']}` {detail['field']}: {detail['old']} → {detail['new']} "
+            f"- `{detail['route_id']}` {detail['field']}: {detail['old']} → {detail['new']}{also} "
             f"({detail['kind']}; measured {dates})"
         )
     for row in pending:

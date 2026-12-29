@@ -1221,15 +1221,30 @@ def test_context_caps_need_two_weekly_runs_and_expired_proof_is_not_carried():
 
     now = datetime(2026, 10, 9, 15, tzinfo=UTC)
     history = [
-        replace(success(9000), run_id="1", observed_at=(now - timedelta(days=8)).isoformat()),
-        replace(success(9200), run_id="2", observed_at=now.isoformat()),
+        replace(success(7000), run_id="1", observed_at=(now - timedelta(days=8)).isoformat()),
+        replace(success(7200), run_id="2", observed_at=now.isoformat()),
     ]
     limits = {"routes": [dict(ROUTE)], "providers": {"groq": PROVIDER}}
     assert not context_cap_changes(history[:1], limits, now=now)
     changes = context_cap_changes(history, limits, now=now)
-    assert changes[0][:4] == ("r", "hard_input_ceiling", None, 8000)
+    assert changes[0][:4] == ("r", "hard_input_ceiling", None, 7200)
     assert not context_cap_changes(history, limits, now=now + timedelta(days=100))
     limits["routes"][0]["rpd"] = 0
+    assert not context_cap_changes(history, limits, now=now)
+
+
+@pytest.mark.parametrize("measured", [8000, 9200])
+def test_no_ceiling_is_offered_at_or_above_the_window_minus_output(measured):
+    from datetime import UTC, datetime, timedelta
+
+    from citypods.provider_catalog.limits import context_cap_changes
+
+    now = datetime(2026, 10, 9, 15, tzinfo=UTC)
+    history = [
+        replace(success(measured), run_id="1", observed_at=(now - timedelta(days=8)).isoformat()),
+        replace(success(measured), run_id="2", observed_at=now.isoformat()),
+    ]
+    limits = {"routes": [dict(ROUTE)], "providers": {"groq": PROVIDER}}
     assert not context_cap_changes(history, limits, now=now)
 
 

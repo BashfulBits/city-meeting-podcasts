@@ -391,7 +391,14 @@ def prepare_context(base_commit, *, selected=()):
     changes = merge_context_changes(
         context_cap_changes(history, limits, now=now), review.changes if review else ()
     )
-    plan = context_edit_plan(changes, config, selected=selected, history=history, now=now)
+    plan = context_edit_plan(
+        changes,
+        config,
+        selected=selected,
+        history=history,
+        now=now,
+        details=review.details if review else {},
+    )
     if review is not None:
         notes = remeasure_notes(plan.context_changes, review.details)
         plan = replace(plan, applied=(*plan.applied, *notes))

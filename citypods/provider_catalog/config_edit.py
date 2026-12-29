@@ -436,7 +436,8 @@ def apply_config_edits(texts, plan: EditPlan):
         for rid, field, old, new, evidence_digest in plan.context_changes:
             if (
                 (rid, field) in seen
-                or field not in {"hard_input_ceiling", "output_context_limit"}
+                or field
+                not in {"input_context_limit", "hard_input_ceiling", "output_context_limit"}
                 or type(new) is not int
                 or not 0 < new <= 2**53 - 1
                 or not isinstance(evidence_digest, str)
@@ -721,6 +722,10 @@ def apply_config_edits(texts, plan: EditPlan):
     for route in limits.get("routes") or []:
         group = siblings.get(route.get("route_id"), [route])
         fields = {field for rid, field in changed if rid in {r["route_id"] for r in group}}
+        # A window raise sets the window from the served input, as for a new route, so the two
+        # caps may overlap it in the same way.
+        if "input_context_limit" in fields:
+            continue
         if {"hard_input_ceiling", "output_context_limit"} <= fields and (
             route["hard_input_ceiling"] + route["output_context_limit"]
             > route["input_context_limit"]
