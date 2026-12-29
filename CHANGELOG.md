@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **The "release blocked recipes" workflow is back.** It was removed as a one-off, but recipes
+  blocked by a reply fault that has since been fixed need it again.
+
 - **Judge grade levels carry their numbers.** Models answered 4 on a scale of 0 to 3; in replays the
   numbered levels ended that (#3767).
 
