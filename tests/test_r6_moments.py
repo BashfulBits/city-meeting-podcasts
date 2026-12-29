@@ -856,4 +856,6 @@ def test_an_over_long_quote_is_dropped_without_losing_the_reply():
     )
     assert [row.quote for row in parsed.pull_quotes] == ["We will vote."]
     assert parsed.decisions == []
-    assert model.model_json_schema()["$defs"]["PullQuote"]["properties"]["quote"]["maxLength"] == 500
+    assert (
+        model.model_json_schema()["$defs"]["PullQuote"]["properties"]["quote"]["maxLength"] == 500
+    )
