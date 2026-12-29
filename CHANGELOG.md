@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **A moments reply is kept when one of its quotes is too long.** A quote over 500 characters
+  failed the whole reply. It is now dropped alone and the rest is used.
+
 - **LLM dispatch sends one provider request per dispatch by default.** AI Gateway made up to three
   attempts for most providers, so a refused call could spend three of a route's daily requests while
   the Worker counted one. Retries stay with the Worker, which charges them to the route's quota.
