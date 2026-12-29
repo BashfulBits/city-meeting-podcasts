@@ -45,6 +45,7 @@ jobs:
       contents: read
       issues: write
       actions: read
+      checks: read
     steps:
       # Full checkout: setup-gh-cli reads constraints/gh-cli.txt, and scripts/python_lanes.py
       # reads a sparse-checkout path list as a constraint install, so keep it simple.
