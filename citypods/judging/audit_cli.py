@@ -62,10 +62,10 @@ def _state_paths() -> list[Path]:
 
 def _episodes(site: dict[str, Any], state_dir: Path, config_dir: str):
     from citypods.config import load_city_configs
-    from citypods.records import iter_records, record_to_episode, source_key
+    from citypods.records import load_records, record_to_episode, source_key
 
     for city in load_city_configs(config_dir, site.get("defaults", {})):
-        for raw in iter_records(state_dir, source_key(city)):
+        for raw in load_records(state_dir, source_key(city)).values():
             yield city, record_to_episode(raw)
 
 
