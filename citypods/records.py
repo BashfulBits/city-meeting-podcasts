@@ -2571,6 +2571,18 @@ def _preserve_remote_served_duration_if_protected(
     set_served_duration_seconds(rec, remote_served)
 
 
+def _roster_parser_version(rec: Mapping) -> int:
+    """Numeric parser version from ``minutes_roster.status`` (e.g. ``parsed@8``), or -1."""
+    roster = rec.get("minutes_roster")
+    status = roster.get("status") if isinstance(roster, Mapping) else None
+    if not isinstance(status, str) or "@" not in status:
+        return -1
+    try:
+        return int(status.rsplit("@", 1)[1])
+    except ValueError:
+        return -1
+
+
 def merge_preserving_foreign(
     remote: dict,
     local: dict,
@@ -2659,6 +2671,11 @@ def merge_preserving_foreign(
                 print(f"[records] kept remote record over another video's data uid={uid}")
                 continue
         if remote_rec:
+            # A newer remote roster parser status supersedes a stale lane snapshot's older minutes
+            # blocks and marker, so a maintenance repair cannot be undone after its lock releases.
+            remote_roster_newer = _roster_parser_version(remote_rec) > _roster_parser_version(
+                local_rec
+            )
             local_status = local_rec.get("stage_completion")
             remote_status = remote_rec.get("stage_completion")
             if isinstance(local_status, dict) or isinstance(remote_status, dict):
@@ -2671,6 +2688,12 @@ def merge_preserving_foreign(
                 for stage_name, status in (local_status or {}).items():
                     if stage_name in owned_status or stage_name not in merged_status:
                         merged_status[stage_name] = status
+                if (
+                    remote_roster_newer
+                    and isinstance(remote_status, dict)
+                    and "minutes_text" in remote_status
+                ):
+                    merged_status["minutes_text"] = remote_status["minutes_text"]
                 rec["stage_completion"] = merged_status
             local_links = local_rec.get("links")
             remote_links = remote_rec.get("links")
@@ -2703,6 +2726,10 @@ def merge_preserving_foreign(
                         # Keep remote's fresher value instead of resurrecting the stale one.
                         continue
                     merged_links[key] = value
+                if remote_roster_newer and isinstance(remote_links, dict):
+                    for key in ("minutes_text_artifact", "minutes_text_artifact_key"):
+                        if key in remote_links:
+                            merged_links[key] = remote_links[key]
                 rec["links"] = merged_links
             local_agenda = local_rec.get("generated_agenda_candidates")
             remote_agenda = remote_rec.get("generated_agenda_candidates")
@@ -2755,6 +2782,10 @@ def merge_preserving_foreign(
                     continue
                 if block in remote_rec:
                     rec[block] = remote_rec[block]
+            if remote_roster_newer:
+                for block in ("minutes_text", "minutes_votes", "minutes_roster"):
+                    if block in remote_rec:
+                        rec[block] = remote_rec[block]
             _preserve_remote_served_duration_if_protected(rec, remote_rec, protected)
             # Rank guard first: when remote's plan is strictly better it also reconciles artifact
             # blocks built on the old plan (e.g. a stale transcript yields to remote's). Copying

@@ -2215,7 +2215,8 @@ When implementing or tuning LLM pipeline verbs, select candidate models based on
   fetch or OCR) to records with an older `minutes_roster.status`: it re-parses when usable,
   otherwise clears stale roster and votes and marks `unverified@<current parser version>`, and
   restamps the completion marker. It writes under the per-source record write lock against a fresh
-  remote snapshot.
+  remote snapshot; scoped merges keep remote's minutes blocks, artifact links, and `minutes_text`
+  marker when remote has a newer roster parser version, so a stale audio snapshot cannot undo it.
   Opens/updates one rolling reclaimable-orphans issue + `orphans.tsv` artifact.
 - **Tests** run fully offline against recorded fixtures; feeds have byte-for-byte snapshot tests.
 

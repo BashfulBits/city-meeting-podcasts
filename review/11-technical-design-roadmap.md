@@ -2785,5 +2785,8 @@ onto it. `scripts/reparse_legacy_minutes_rosters.py` (with the manual `reparse-l
 workflow, apply only from `main`) repairs records with an explicit older `minutes_roster.status`
 from the stored minutes text only (no fetch or OCR): it re-parses when the current extraction is
 usable, otherwise clears the stale roster and votes and marks `unverified@<version>`, then restamps
-the completion marker. Both tools are dry-run by default, require `--apply`, and write under the
-per-source record write lock against a fresh remote snapshot.
+the completion marker. `merge_preserving_foreign` keeps remote's minutes blocks, artifact links,
+and `minutes_text` marker when remote carries a newer roster parser version, so a stale audio
+snapshot cannot undo the repair after its lock releases. Both tools are dry-run by default,
+require `--apply`, and write under the per-source record write lock against a fresh remote
+snapshot.

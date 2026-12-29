@@ -384,9 +384,10 @@ def main(argv: list[str] | None = None) -> int:
                     remote = fetch_remote_records(storage, sk)
                     if remote is None:
                         print(
-                            f"WARNING: remote record unreadable for {sk}; skipping",
+                            f"ERROR: remote record unreadable for {sk}; skipping",
                             file=sys.stderr,
                         )
+                        failed = True
                         continue
                     plans = plan_source(
                         remote,
@@ -414,7 +415,9 @@ def main(argv: list[str] | None = None) -> int:
                     save_records(state_dir, sk, remote)
                     if not publish_manifest_entries(storage, state_dir, [rel], log=print):
                         print(
-                            f"ERROR: failed to update catalog/manifest.json for {sk}",
+                            f"ERROR: failed to update catalog/manifest.json for {sk}; "
+                            "recover with: python scripts/prune_duplicate_uids.py "
+                            f"--source {sk} --sync-manifest --apply",
                             file=sys.stderr,
                         )
                         failed = True

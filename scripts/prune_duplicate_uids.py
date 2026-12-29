@@ -201,7 +201,11 @@ def plan_removals(
                     live_hits.append(uid)
             if len(live_hits) == 1:
                 keep_uid = live_hits[0]
-            elif not live_hits and resolve_unlisted_dups:
+            elif (
+                not live_hits
+                and resolve_unlisted_dups
+                and not any(uid in live_guids_by_uid for uid, _ in items)
+            ):
                 keep_uid = max(sorted(items), key=lambda item: _retained_work_score(item[1]))[0]
             else:
                 continue

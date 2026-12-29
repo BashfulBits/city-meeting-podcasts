@@ -98,6 +98,16 @@ def test_plan_removals_resolves_unlisted_pair_to_richest_record_when_enabled() -
     assert planned[0].kept_uids == ("rich_uid",)
 
 
+def test_plan_removals_unlisted_resolution_skips_a_live_uid_with_changed_guid() -> None:
+    records = {
+        "live_uid": _granicus_rec("live_uid", 1001),
+        "archived_uid": _granicus_rec("archived_uid", 1001),
+    }
+    records["archived_uid"]["judging"] = {"subjects": {"a": {}}}
+    changed_guid = "https://fortworthgov.granicus.com/DownloadFile.php?view_id=10&clip_id=9999"
+    assert plan_removals(records, {"live_uid": changed_guid}, resolve_unlisted_dups=True) == []
+
+
 def test_plan_removals_unlisted_tie_keeps_lowest_uid() -> None:
     records = {
         "b_uid": _granicus_rec("b_uid", 6427),
