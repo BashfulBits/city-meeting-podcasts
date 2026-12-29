@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Judge audit memory and duplicates.** The weekly audit now reads the archive one source at a
+  time, and walks each source once instead of once per feed (about 28 times over). That ran the
+  runner out of memory on 2026-12-28 and could offer one claim twice.
+
 - **Workflow health reasons.** The Workflow health issue now says why each failing run failed (for
   example a lost runner or a timeout), read from the job's annotations.
 
