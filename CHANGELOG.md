@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Low-confidence audio is scored in clips, not fixed minutes (GH#3215).** Words are now cut into
+  units at pauses and where confidence changes level, for both the flag and the weekly review. The
+  review offers a third "don't care" box and up to 20 clips. Earlier per-minute labels are no longer
+  fitted, and the audit re-scores stored transcripts at its normal pace (sidecar reads only).
+- **`/apply` on the low-confidence audio review accepts a trailing line break (GH#3215).**
+  Such a comment was skipped without a reply.
+
 - **`chapter-agenda` uses Hy4.1 Flash in place of Hy3.** OrcaRouter withdrew the free
   `tencent/hy3` route. BeatAPI's free `hy4.1-flash` (both accounts) takes its place as spill
   capacity. Agenda results Hy3 already produced stay current.
