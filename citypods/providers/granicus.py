@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
 from html import unescape
@@ -494,13 +494,18 @@ class GranicusProvider:
         include_history = bool(source.get("include_history", True))
         records: list[MembershipRecord] = []
         seen: set[tuple] = set()
+        today = date.today()
 
-        def add(rows: list[MembershipRecord]) -> None:
+        def add(rows: list[MembershipRecord], *, listed: bool = False) -> None:
             for row in rows:
                 marker = (row.body.casefold(), row.person_id, row.start_date, row.end_date)
                 if marker in seen:
                     continue
                 seen.add(marker)
+                # A member the board page still lists serves until replaced, whatever the term
+                # says. Their term runs through today, so it lapses once the page drops them.
+                if listed and row.end_date is not None and row.end_date < today:
+                    row = replace(row, end_date=today)
                 records.append(row)
 
         with make_session() as session:
@@ -515,7 +520,7 @@ class GranicusProvider:
                         status_code=response.status_code,
                     )
                 _, rows = parse_board_members_page(response.content, url)
-                add(rows)
+                add(rows, listed=True)
                 if not include_history:
                     continue
                 page_host = urlsplit(url).netloc

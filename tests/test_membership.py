@@ -358,6 +358,26 @@ def test_granicus_membership_validation_and_fetch(monkeypatch):
     assert requested == [roster_url]
 
 
+def test_granicus_board_page_members_hold_over_past_their_term(monkeypatch):
+    url = "https://x.granicus.com/boards/w/abc/members"
+    listed = [
+        MembershipRecord(body="Board of Ethics", full_name=name, end_date=end, person_id=name)
+        for name, end in (("Ann Lee", date(2020, 8, 31)), ("Dee Park", None))
+    ]
+    monkeypatch.setattr("citypods.providers.granicus.make_session", _Session)
+    monkeypatch.setattr(
+        "citypods.providers.granicus.provider_get", lambda *a, **k: _Response(content=b"")
+    )
+    monkeypatch.setattr(
+        "citypods.providers.granicus.parse_board_members_page", lambda *a: ([], listed)
+    )
+
+    rows = GranicusProvider().fetch_membership({"membership_url": url, "include_history": False})
+
+    # The page still lists Ann, so the lapsed term runs through today.
+    assert [row.end_date for row in rows] == [date.today(), None]
+
+
 # --- ClerkBase ------------------------------------------------------------------------
 
 
