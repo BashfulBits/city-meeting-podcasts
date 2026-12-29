@@ -334,9 +334,8 @@ against the children.
 function exists for them; a failed packet still moves to other routes and retries under the old
 rules. Splits are not yet listed in the outcome record (no `parent_recipe` or `split_depth`).
 
-Release old failures: `scripts/llm_release_split_markers.py`, or the `llm-release-split-markers`
-workflow (the laptop key cannot write state). Reports only unless applied. It deletes `exhausted`
-markers for invalid replies, output cuts and response timeouts, which other routes can now take.
+Old failures were released once on 2026-12-26 (684 markers); the script and workflow were then
+removed.
 
 ### 8.4 Acceptance for Phase 1
 

@@ -169,13 +169,15 @@ def compare_roll_calls(
     *,
     on: date,
     departed: Mapping[str, date] | None = None,
+    changed: date | None = None,
 ) -> RollCallComparison | None:
     """Compare ``listed`` names with the newest roll calls at or before ``on``.
 
     ``roll_calls`` holds ``(meeting date, parsed roster rows)``; rows from one date are one
     meeting. Returns ``None`` when there is no list or too few recent meetings to judge.
     ``departed`` (see :func:`departed_members`) names people a source says have since left: one is
-    not missing from the list unless they attend after the handover.
+    not missing from the list unless they attend after the handover. ``changed`` is when the
+    list last took in a new term: minutes from before then may name people it has since replaced.
     """
     names = [name for name in listed if surname_key(name)]
     listed_keys = {surname_key(name) for name in names}
@@ -224,6 +226,10 @@ def compare_roll_calls(
                 if key not in listed_keys
                 and len(days) >= ROLL_CALL_MIN_ATTENDED
                 and days & newest
+                and not (
+                    changed is not None
+                    and max(days) <= changed + timedelta(days=DEPARTURE_GRACE_DAYS)
+                )
                 and not (
                     departed
                     and key in departed
@@ -1074,6 +1080,11 @@ def departed_members(claims: Iterable[MembershipClaim], *, on: date) -> dict[str
     return departed
 
 
+def newest_term_start(starts: Iterable[date | None], *, on: date) -> date | None:
+    """The latest term start at or before ``on``, or ``None`` when no member has one."""
+    return max((start for start in starts if start is not None and start <= on), default=None)
+
+
 def query_members(
     state_dir: str | Path,
     city_slug: str,
@@ -1186,6 +1197,7 @@ def _roll_call_additions(
         meetings.items(),
         on=day,
         departed=departed_members(claims, on=day),
+        changed=newest_term_start((claim.start_date for claim in selected), on=day),
     )
     if comparison is None:
         return []

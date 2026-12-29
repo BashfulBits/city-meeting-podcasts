@@ -203,6 +203,38 @@ def has_valid_timed_words(value: bytes | Mapping[str, Any]) -> bool:
     return any(True for _ in _timed_words(value))
 
 
+def is_valid_empty_word_sidecar(value: bytes | Mapping[str, Any]) -> bool:
+    """Return whether a word-sidecar payload is well-formed JSON with genuinely zero words.
+
+    Distinguishes silent / no-speech ASR outputs (e.g. ``{"schema": "2", "segments": []}``)
+    from malformed JSON or segments containing words with invalid timestamps.
+    """
+    if isinstance(value, bytes):
+        try:
+            value = json.loads(value.decode("utf-8-sig"))
+        except (UnicodeDecodeError, TypeError, ValueError):
+            return False
+    if not isinstance(value, Mapping):
+        return False
+    segments = value.get("segments")
+    if not isinstance(segments, list):
+        return False
+    for key in ("words", "word_segments"):
+        rows = value.get(key)
+        if rows is not None and (not isinstance(rows, list) or len(rows) > 0):
+            return False
+    for segment in segments:
+        if not isinstance(segment, Mapping):
+            return False
+        seg_words = segment.get("words")
+        if seg_words is not None and (not isinstance(seg_words, list) or len(seg_words) > 0):
+            return False
+        text = segment.get("text")
+        if isinstance(text, str) and text.strip():
+            return False
+    return True
+
+
 @dataclass(frozen=True)
 class DiarizeArtifacts:
     """Engine-neutral, source/served-time speaker clustering output."""

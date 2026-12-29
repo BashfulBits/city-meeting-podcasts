@@ -1062,7 +1062,7 @@ def gpu_worker(
     import numpy as np
 
     from citypods.asr import PrecomputedInputs, load_model, transcribe
-    from citypods.diarize import has_valid_timed_words
+    from citypods.diarize import has_valid_timed_words, is_valid_empty_word_sidecar
 
     versions = installed_versions()
     models: dict[str, object] = {}
@@ -1116,6 +1116,9 @@ def gpu_worker(
             audio = None  # unmap before the scheduler frees this item's decoded-audio budget
             spooled = time.monotonic()
             if not has_valid_timed_words(artifacts.words):
+                reason = (
+                    "no-speech" if is_valid_empty_word_sidecar(artifacts.words) else "invalid-words"
+                )
                 receipt = build_receipt(
                     manifest,
                     item,
@@ -1123,7 +1126,7 @@ def gpu_worker(
                     status="failed",
                     gpu=gpu,
                     wall_s=time.monotonic() - started,
-                    reason="invalid-words",
+                    reason=reason,
                 )
                 spool_write(uid, "receipt", json.dumps(receipt).encode())
             else:

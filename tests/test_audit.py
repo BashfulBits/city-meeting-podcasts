@@ -2052,6 +2052,45 @@ def test_roster_mismatch_excuses_members_the_source_shows_as_departed():
     )
 
 
+def test_roster_mismatch_ignores_minutes_older_than_the_newest_listed_term():
+    from citypods.audit import check_roster_mismatch
+    from citypods.models import MembershipRecord
+
+    records = {
+        f"uid{month}": {
+            "published": f"2026-{month:02d}-10T18:00:00+00:00",
+            "body": "City Council",
+            "minutes_roster": {
+                "members": [{"name": name, "status": "present"} for name in ("Ann Lee", "Dee Park")]
+            },
+        }
+        for month in (6, 7, 8, 9)
+    }
+
+    def check(start):
+        listed = [
+            MembershipRecord(body="City Council", full_name="Ann Lee", start_date=start),
+            # An ended term says nothing about how fresh the current list is.
+            MembershipRecord(
+                body="City Council",
+                full_name="Bea Old",
+                start_date=date(2026, 9, 1),
+                end_date=date(2026, 9, 2),
+            ),
+        ]
+        return check_roster_mismatch(
+            "demo-tx-city-council",
+            records,
+            listed,
+            body="City Council",
+            now=datetime(2026, 10, 1, tzinfo=UTC),
+        )
+
+    # A term that began after Dee last attended may be their replacement.
+    assert check(date(2026, 9, 1)) is None
+    assert check(date(2026, 6, 1)) is not None
+
+
 def test_roster_mismatch_skips_undated_records_and_other_bodies_on_unfiltered_feeds():
     from citypods.audit import check_roster_mismatch
     from citypods.models import MembershipRecord

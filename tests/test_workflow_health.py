@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
+
+import pytest
 
 from scripts import workflow_health as health
 
@@ -461,3 +464,40 @@ def test_a_finding_shows_how_many_of_the_runs_that_executed_failed():
 
     assert (findings[0].count, findings[0].ran) == (2, 3)
     assert "| 2/3 (2) |" in health.render(findings, tally=tally, since="2026-12-01")
+
+
+@pytest.mark.parametrize(
+    ("messages", "expected"),
+    [
+        (
+            ["The hosted runner lost communication with the server. Anything"],
+            "runner lost (often out of memory or disk)",
+        ),
+        (["Process completed with exit code 1.", "disk is full"], "disk is full"),
+        (["Process completed with exit code 1."], ""),
+        (["Process completed with exit code 143."], "Process completed with exit code 143"),
+        (["The action 'Audio' has timed out after 330 minutes."], "timed out"),
+        ([], ""),
+    ],
+)
+def test_a_failure_reason_comes_from_the_failed_jobs_annotations(messages, expected):
+    payload = json.dumps([{"annotation_level": "failure", "message": m} for m in messages])
+    jobs = {"jobs": [{"id": 7, "conclusion": "failure", "name": "x"}]}
+
+    assert health.failure_reason("o/r", jobs, run_fn=lambda _args: payload) == expected
+
+
+def test_an_annotation_lookup_that_fails_costs_only_the_reason():
+    def fail(_args):
+        raise subprocess.CalledProcessError(1, "gh")
+
+    jobs = {"jobs": [{"id": 7, "conclusion": "failure"}]}
+
+    assert health.failure_reason("o/r", jobs, run_fn=fail) == ""
+
+
+def test_a_warning_annotation_is_not_a_failure_reason():
+    payload = json.dumps([{"annotation_level": "warning", "message": "has timed out after"}])
+    jobs = {"jobs": [{"id": 7, "conclusion": "failure"}]}
+
+    assert health.failure_reason("o/r", jobs, run_fn=lambda _args: payload) == ""

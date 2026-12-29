@@ -1203,13 +1203,18 @@ def test_reasoning_controls_are_validated(controls, match):
 
 
 def test_qwen_daily_tokens_are_compiled_with_safety_buffer():
+    # Compares with the configured values, not fixed numbers: the automatic rate tightening edits
+    # them, and a pinned `rpd` failed it on 2026-12-28.
+    raw = pyyaml.safe_load(PROVIDER_LIMITS_YAML.read_text(encoding="utf-8"))
+    source = next(r for r in raw["routes"] if r["route_id"] == "groq_qwen_3_8_27b_primary")
     compiled = compile_llm_limits.compile_limits()
-    route = compiled["routes_by_id"]["groq_qwen_3_8_27b_primary"]
-    assert route["tpd"] == 180_000
-    assert route["rpm"] == 30
-    assert route["rpd"] == 1000
+    route = compiled["routes_by_id"][source["route_id"]]
+    buffered_tpd = int(source["tpd"] * 0.9)
+    assert route["tpd"] == buffered_tpd
+    assert route["rpm"] == source["rpm"]
+    assert route["rpd"] == source["rpd"]
     worker = compile_llm_limits._worker_catalog(compiled)
-    assert worker["routes_by_id"][route["route_id"]]["tpd"] == 180_000
+    assert worker["routes_by_id"][route["route_id"]]["tpd"] == buffered_tpd
 
 
 def test_route_tier_is_validated_and_beatapi_chat_routes_are_backups():
