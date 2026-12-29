@@ -1114,7 +1114,7 @@ def _identity_stage_case(tmp_path):
         "model": "m",
         "embedding_recipe": "nemo-titanet-small",
         "clusters": [],
-        "turns": turns,
+        "turns": [{k: v for k, v in turn.items() if k != "embedding"} for turn in turns],
     }
     speakers_file = tmp_path / "speakers.json"
     speakers_file.write_text(_json.dumps(speakers_payload))
@@ -1172,6 +1172,8 @@ def _identity_stage_case(tmp_path):
             {"city": "denton-tx", "body": "City Council", "capture_context": "council-v1"}
         ],
     }
+
+    ctx.speaker_store.save_meeting("uid-ep", spec_hash="spec", turns=turns)
 
     return city, ep, ctx
 
@@ -1583,6 +1585,9 @@ def test_stage_emits_membership_not_roster_when_minutes_are_pending(tmp_path):
     _run_identity_stage(tmp_path, city, ep, ctx)  # establishes standing membership
 
     ep.uid, ep.minutes_roster = "uid-ep2", []  # next meeting: minutes weeks away
+    ctx.speaker_store.save_meeting(
+        "uid-ep2", spec_hash="spec", turns=ctx.speaker_store.meeting("uid-ep")["turns"]
+    )
     evaluation = _run_identity_stage(tmp_path, city, ep, ctx)
     jane = next(
         row
@@ -1593,6 +1598,9 @@ def test_stage_emits_membership_not_roster_when_minutes_are_pending(tmp_path):
     assert "roster" not in jane["signals"]
 
     ep.uid, ep.minutes_roster = "uid-ep3", [{"name": "Jane Doe", "section": "members"}]
+    ctx.speaker_store.save_meeting(
+        "uid-ep3", spec_hash="spec", turns=ctx.speaker_store.meeting("uid-ep")["turns"]
+    )
     evaluation = _run_identity_stage(tmp_path, city, ep, ctx)
     jane = next(
         row

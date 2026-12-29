@@ -92,6 +92,28 @@ def test_an_unmigrated_bucket_is_refused(tmp_path, monkeypatch):
         open_speaker_store(public, tmp_path / "state").registry()
 
 
+@pytest.mark.parametrize("name", [LEGACY_TURN_EVIDENCE, LEGACY_EVALUATION])
+def test_any_legacy_file_blocks_an_unmigrated_store(tmp_path, monkeypatch, name):
+    public, private = _bucket(tmp_path / "public"), _bucket(tmp_path / "private")
+    _put_json(public, tmp_path, name, {})
+    monkeypatch.setattr("citypods.storage.private_b2_from_env", lambda: private)
+    with pytest.raises(SpeakerStoreUnavailable):
+        open_speaker_store(public, tmp_path / "state").evaluation()
+    migrate(public, private, apply=True, delete_public=False)
+    assert open_speaker_store(public, tmp_path / "state").registry()["people"] == {}
+
+
+def test_an_unreadable_private_object_stops_the_public_delete(tmp_path):
+    public, private = _bucket(tmp_path / "public"), _bucket(tmp_path / "private")
+    _put_json(public, tmp_path, LEGACY_TURN_EVIDENCE, {"episodes": {"one": {"turns": []}}})
+    broken = tmp_path / "broken"
+    broken.write_bytes(b"not a meeting")
+    private.put_file(meeting_key("one"), broken, "application/octet-stream")
+    with pytest.raises(ValueError):
+        migrate(public, private, apply=True, delete_public=True)
+    assert public.exists(f"{STATE_PREFIX}/{LEGACY_TURN_EVIDENCE}")
+
+
 def test_migration_copies_verifies_and_only_then_deletes(tmp_path):
     public, private = _bucket(tmp_path / "public"), _bucket(tmp_path / "private")
     attendance = {"speaker_id": "spk", "episode_uid": "one", "kind": "attendance"}

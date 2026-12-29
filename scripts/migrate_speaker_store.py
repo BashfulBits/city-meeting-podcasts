@@ -91,6 +91,8 @@ def migrate(public: Any, private: Any, *, apply: bool, delete_public: bool) -> d
             if not apply:
                 continue
             if store.has_meeting(uid):
+                # Newer than the public copy, so kept; it must still read before any delete.
+                store.meeting(uid)
                 report["skipped_existing"] += 1
                 continue
             store.save_meeting(uid, spec_hash=original.get("spec_hash"), turns=original["turns"])
@@ -101,18 +103,25 @@ def migrate(public: Any, private: Any, *, apply: bool, delete_public: bool) -> d
         ledger = None
 
         evaluation = _load(public, LEGACY_EVALUATION, root)
-        if evaluation is not None and apply and not store.has_evaluation():
-            store.save_evaluation(evaluation)
-            if store.evaluation() != evaluation:
-                raise RuntimeError("the review ledger did not read back unchanged")
+        if evaluation is not None and apply:
+            if store.has_evaluation():
+                store.evaluation()
+            else:
+                store.save_evaluation(evaluation)
+                if store.evaluation() != evaluation:
+                    raise RuntimeError("the review ledger did not read back unchanged")
 
         # Last: the registry is what tells the lanes the private store is ready.
         registry = _load(public, LEGACY_REGISTRY, root)
         if registry is not None:
             report["duplicate_attendance_dropped"] = dedupe_attendance(registry)
-            if apply and not store.has_registry():
+        if apply:
+            if store.has_registry():
+                store.registry()
+            else:
+                registry = {**empty_registry(), **(registry or {})}
                 store.save_registry(registry)
-                if store.registry() != {**empty_registry(), **registry}:
+                if store.registry() != registry:
                     raise RuntimeError("the registry did not read back unchanged")
 
     if delete_public:

@@ -3615,6 +3615,34 @@ def test_native_diarize_adopts_a_stored_engine_artifact_without_computing(tmp_pa
     assert payload["engine"] == "tpu-jax"
 
 
+def test_a_private_write_failure_defers_adoption_without_recomputing(tmp_path, monkeypatch):
+    import citypods.diarize as diarize_mod
+    import citypods.stages as stages_mod
+
+    city = _pilot_city()
+    ctx = _private_ctx(tmp_path)
+    ep = _diarize_episode(ctx, tmp_path, "adopt-outage", seconds=120.0)
+    _stored_engine_artifact(ctx, city, ep)
+
+    def _outage(*_a, **_k):
+        raise StorageReadUnavailable("private bucket down")
+
+    def _must_not_compute(*_a, **_k):
+        raise AssertionError("the artifact is good: nothing may be computed")
+
+    monkeypatch.setattr(ctx.speaker_store, "save_meeting", _outage)
+    monkeypatch.setattr(diarize_mod, "run_diarize_job", _must_not_compute)
+    monkeypatch.setattr(
+        stages_mod, "_diarize_executor", lambda workers: stages_mod._InlineExecutor()
+    )
+    _stub_diarize_io(monkeypatch, tmp_path)
+
+    stats = NativeDiarizeStage().process(FakeProvider(), city, [ep], ctx)
+
+    assert stats.ran == 0
+    assert not ep.speakers_synced
+
+
 def test_native_diarize_adopts_from_record_diarization_without_head_lookup(tmp_path, monkeypatch):
     import citypods.diarize as diarize_mod
     import citypods.stages as stages_mod

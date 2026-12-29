@@ -10217,9 +10217,17 @@ class NativeDiarizeStage:
             candidate, artifact, ctx, model=model, embedding_model=embedding_model
         )
         # The private evidence goes first: the record must not call a meeting done without it.
-        ctx.speaker_store.save_meeting(
-            candidate.uid, spec_hash=candidate.spec, turns=artifact.turns
-        )
+        try:
+            ctx.speaker_store.save_meeting(
+                candidate.uid, spec_hash=candidate.spec, turns=artifact.turns
+            )
+        except Exception as exc:  # noqa: BLE001 - the artifact is fine; do not recompute it
+            stats.defer("speaker-store-unavailable", sample=candidate.uid)
+            print(
+                f"[enrich] diarize defer uid={candidate.uid} speaker-store-unavailable: {exc}",
+                flush=True,
+            )
+            return
         with finalize_lock:
             self._finalize(
                 candidate,

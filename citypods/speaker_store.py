@@ -30,8 +30,6 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-import numpy as np
-
 from citypods.speakers import empty_registry
 
 MEETING_SCHEMA = 1
@@ -43,6 +41,7 @@ EVALUATION_KEY = "speakers/evaluation.json.gz"
 LEGACY_REGISTRY = "r7_speaker_registry.json"
 LEGACY_EVALUATION = "r7_speaker_evaluation.json"
 LEGACY_TURN_EVIDENCE = "r7_speaker_turn_evidence.json"
+LEGACY_NAMES = (LEGACY_TURN_EVIDENCE, LEGACY_EVALUATION, LEGACY_REGISTRY)
 
 
 class SpeakerStoreUnavailable(RuntimeError):
@@ -55,8 +54,10 @@ def meeting_key(uid: str) -> str:
 
 def pack_meeting(evidence: Mapping[str, Any]) -> bytes:
     """Serialize ``{"spec_hash": ..., "turns": [...]}`` with the voiceprints as one binary array."""
+    import numpy as np  # deferred: state sync imports this module without needing numpy
+
     turns = []
-    values: list[np.ndarray] = []
+    values = []
     for turn in evidence.get("turns") or []:
         row = dict(turn)
         embedding = row.pop("embedding", None)
@@ -80,6 +81,8 @@ def pack_meeting(evidence: Mapping[str, Any]) -> bytes:
 
 
 def unpack_meeting(data: bytes) -> dict[str, Any]:
+    import numpy as np
+
     with np.load(io.BytesIO(data), allow_pickle=False) as archive:
         meta = json.loads(bytes(archive["meta"]).decode())
         flat = archive["embeddings"].astype(np.float64)
@@ -191,7 +194,8 @@ class SpeakerStore:
         return bool(self.backend.exists(EVALUATION_KEY))
 
     def evaluation(self) -> dict[str, Any]:
-        return self._read_document(EVALUATION_KEY) or {"reviews": []}
+        value = self._read_document(EVALUATION_KEY)
+        return {"reviews": []} if value is None else value
 
     def save_evaluation(self, evaluation: Mapping[str, Any]) -> None:
         self._write_document(EVALUATION_KEY, evaluation)
@@ -218,7 +222,9 @@ def open_speaker_store(storage: Any, state_dir: Path) -> SpeakerStore:
             root = Path(state_dir).with_name(f"{Path(state_dir).name}-private")
             return LocalStorage(root=root, url_prefix="private://local")
         # Writing before the one-time copy would start an empty ledger beside the real one.
-        if not private.exists(REGISTRY_KEY) and storage.exists(f"{STATE_PREFIX}/{LEGACY_REGISTRY}"):
+        if not private.exists(REGISTRY_KEY) and any(
+            storage.exists(f"{STATE_PREFIX}/{name}") for name in LEGACY_NAMES
+        ):
             raise SpeakerStoreUnavailable(
                 "speaker data has not been copied to the private bucket yet: run "
                 "scripts/migrate_speaker_store.py --apply"

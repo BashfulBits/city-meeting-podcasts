@@ -218,7 +218,8 @@ above. The module is the only reader and writer of speaker data and uses the pri
 which stored one voiceprint per turn and no window embeddings or clustering tree. Those cannot be derived from
 what was stored, so these meetings cannot be re-cut until they are diarized again. The voiceprints are
 compatible with the TPU path (§1), so they are converted rather than discarded; re-diarizing a meeting replaces
-its object and adds the sidecar (`diarize_store.EngineStore`).
+its object. Only an engine that saves a sidecar (window embeddings and clustering tree, as the TPU worker does)
+restores re-cutting; re-running the CPU engine writes none.
 
 ### 6.1 Stage adoption (`NativeDiarizeStage`) — built
 
