@@ -171,7 +171,7 @@ latest release weekly and opens an issue when its pins admit the fixed torch or 
 security PR.
 
 **TPU VM pins.** `scripts/compute/tpu-requirements.txt` holds the VM's torch 2.8.0 and
-transformers 4.57.0, outside the lock lanes. Renovate and GitHub now read it, so expect alerts for
+transformers 4.57.1, outside the lock lanes. Renovate and GitHub now read it, so expect alerts for
 it. CI cannot run a TPU: no update to that file merges without a trial on one.
 
 ### Planned upgrade: Ubuntu 26.04 and FFmpeg (#2522, backlog, L0)

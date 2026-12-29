@@ -1009,7 +1009,8 @@ for the §1 benchmarks was lost from `/tmp`. Install
 the benchmarked copy; the live run below reproduces the §11 gold-set WER, which is the check that
 matters. The package was read before use (commands run are `ffmpeg`/`ffprobe` in pipelines the engine
 does not call; network use is Hugging Face model lookup). `setup.py` was not run: the `whisper_jax/`
-directory plus `config.yml` go on `PYTHONPATH`. `transformers` 4.57.0 is marked yanked on PyPI.
+directory plus `config.yml` go on `PYTHONPATH`. `transformers` 4.57.0 is marked yanked on PyPI
+(replaced by 4.57.1 on 2026-12-29).
 `gcp_tpu.py provision` (`scripts/compute/tpu_vm_setup.sh`) now does this setup, fetching that commit by
 hash; on 2026-12-23 it matched the reviewed copy byte for byte.
 
