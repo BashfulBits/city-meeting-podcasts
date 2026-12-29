@@ -469,6 +469,22 @@ def test_apply_accepts_a_tick_whose_evidence_digest_has_moved_on():
     assert not plan.context_changes and plan.deferred
 
 
+def test_a_window_raise_tick_does_not_carry_to_a_different_ceiling():
+    def offer(admitted, generated):
+        history = [obs("s1", 2, "admitted", admitted, generated=generated) for _ in range(2)]
+        review = remeasure_review(history, {**CONFIG, "routes": [NO_CEILING]}, now=NOW)
+        return review.changes[0], review.details
+
+    ticked, _ = offer(145000, 100)
+    cfg = ApplyConfig(CONFIG, {}, {p: "" for p in SOURCE_PATHS}, "main", NOW.date())
+    for (current, details), accepted in ((offer(145000, 100), True), (offer(145050, 50), False)):
+        assert current[:4] == ticked[:4]
+        plan = context_edit_plan(
+            (current,), cfg, selected=[context_choice(ticked)], details=details
+        )
+        assert bool(plan.context_changes) == accepted
+
+
 def _ticked_body(change):
     body = render_body(
         Report(context_changes=[change], state={"last_full": {"context_changes": [change]}}),

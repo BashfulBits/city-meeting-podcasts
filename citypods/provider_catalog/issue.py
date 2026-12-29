@@ -815,18 +815,18 @@ def render_body(
         if c.choice in selected and c.choice not in choices and c.choice not in fulfilled
     ]
     choices += tuple(c.choice for c in pending_rates)
-    from citypods.provider_catalog.limits import context_choice
+    from citypods.provider_catalog.limits import context_choice, edit_key
 
     # A tick follows its edit to a refreshed offer. When this run rebuilt the offers the way
     # /apply does, a ticked box with no such offer cannot be applied and is dropped, not kept.
-    offered = {tuple(c[:4]): context_choice(c) for c in report.context_changes}
+    offered = {edit_key(c): context_choice(c) for c in report.context_changes}
     moved, pending_context, dropped = set(), [], []
     for change in prior.context_changes:
         choice = context_choice(change)
         if choice not in ticked or choice in choices:
             continue
-        if tuple(change[:4]) in offered:
-            moved.add(offered[tuple(change[:4])])
+        if edit_key(change) in offered:
+            moved.add(offered[edit_key(change)])
         elif report.context_authoritative or choice in fulfilled:
             dropped.append(change)
         else:

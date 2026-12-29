@@ -757,6 +757,16 @@ def context_choice(change):
     return f"`{rid}`: set `{field}` from {before} to {new} <!-- context {stamp} -->"
 
 
+def edit_key(change):
+    """What a tick approves: route, field, old and new value, plus a window raise's ceiling.
+
+    A window raise's digest starts with a digest of the ceiling it also sets, so that companion
+    edit is part of the approval while newer evidence for the same edit is not.
+    """
+    rid, field, old, new, stamp = change
+    return rid, field, old, new, stamp[:16] if field == "input_context_limit" else ""
+
+
 def context_cap_changes(history, config, *, now):
     """Explicit reviewed cap offers from two compatible successful weekly runs, without a buffer."""
     from dataclasses import asdict
@@ -935,15 +945,15 @@ def context_edit_plan(
     ``details`` is the re-measure review's per-choice record; a window raise reads the ceiling it
     also sets from there.
     """
-    # A tick approves an edit (route, field, old, new). The digest changes whenever a newer
-    # measurement supports the same edit, so it does not have to match.
+    # A tick approves an edit (edit_key). The digest changes whenever a newer measurement
+    # supports the same edit, so it does not have to match.
     from citypods.provider_catalog.apply import SOURCE_PATHS, EditPlan, parse_context_choice
     from citypods.provider_catalog.evidence import digest
 
-    wanted = {parse_context_choice(s)[:4]: s for s in selected}
-    chosen = tuple(c for c in changes if tuple(c[:4]) in wanted)
+    wanted = {edit_key(parse_context_choice(s)): s for s in selected}
+    chosen = tuple(c for c in changes if edit_key(c) in wanted)
     missing = sorted(
-        choice for key, choice in wanted.items() if key not in {tuple(c[:4]) for c in chosen}
+        choice for key, choice in wanted.items() if key not in {edit_key(c) for c in chosen}
     )
     routes_by_id = {
         r.get("route_id"): r for r in config.limits.get("routes", []) if isinstance(r, Mapping)
@@ -1509,6 +1519,8 @@ def remeasure_review(history, config, *, now):
                     **({"ceiling": ceiling} if ceiling is not None else {}),
                 }
             )
+            if ceiling is not None:
+                stamp = digest({"ceiling": ceiling})[:16] + stamp[:48]
             change = (route["route_id"], field, old, value, stamp)
             changes.append(change)
             details[context_choice(change)] = {

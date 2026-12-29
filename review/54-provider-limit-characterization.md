@@ -319,7 +319,8 @@ provider's daily request limit). Delivered in order:
    the rest). Its sessions are saved as discovery evidence, so the weekly review counts them as
    history, including for the two-day reduction rule. The daily run also rebuilds the offers, as
    `/apply` does, so the issue never lists one that cannot be applied; a tick follows the same
-   (route, field, old, new) edit to its refreshed box, and `/apply` matches on those four.
+   (route, field, old, new, and for a window raise its ceiling) edit to its refreshed box, and
+   `/apply` matches on the same.
    Each session is limited by a hard call cap: 10% (`REMEASURE_DAILY_RPD_SHARE`) of the route's own
    daily limit and, where the provider has a shared pool (`rpd` on the provider), 10% of the pool,
    less what the slice already spent that day (both axes of a route share its allowance, and
