@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Actions cache.** A scheduled run now deletes superseded `build-state` caches, which had kept
+  the repository over its 10 GB cap despite the six-hour key.
+
+- **Roster mismatch after an election.** Members whose term ended, or whom a council page has
+  dropped, are no longer reported as missing from the roster or added back to the speaker-naming
+  roster on the strength of older minutes (Pflugerville, after the November 2026 election).
+
 - **Prune unlisted duplicate pairs and repair legacy minutes-roster statuses.** The
   `prune-duplicate-uids` workflow gains the opt-in `resolve_unlisted_dups` input
   (`--resolve-unlisted-dups`): when every UID of one recording is absent from the live listing,
