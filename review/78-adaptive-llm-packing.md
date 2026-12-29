@@ -531,7 +531,9 @@ These packets had failed before, so the shares are below normal traffic.
 | List `checks` renamed `verdicts` | 94.5% | 91.3% | 79.2% | 94.7% | 3 |
 | Both | 93.3% | 89.1% | 86.5% | 89.5% | 3 |
 
-- **Numbered grade levels ship** (`"0: …"`, `"1: …"`): no level off the scale (11 before).
+- **Numbered grade levels ship** (`"0: …"`, `"1: …"`): no level off the scale (11 before). The
+  higher `gate` share may be chance: one reply per packet and form, and numbering has no known way
+  to affect `gate`.
 - **The rename does not.** An earlier replay of 25 packets favoured it, but here it answered fewer
   `grade` and `validate` questions, and some replies stopped partway or returned every list empty.
 - GLM on NVIDIA, 10 packets, current against numbered: `validate` 147/153 to 153/153, `grade` 24/24
