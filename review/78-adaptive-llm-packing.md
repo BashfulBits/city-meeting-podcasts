@@ -542,6 +542,31 @@ These packets had failed before, so the shares are below normal traffic.
 - `gate` stays short of 95%. A minimum list length helped in the 25-packet replay (91.3% against
   79.1%) and was not built.
 
+**Minimum list lengths (2026-12-29, built).** The schema sent for a packet now gives each list
+`minItems`, the number of its items answered there (`inputs["schema_min_items"]`). Replies are still
+validated without it. Replayed with numbered levels, without and with the minimum
+(`purpose: schema-test`; right field out of asked):
+
+| Model, route (packets) | validate | gate | grade | choose |
+|---|---|---|---|---|
+| Nemotron, NVIDIA and Kilo (55) | 100% to 99.6% | 85.8% to 97.5% | 96.0% to 98.6% | 100% both |
+| GLM, NVIDIA (12) | 175 to 165/179 | 6 to 12/13 | 36 to 33/36 | 10 to 8/10 |
+| GLM, BeatAPI (10) | 139 to 156/158 | 1 to 0/2 | 16/16 both | 12/12 both |
+| GLM, OrcaRouter (8) | 112/112 both | 2/2 both | 23/23 both | 18/18 both |
+| DeepSeek, BeatAPI (13) | 218/218 both | 3/3 both | 10/10 both | 16/16 both |
+| Qwen, Groq (6) | 23 to 24/26 | 0/3 both | none asked | none asked |
+
+- Nemotron: replies listing no `gate` item fell from 6 to 1.
+- GLM on NVIDIA's lower totals are one empty reply (all 20 items) among 12; the other 11 answered
+  everything. That packet came back empty in 2 of 4 tries with the minimum and 0 of 4 without, so
+  the decoder there does not enforce it and may sometimes give up. An empty reply is rejected and
+  the job retried.
+- Some replies met the minimum partly by repeating ids (GLM on NVIDIA, one reply with 11 repeats;
+  Nemotron, 5 of 55). Identical repeats count once; conflicting ones are dropped.
+- DeepSeek on OrcaRouter was not tested (rate limited). The Nemotron packets had all failed before,
+  so normal traffic has less to gain.
+- Acceptance: 24 hours after deploy, the §9.2 table re-run shows at least 95% on every kind.
+
 ### 9.3 PR 2: stop asking a question a model cannot answer
 
 - `judging/ledger.py`: count, per `question|judge_model`, replies that were accepted but left the
