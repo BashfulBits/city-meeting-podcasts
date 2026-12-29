@@ -25,7 +25,6 @@ from citypods.judging.probes import (
 )
 from citypods.judging.tasks import make_evidence, task
 
-
 # Spare claims read per picked one, to replace any whose evidence cannot be built.
 _SPARES = 10
 
