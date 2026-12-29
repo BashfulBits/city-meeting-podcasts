@@ -1,0 +1,380 @@
+name: "Maintenance: resets"
+
+# Manual, dry-run-first recovery. Leave `apply` unchecked first: the dry run prints what would
+# change. Pick one `operation`; each job keeps the concurrency group of the state it writes.
+#
+#   backoff      Clear the retry backoff on un-hosted records so the next `Audio` run retries them
+#                now (#39/#120; they can otherwise be skipped for 30 days). Narrow it with provider,
+#                source, uid or error; include_hosted also resets records that have audio.
+#   run          Undo one bad `Audio` run: clear every record it encoded, found from its log, so
+#                the next run encodes them again. Needs run_id; delete_objects removes B2 objects.
+#   failures     Clear terminal LLM failure markers (state/llm_deferred_failures/) so blocked
+#                recipe lineages, e.g. tag recipes that failed before a parser fix, can retry.
+#   agenda-jobs  Cancel legacy deferred handles that can no longer run. Reads only the B2 deferred
+#                registry's v2 refs; lane 'any' judges by model health, never age -- see
+#                scripts/reconcile_stuck_chapter_agenda.py.
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "What to reset (each input below names the operation that reads it)"
+        required: true
+        type: choice
+        options: [backoff, run, failures, agenda-jobs]
+        default: backoff
+      apply:
+        description: "Actually change state (unchecked = dry-run)"
+        required: false
+        type: boolean
+        default: false
+      provider:
+        description: "backoff: only this provider (e.g. granicus); blank = all"
+        required: false
+        type: string
+        default: ""
+      source:
+        description: "backoff: only this source key (e.g. ecc3710ac47f); blank = all"
+        required: false
+        type: string
+        default: ""
+      uid:
+        description: "backoff: only this record UID; blank = all"
+        required: false
+        type: string
+        default: ""
+      error:
+        description: "backoff: only this materialize error code; blank = any"
+        required: false
+        type: string
+        default: ""
+      include_hosted:
+        description: "backoff: also reset hosted records (use with narrow filters)"
+        required: false
+        type: boolean
+        default: false
+      run_id:
+        description: "run: the Actions run ID to undo (e.g. 27497034389)"
+        required: false
+        type: string
+        default: ""
+      delete_objects:
+        description: "run: also delete the B2 audio objects (re-encode overwrites them anyway)"
+        required: false
+        type: boolean
+        default: false
+      task:
+        description: "failures: Task ('tag', 'agenda-item-extract', 'agenda-chapter-locate', 'moment-extraction', 'all')"
+        required: false
+        type: string
+        default: "tag"
+      status:
+        description: "failures: Failure statuses to clear (comma-separated)"
+        required: false
+        type: string
+        default: "exhausted,structural_blocked"
+      days:
+        description: "failures: Only scan markers modified in the last N days (0 = all history; default 7)"
+        required: false
+        type: string
+        default: "7"
+      last_error_contains:
+        description: "failures: Only markers whose last_error contains this text (clear by cause; blank = any)"
+        required: false
+        type: string
+        default: ""
+      recipe_hash:
+        description: "failures: Clear only this exact recipe hash (optional; blank = all matching)"
+        required: false
+        type: string
+        default: ""
+      max_clear:
+        description: "failures: Refuse to clear more than this many markers (blank = script default, 300)"
+        required: false
+        type: string
+        default: ""
+      read_concurrency:
+        description: "failures: Concurrent marker reads (default: 8)"
+        required: false
+        type: string
+        default: "8"
+      reset_tag_exhausted:
+        description: "failures: Archive and reset exhausted tag markers with a fresh retry generation"
+        required: false
+        type: boolean
+        default: false
+      lane:
+        description: "agenda-jobs: Lane whose deferred handles to classify ('any': every lane, dead-model only)"
+        required: true
+        type: choice
+        options:
+          - chapter-agenda
+          - any
+        default: chapter-agenda
+      older_than_hours:
+        description: "agenda-jobs: Minimum current-model handle age in hours (0: no minimum; ignored for lane any)"
+        required: true
+        type: number
+        default: 24
+      max_row_writes:
+        description: "agenda-jobs: Conservative billed row-write budget for v2 cancellation"
+        required: true
+        type: number
+        default: 25000
+      run_time_budget_minutes:
+        description: "agenda-jobs: Internal graceful wall-clock budget (must stay under the 110m step timeout)"
+        required: true
+        type: number
+        default: 100
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # An input another operation reads is refused: ignoring it would widen this reset.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Refuse inputs that belong to another operation
+        env:
+          OPERATION: ${{ inputs.operation }}
+          RECORD_FILTERS: ${{ inputs.provider }}${{ inputs.source }}${{ inputs.uid }}${{ inputs.error }}${{ inputs.run_id }}
+          RECORD_FLAGS: ${{ inputs.include_hosted || inputs.delete_objects }}
+          FAILURE_FILTERS: ${{ inputs.recipe_hash }}${{ inputs.last_error_contains }}${{ inputs.max_clear }}
+          FAILURE_FLAGS: ${{ inputs.reset_tag_exhausted }}
+        run: |
+          case "$OPERATION" in
+            backoff | run) other="$FAILURE_FILTERS"; flag="$FAILURE_FLAGS" ;;
+            failures) other="$RECORD_FILTERS"; flag="$RECORD_FLAGS" ;;
+            agenda-jobs) other="$RECORD_FILTERS$FAILURE_FILTERS"; flag="$RECORD_FLAGS$FAILURE_FLAGS" ;;
+            *) echo "::error::unknown operation"; exit 1 ;;
+          esac
+          if [ -n "$other" ] || [[ "$flag" == *true* ]]; then
+            echo "::error::an input for another operation is set; check the form"
+            exit 1
+          fi
+
+  materialization:
+    needs: check
+    if: inputs.operation == 'backoff' || inputs.operation == 'run'
+    concurrency:
+      group: audio
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read # run mode reads the target run's log
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+
+      - name: Install
+        run: pip install -e ".[storage]" -c constraints/prod.txt
+
+      - name: Reset materialization
+        # Inputs reach the shell through env only, never `${{ }}` inside `run:` text: a free-form
+        # value interpolated before the shell parses it is script injection (CR2-GH-07/C1).
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GIT_REF: ${{ github.ref }}
+          MODE: ${{ inputs.operation }}
+          APPLY_INPUT: ${{ inputs.apply }}
+          PROVIDER: ${{ inputs.provider }}
+          SOURCE: ${{ inputs.source }}
+          # RECORD_UID, not UID: bash's readonly `UID` shadows an env var of that name, so the
+          # filter silently never applied (CR2-GH-06/C2).
+          RECORD_UID: ${{ inputs.uid }}
+          ERROR_CODE: ${{ inputs.error }}
+          INCLUDE_HOSTED_INPUT: ${{ inputs.include_hosted }}
+          RUN_ID: ${{ inputs.run_id }}
+          DELETE_OBJECTS_INPUT: ${{ inputs.delete_objects }}
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+        run: |
+          # An input belonging to the other mode is refused: ignoring it would widen the reset.
+          ARGS=()
+          case "$MODE" in
+            backoff)
+              if [ -n "$RUN_ID" ] || [ "$DELETE_OBJECTS_INPUT" = "true" ]; then
+                echo "::error::run_id and delete_objects apply to operation=run only"
+                exit 1
+              fi
+              SCRIPT=scripts/reset_materialize_backoff.py
+              if [ -n "$PROVIDER" ]; then ARGS+=(--provider "$PROVIDER"); fi
+              if [ -n "$SOURCE" ]; then ARGS+=(--source "$SOURCE"); fi
+              if [ -n "$RECORD_UID" ]; then ARGS+=(--uid "$RECORD_UID"); fi
+              if [ -n "$ERROR_CODE" ]; then ARGS+=(--error "$ERROR_CODE"); fi
+              if [ "$INCLUDE_HOSTED_INPUT" = "true" ]; then ARGS+=(--include-hosted); fi
+              ;;
+            run)
+              if [ -n "$PROVIDER$SOURCE$RECORD_UID$ERROR_CODE" ] ||
+                 [ "$INCLUDE_HOSTED_INPUT" = "true" ]; then
+                echo "::error::provider, source, uid, error and include_hosted are backoff filters"
+                exit 1
+              fi
+              if ! [[ "$RUN_ID" =~ ^[0-9]+$ ]]; then
+                echo "::error::operation=run needs a numeric run_id"
+                exit 1
+              fi
+              SCRIPT=scripts/clear_run_materializations.py
+              ARGS+=("$RUN_ID")
+              if [ "$DELETE_OBJECTS_INPUT" = "true" ]; then ARGS+=(--delete-objects); fi
+              ;;
+            *)
+              echo "::error::unknown mode"
+              exit 1
+              ;;
+          esac
+          if [ "$APPLY_INPUT" = "true" ]; then
+            # A mutating dispatch may only persist state from main (MR-GH-01).
+            if [ "$GIT_REF" != "refs/heads/main" ]; then
+              echo "::error::apply can only mutate state from main"
+              exit 1
+            fi
+            ARGS+=(--apply)
+          fi
+          PYTHONPATH=. python "$SCRIPT" "${ARGS[@]}"
+
+  failures:
+    needs: check
+    if: inputs.operation == 'failures'
+    concurrency:
+      group: llm-deferred-failures
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      PYTHONUNBUFFERED: "1"
+      B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+      B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+      B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+      B2_BUCKET: ${{ secrets.B2_BUCKET }}
+      B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+
+      - name: Install
+        run: pip install -e ".[storage]" -c constraints/prod.txt
+
+      - name: Clear terminal failure markers
+        env:
+          TASK_INPUT: ${{ inputs.task }}
+          STATUS_INPUT: ${{ inputs.status }}
+          DAYS_INPUT: ${{ inputs.days }}
+          RECIPE_HASH_INPUT: ${{ inputs.recipe_hash }}
+          CAUSE_INPUT: ${{ inputs.last_error_contains }}
+          MAX_CLEAR_INPUT: ${{ inputs.max_clear }}
+          APPLY_INPUT: ${{ inputs.apply }}
+          RESET_TAG_EXHAUSTED_INPUT: ${{ inputs.reset_tag_exhausted }}
+          READ_CONCURRENCY_INPUT: ${{ inputs.read_concurrency }}
+          GIT_REF: ${{ github.ref }}
+        run: |
+          ARGS=()
+          if [ -n "$TASK_INPUT" ]; then ARGS+=(--task "$TASK_INPUT"); fi
+          if [ -n "$STATUS_INPUT" ]; then ARGS+=(--status "$STATUS_INPUT"); fi
+          if [ -n "$DAYS_INPUT" ]; then ARGS+=(--days "$DAYS_INPUT"); fi
+          if [ -n "$RECIPE_HASH_INPUT" ]; then ARGS+=(--recipe-hash "$RECIPE_HASH_INPUT"); fi
+          if [ -n "$CAUSE_INPUT" ]; then ARGS+=(--last-error-contains "$CAUSE_INPUT"); fi
+          if [ -n "$MAX_CLEAR_INPUT" ]; then ARGS+=(--max-clear "$MAX_CLEAR_INPUT"); fi
+          if [ -n "$READ_CONCURRENCY_INPUT" ]; then ARGS+=(--concurrency "$READ_CONCURRENCY_INPUT"); fi
+          if [ "$RESET_TAG_EXHAUSTED_INPUT" = "true" ]; then ARGS+=(--reset-tag-exhausted); fi
+          if [ "$APPLY_INPUT" = "true" ]; then
+            if [ "$GIT_REF" != "refs/heads/main" ]; then
+              echo "::error::apply can only mutate state from main"
+              exit 1
+            fi
+            ARGS+=(--apply)
+          fi
+          PYTHONPATH=. python scripts/clear_terminal_failures.py "${ARGS[@]}"
+
+  agenda-jobs:
+    needs: check
+    if: inputs.operation == 'agenda-jobs'
+    concurrency:
+      group: llm-deferred-maintenance
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    # The maintenance pass reads every canonical deferred record, including handles on currently
+    # exhausted routes. Thirty minutes was not enough for the production registry and caused the
+    # classify step to be reported as a grey cancellation at the job deadline.
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+
+      - name: Install
+        run: pip install -e ".[storage,llm]" -c constraints/prod.txt
+
+      - name: Classify and optionally supersede stale chapter-agenda handles
+        # Leave time for the always-run artifact upload and make a future overrun fail visibly
+        # instead of turning into another job-level "cancelled" result.
+        timeout-minutes: 110
+        env:
+          APPLY: ${{ inputs.apply }}
+          LANE: ${{ inputs.lane }}
+          OLDER_THAN_HOURS: ${{ inputs.older_than_hours }}
+          MAX_ROW_WRITES: ${{ inputs.max_row_writes }}
+          RUN_TIME_BUDGET_MINUTES: ${{ inputs.run_time_budget_minutes }}
+          LLM_DISPATCH_V2_URL: ${{ secrets.LLM_DISPATCH_V2_URL }}
+          LLM_DISPATCH_V2_AUTH_TOKEN: ${{ secrets.LLM_DISPATCH_V2_AUTH_TOKEN }}
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+        run: |
+          set -euo pipefail
+          args=(--dry-run)
+          if [ "$APPLY" = "true" ]; then
+            args=(--apply)
+          fi
+          PYTHONPATH=. python scripts/reconcile_stuck_chapter_agenda.py \
+            "${args[@]}" --lane "$LANE" --older-than-hours "$OLDER_THAN_HOURS" \
+            --max-row-writes "$MAX_ROW_WRITES" \
+            --run-time-budget-minutes "$RUN_TIME_BUDGET_MINUTES" | tee stuck-chapter-agenda.json
+
+      - name: Upload classification report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: stuck-chapter-agenda-${{ github.run_id }}
+          path: stuck-chapter-agenda.json
+          if-no-files-found: ignore

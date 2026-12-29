@@ -1302,7 +1302,7 @@ def test_audit_workflow_exposes_guarded_timeline_repair_cohort_dispatch():
 
 
 def test_reset_backoff_workflow_exposes_targeted_hosted_filters():
-    wf, job = _job("reset-backoff.yml")
+    wf, job = _job("maintenance-resets.yml", "materialization")
     inputs = _on(wf)["workflow_dispatch"]["inputs"]
 
     assert inputs["provider"]["default"] == ""
@@ -1459,7 +1459,7 @@ def test_duration_normalize_workflow_is_manual_bounded_and_archived():
 
 def _run_reset_materialization(tmp_path, **env):
     """Run the workflow's shell with a stand-in `python` that records the command it was given."""
-    _wf, job = _job("reset-backoff.yml")
+    _wf, job = _job("maintenance-resets.yml", "materialization")
     step = next(s for s in job["steps"] if s.get("name") == "Reset materialization")
     calls = tmp_path / "calls"
     (tmp_path / "python").write_text(f'#!/bin/sh\necho "$@" > "{calls}"\n')
@@ -1504,11 +1504,54 @@ def test_reset_materialization_refuses_before_touching_state(tmp_path, env):
 
 def test_reset_materialization_never_interpolates_inputs_into_shell_text():
     """CR2-GH-07/C1: `run_id` and the filters are free-form dispatch inputs."""
-    wf, job = _job("reset-backoff.yml")
+    wf, job = _job("maintenance-resets.yml", "materialization")
     step = next(s for s in job["steps"] if s.get("name") == "Reset materialization")
     assert "${{" not in step["run"]
     assert step["env"]["RUN_ID"] == "${{ inputs.run_id }}"
-    assert _on(wf)["workflow_dispatch"]["inputs"]["mode"]["options"] == ["backoff", "run"]
+    assert _on(wf)["workflow_dispatch"]["inputs"]["operation"]["options"] == [
+        "backoff",
+        "run",
+        "failures",
+        "agenda-jobs",
+    ]
+
+
+def _run_reset_check(**env):
+    _wf, job = _job("maintenance-resets.yml", "check")
+    step = job["steps"][0]
+    base = dict.fromkeys(step["env"], "") | {"RECORD_FLAGS": "false", "FAILURE_FLAGS": "false"}
+    return subprocess.run(["bash", "-e", "-c", step["run"]], env=base | env).returncode
+
+
+@pytest.mark.parametrize(
+    ("env", "code"),
+    [
+        ({"OPERATION": "backoff", "RECORD_FILTERS": "abc"}, 0),
+        ({"OPERATION": "failures", "FAILURE_FILTERS": "abc"}, 0),
+        ({"OPERATION": "agenda-jobs"}, 0),
+        ({"OPERATION": "backoff", "FAILURE_FILTERS": "abc"}, 1),
+        ({"OPERATION": "failures", "RECORD_FILTERS": "abc"}, 1),
+        ({"OPERATION": "failures", "RECORD_FLAGS": "true"}, 1),
+        ({"OPERATION": "agenda-jobs", "FAILURE_FLAGS": "true"}, 1),
+    ],
+)
+def test_maintenance_resets_refuses_another_operations_inputs(env, code):
+    assert _run_reset_check(**env) == code
+
+
+def test_maintenance_resets_keeps_each_jobs_lock_and_checks_inputs_first():
+    wf, _ = _job("maintenance-resets.yml", "check")
+    groups = {
+        name: job["concurrency"]["group"]
+        for name, job in wf["jobs"].items()
+        if "concurrency" in job
+    }
+    assert groups == {
+        "materialization": "audio",
+        "failures": "llm-deferred-failures",
+        "agenda-jobs": "llm-deferred-maintenance",
+    }
+    assert all(wf["jobs"][name]["needs"] == "check" for name in groups)
 
 
 def test_reclaim_transcript_workflow_guards_write_to_main():
@@ -1770,7 +1813,7 @@ def test_llm_deferred_sweep_is_hourly_with_a_45_minute_budget():
 
 
 def test_stuck_chapter_agenda_workflow_is_dry_run_by_default():
-    wf, job = _job("reconcile-stuck-chapter-agenda.yml", "reconcile")
+    wf, job = _job("maintenance-resets.yml", "agenda-jobs")
     assert job["timeout-minutes"] == 120
     inputs = _on(wf)["workflow_dispatch"]["inputs"]
     assert inputs["apply"]["type"] == "boolean"
@@ -2756,7 +2799,7 @@ def test_per_issue_command_order_moved_to_the_job_that_needs_it():
 
 
 def test_clear_terminal_failures_exposes_safe_tag_reset_on_main_only():
-    wf, job = _job("clear-terminal-failures.yml")
+    wf, job = _job("maintenance-resets.yml", "failures")
     assert _on(wf)["workflow_dispatch"]["inputs"]["reset_tag_exhausted"]["default"] is False
     step = next(s for s in job["steps"] if s.get("name") == "Clear terminal failure markers")
     assert step["env"]["RESET_TAG_EXHAUSTED_INPUT"] == "${{ inputs.reset_tag_exhausted }}"
