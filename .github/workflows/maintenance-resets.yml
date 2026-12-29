@@ -143,7 +143,19 @@ jobs:
           RECORD_FLAGS: ${{ inputs.include_hosted || inputs.delete_objects }}
           FAILURE_FILTERS: ${{ inputs.recipe_hash }}${{ inputs.last_error_contains }}${{ inputs.max_clear }}
           FAILURE_FLAGS: ${{ inputs.reset_tag_exhausted }}
+          # Inputs with a non-blank default are "set" only once changed from it.
+          FAILURE_SCOPE: ${{ inputs.task }} ${{ inputs.status }} ${{ inputs.days }} ${{ inputs.read_concurrency }}
+          AGENDA_SCOPE: ${{ inputs.lane }} ${{ inputs.older_than_hours }} ${{ inputs.max_row_writes }} ${{ inputs.run_time_budget_minutes }}
         run: |
+          if [ "$OPERATION" != failures ] &&
+             [ "$FAILURE_SCOPE" != "tag exhausted,structural_blocked 7 8" ]; then
+            echo "::error::task, status, days and read_concurrency apply to operation=failures only"
+            exit 1
+          fi
+          if [ "$OPERATION" != agenda-jobs ] && [ "$AGENDA_SCOPE" != "chapter-agenda 24 25000 100" ]; then
+            echo "::error::lane and the agenda limits apply to operation=agenda-jobs only"
+            exit 1
+          fi
           case "$OPERATION" in
             backoff | run) other="$FAILURE_FILTERS"; flag="$FAILURE_FLAGS" ;;
             failures) other="$RECORD_FILTERS"; flag="$RECORD_FLAGS" ;;
@@ -344,6 +356,7 @@ jobs:
         timeout-minutes: 110
         env:
           APPLY: ${{ inputs.apply }}
+          GIT_REF: ${{ github.ref }}
           LANE: ${{ inputs.lane }}
           OLDER_THAN_HOURS: ${{ inputs.older_than_hours }}
           MAX_ROW_WRITES: ${{ inputs.max_row_writes }}
@@ -364,6 +377,10 @@ jobs:
           set -euo pipefail
           args=(--dry-run)
           if [ "$APPLY" = "true" ]; then
+            if [ "$GIT_REF" != "refs/heads/main" ]; then
+              echo "::error::apply can only mutate state from main"
+              exit 1
+            fi
             args=(--apply)
           fi
           PYTHONPATH=. python scripts/reconcile_stuck_chapter_agenda.py \

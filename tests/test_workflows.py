@@ -1519,7 +1519,12 @@ def test_reset_materialization_never_interpolates_inputs_into_shell_text():
 def _run_reset_check(**env):
     _wf, job = _job("maintenance-resets.yml", "check")
     step = job["steps"][0]
-    base = dict.fromkeys(step["env"], "") | {"RECORD_FLAGS": "false", "FAILURE_FLAGS": "false"}
+    base = dict.fromkeys(step["env"], "") | {
+        "RECORD_FLAGS": "false",
+        "FAILURE_FLAGS": "false",
+        "FAILURE_SCOPE": "tag exhausted,structural_blocked 7 8",
+        "AGENDA_SCOPE": "chapter-agenda 24 25000 100",
+    }
     return subprocess.run(["bash", "-e", "-c", step["run"]], env=base | env).returncode
 
 
@@ -1533,10 +1538,24 @@ def _run_reset_check(**env):
         ({"OPERATION": "failures", "RECORD_FILTERS": "abc"}, 1),
         ({"OPERATION": "failures", "RECORD_FLAGS": "true"}, 1),
         ({"OPERATION": "agenda-jobs", "FAILURE_FLAGS": "true"}, 1),
+        ({"OPERATION": "backoff", "FAILURE_SCOPE": "tag exhausted,structural_blocked 1 8"}, 1),
+        ({"OPERATION": "failures", "AGENDA_SCOPE": "any 24 25000 100"}, 1),
+        ({"OPERATION": "failures", "FAILURE_SCOPE": "all exhausted 0 8"}, 0),
     ],
 )
 def test_maintenance_resets_refuses_another_operations_inputs(env, code):
     assert _run_reset_check(**env) == code
+
+
+def test_maintenance_resets_check_knows_every_form_default():
+    wf, job = _job("maintenance-resets.yml", "check")
+    inputs = _on(wf)["workflow_dispatch"]["inputs"]
+    run = job["steps"][0]["run"]
+    for names in (
+        ("task", "status", "days", "read_concurrency"),
+        ("lane", "older_than_hours", "max_row_writes", "run_time_budget_minutes"),
+    ):
+        assert '"' + " ".join(str(inputs[name]["default"]) for name in names) + '"' in run
 
 
 def test_maintenance_resets_keeps_each_jobs_lock_and_checks_inputs_first():
@@ -1830,6 +1849,7 @@ def test_stuck_chapter_agenda_workflow_is_dry_run_by_default():
     assert "args=(--apply)" in step["run"]
     assert '--max-row-writes "$MAX_ROW_WRITES"' in step["run"]
     assert step["env"]["MAX_ROW_WRITES"] == "${{ inputs.max_row_writes }}"
+    assert '"$GIT_REF" != "refs/heads/main"' in step["run"]
     assert step["env"]["LLM_DISPATCH_V2_AUTH_TOKEN"] == "${{ secrets.LLM_DISPATCH_V2_AUTH_TOKEN }}"
 
 
