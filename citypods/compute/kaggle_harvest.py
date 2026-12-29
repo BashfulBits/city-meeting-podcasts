@@ -167,14 +167,24 @@ def _record_failure(
 ) -> None:
     """Map a kernel-reported failure onto the existing backoff/quarantine state, then requeue."""
     work_item = _work_item(item)
-    if reason == "decode-error":
-        worker._quarantine_media_decode(work_item, RuntimeError("kaggle kernel: decode error"))
-    elif reason == "no-speech":
-        worker._quarantine_media_decode(
-            work_item,
-            RuntimeError("kaggle kernel: no speech detected"),
-            error="no-speech",
-        )
+    if reason in ("decode-error", "no-speech"):
+        _city, ep, _records = worker._episode_for(work_item)
+        # Only quarantine if the episode still points at the audio this Kaggle run processed;
+        # replacement audio must remain eligible.
+        if item.audio_url and getattr(ep, "hosted_audio_url", None) == item.audio_url:
+            if reason == "decode-error":
+                worker._quarantine_media_decode(
+                    work_item,
+                    RuntimeError("kaggle kernel: decode error"),
+                    strict=True,
+                )
+            else:
+                worker._quarantine_media_decode(
+                    work_item,
+                    RuntimeError("kaggle kernel: no speech detected"),
+                    error="no-speech",
+                    strict=True,
+                )
     elif reason in ("oom", "timeout", "invalid-words"):
         _city, ep, records = worker._episode_for(work_item)
         if reason == "invalid-words":

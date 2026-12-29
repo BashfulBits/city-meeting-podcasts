@@ -816,6 +816,42 @@ def test_admit_claim_skips_silent_availability_and_no_speech_quarantine(tmp_path
     assert reason is None
 
 
+def test_telemetry_metadata_ignores_stale_silent_availability_fingerprint(tmp_path):
+    from citypods.availability import MediaAvailability
+
+    worker = _loop_worker(tmp_path, ["a"])
+    ep = SimpleNamespace(
+        uid="a",
+        guid="a",
+        audio_key="audio-b",
+        hosted_audio_url="https://audio.example/b.m4a",
+        media_kind="audio",
+        source_duration_seconds=3600.0,
+        duration=3600.0,
+        served_duration_seconds=None,
+        audio_duration_served=None,
+        transcript_timeout_attempts=0,
+        transcript_timeout_last_attempt=None,
+        transcript_invalid_words_attempts=0,
+        transcript_invalid_words_last_attempt=None,
+        transcript_media_error=None,
+        transcript_media_error_last_attempt=None,
+        transcript_media_error_audio_identity=None,
+        resolved_audio_url=lambda: "https://audio.example/b.m4a",
+        media_availability=MediaAvailability(
+            state="silent",
+            reason="silent",
+            profile="default",
+            source_fingerprint="stale-fingerprint-from-audio-a",
+        ),
+    )
+    city = SimpleNamespace(asr_model="m", asr_compute_type="int8")
+    worker._episode_for = lambda _item: (city, ep, {})
+
+    meta = worker._telemetry_metadata(_queued("a"))
+    assert meta["media_availability_state"] is None
+
+
 def test_decode_error_classifier_unwraps_local_inference_worker_error():
     # ProcessLocalBackend (the killable local-subprocess ASR backend used on GitHub Actions)
     # can't cross the process boundary with the worker's original exception object — it

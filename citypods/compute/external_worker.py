@@ -56,6 +56,7 @@ from typing import Any
 
 from citypods.asr import AlignmentQualityError, transcribe
 from citypods.availability import SILENT as AVAILABILITY_SILENT
+from citypods.availability import source_fingerprint as availability_source_fingerprint
 from citypods.compute.base import InferenceJob
 from citypods.compute.budget import (
     load_budget_cas,
@@ -1104,7 +1105,12 @@ class ExternalTranscribeWorker:
         raise last
 
     def _quarantine_media_decode(
-        self, item: WorkItem, exc: BaseException, *, error: str = "decode"
+        self,
+        item: WorkItem,
+        exc: BaseException,
+        *,
+        error: str = "decode",
+        strict: bool = False,
     ) -> None:
         """Persist a media quarantine (decode or no-speech), keyed to current audio identity."""
         try:
@@ -1124,6 +1130,8 @@ class ExternalTranscribeWorker:
                 flush=True,
             )
         except Exception as persist_exc:  # noqa: BLE001 - preserve the original item outcome
+            if strict:
+                raise
             print(
                 f"[{self.config.backend}-worker] warning: failed to persist media quarantine "
                 f"for {item.source_key}/{item.episode_uid}: {persist_exc}",
@@ -1777,6 +1785,13 @@ class ExternalTranscribeWorker:
                 "media_availability_state": None,
             }
         hours, _source = episode_duration_hours(ep)
+        avail = getattr(ep, "media_availability", None)
+        avail_state = None
+        if avail is not None and getattr(avail, "state", None) == AVAILABILITY_SILENT:
+            fp = getattr(avail, "source_fingerprint", None)
+            profile = getattr(avail, "profile", "") or ""
+            if fp and fp == availability_source_fingerprint(ep, profile):
+                avail_state = AVAILABILITY_SILENT
         return {
             "duration_hours": hours,
             "model": city.asr_model,
@@ -1792,9 +1807,7 @@ class ExternalTranscribeWorker:
             "transcript_media_error_audio_identity": getattr(
                 ep, "transcript_media_error_audio_identity", None
             ),
-            "media_availability_state": getattr(
-                getattr(ep, "media_availability", None), "state", None
-            ),
+            "media_availability_state": avail_state,
         }
 
     def _model(self, city: City, tracker: ResourceTracker | None = None):
@@ -2357,11 +2370,12 @@ class ExternalTranscribeWorker:
                 )
                 if not has_valid_timed_words(artifacts.words):
                     if is_valid_empty_word_sidecar(artifacts.words):
-                        self._quarantine_media_decode(
-                            item,
-                            ValueError("ASR returned valid empty word sidecar (no speech)"),
-                            error="no-speech",
-                        )
+                        if persist_results:
+                            self._quarantine_media_decode(
+                                item,
+                                ValueError("ASR returned valid empty word sidecar (no speech)"),
+                                error="no-speech",
+                            )
                         raise ClaimDeferred("no-speech")
                     raise ClaimDeferred("invalid-word-sidecar")
                 if not persist_results:
