@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Chapter locator asks Reflection Beam to reason less.** At its default it sometimes used its
+  whole output allowance on reasoning and returned nothing. At low effort it found the same agenda
+  items on 12 long meetings with about a sixth of the reasoning.
+
 - **Media availability report.** An on-demand workflow counts available, unavailable and no-video
   meetings per city, year and body, and dates each unavailable, no-video and cancelled meeting in a
   CSV.
