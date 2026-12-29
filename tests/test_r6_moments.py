@@ -843,3 +843,17 @@ def test_junk_item_keys_do_not_discard_a_moments_reply():
     ):
         with pytest.raises(ValidationError):
             model.model_validate(bad)
+
+
+def test_an_over_long_quote_is_dropped_without_losing_the_reply():
+    model = ensure_moment_contract()
+    long = "word " * 101
+    parsed = model.model_validate(
+        {
+            "pull_quotes": [{"quote": long, "quality_score": 8}, {"quote": "We will vote."}],
+            "decisions": [{"chapter_id": "c1", "decision_type": "approved", "quote": long}],
+        }
+    )
+    assert [row.quote for row in parsed.pull_quotes] == ["We will vote."]
+    assert parsed.decisions == []
+    assert model.model_json_schema()["$defs"]["PullQuote"]["properties"]["quote"]["maxLength"] == 500
