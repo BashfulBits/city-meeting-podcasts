@@ -282,13 +282,10 @@ test("OrcaRouter runs four shared slots across its free routes", () => {
   assert.equal(DISPATCH_LIMITS.providers.orcarouter.rpm, 10);
   assert.equal(DISPATCH_LIMITS.providers.orcarouter.rpd, 800);
   assert.equal(DISPATCH_LIMITS.providers.orcarouter.concurrency, 4);
-  for (const id of [
-    "orcarouter_deepseek_v4_flash_free",
-    "orcarouter_tencent_hy3_free",
-    "orcarouter_zai_glm_5_3_flash_free",
-  ]) {
-    assert.equal(DISPATCH_LIMITS.routes_by_id[id].concurrency, 4, id);
-  }
+  // Every route the catalog still has: a retirement PR removes one without editing this test.
+  const routes = Object.values(DISPATCH_LIMITS.routes_by_id).filter((r) => r.provider === "orcarouter");
+  assert.ok(routes.length > 0);
+  for (const route of routes) assert.equal(route.concurrency, 4, route.route_id);
 });
 
 test("OrcaRouter free route is eligible for deepseek-v4-flash without paid permission", () => {
