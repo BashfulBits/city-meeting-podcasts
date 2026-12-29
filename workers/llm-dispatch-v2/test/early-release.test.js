@@ -528,12 +528,18 @@ test("settler: a partial opens a connection only when lanes leave room beside th
 
 test("config: compiled defaults, the switch, and the three-commit ceiling", () => {
   assert.deepEqual(earlyReleaseConfigFromEnv({}),
-    { enabled: true, debounceMs: 60_000, maxCommits: 2, rowPace: 85_000, dailyRows: 3000 });
+    { enabled: true, debounceMs: 55_000, maxCommits: 3, rowPace: 85_000, dailyRows: 3000 });
   assert.equal(earlyReleaseConfigFromEnv({ EARLY_SLOT_RELEASE_ENABLED: "0" }).enabled, false);
   assert.equal(earlyReleaseConfigFromEnv({ EARLY_SLOT_RELEASE_MAX_COMMITS: "1" }).enabled, false);
   assert.equal(earlyReleaseConfigFromEnv({ EARLY_SLOT_RELEASE_MAX_COMMITS: "9" }).maxCommits, 3);
   assert.equal(earlyReleaseConfigFromEnv({ EARLY_SLOT_RELEASE_DEBOUNCE_SECONDS: "x" }).debounceMs,
-    60_000);
+    55_000);
+});
+
+test("config: the first partial lands before the next claim", () => {
+  // The cron claims every 60 s; a debounce of 60 s or more releases slots after that claim.
+  assert.ok(earlyReleaseConfigFromEnv({}).debounceMs < 60_000);
+  assert.ok(TUNING.values.EARLY_SLOT_RELEASE_DEBOUNCE_SECONDS < 60);
 });
 
 // ---- Scheduled handler (index.js) ----------------------------------------------------------------

@@ -1308,6 +1308,7 @@ in-flight slot and route lease for up to 12 minutes. The executor's settler now 
 `completePartial` DO RPC when at least one call has settled, another still runs, and
 `EARLY_SLOT_RELEASE_DEBOUNCE_SECONDS` have passed since the bundle started (or its last partial),
 with at most `EARLY_SLOT_RELEASE_MAX_COMMITS` commits per bundle including the final (ceiling 3).
+The debounce (55 s) is below the 60 s claim cron so the partial lands before the next claim.
 Only a job's final result is flushed (in-window retries finish first). A partial settles its jobs
 through the same code as `completeBatch` (requeue, failure cells, cooldowns, the route health
 ladder, usage, logs), lowers the bundle entry's `active_call_count` and deletes those jobs' leases,

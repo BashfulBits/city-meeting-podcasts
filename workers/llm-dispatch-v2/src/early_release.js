@@ -29,16 +29,17 @@
 
 /**
  * Code defaults; config/dispatch_tuning.yml carries the same values (tuning lockstep test).
- * review/58 proposed 20 s and three commits; at 6,000 results/day that projects past 85,000 rows
- * (row-accounting test), so the defaults are one partial per bundle after 60 s. DAILY_ROWS 3,000
- * sits above the most partials can write in a day at MAX_COMMITS 2 (MAX_BUNDLES_PER_UTC_DAY 1,400,
- * plus at most MAX_ACTIVE_BUNDLES 12 carried over midnight, x 2 rows = 2,824), so in practice it
- * never refuses for budget, yet it stays a hard bound if MAX_COMMITS or the bundle cap is raised.
+ * The debounce must stay under the 60 s claim cron: a partial at 60 s landed just after the next
+ * claim, so a finished call still held its slot through it. 55 s lands before it. Three commits
+ * let a call that finishes after the first partial be released at the next one instead of when the
+ * bundle's slowest call ends. DAILY_ROWS 3,000 is the hard bound on their rows; a replay of
+ * 2026-12-28 gives 1,282 partials (about 2,564 rows charged), and the row pace yields first on a
+ * heavy day.
  */
 export const EARLY_RELEASE_DEFAULTS = Object.freeze({
   EARLY_SLOT_RELEASE_ENABLED: 1,
-  EARLY_SLOT_RELEASE_DEBOUNCE_SECONDS: 60,
-  EARLY_SLOT_RELEASE_MAX_COMMITS: 2,
+  EARLY_SLOT_RELEASE_DEBOUNCE_SECONDS: 55,
+  EARLY_SLOT_RELEASE_MAX_COMMITS: 3,
   EARLY_SLOT_RELEASE_ROW_PACE: 85000,
   EARLY_SLOT_RELEASE_DAILY_ROWS: 3000,
 });
