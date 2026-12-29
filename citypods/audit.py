@@ -99,6 +99,7 @@ from citypods.membership import (
     departed_members,
     fetch_membership_source_outcomes,
     load_membership,
+    newest_term_start,
     surname_key,
 )
 from citypods.models import City, Episode, MembershipRecord
@@ -1426,7 +1427,18 @@ def check_roster_mismatch(
                         name = surname_key(str(row.get("name") or row.get("full_name") or ""))
                         if name not in left_here:
                             departed.pop(name, None)
-    comparison = compare_roll_calls(names, roll_calls, on=today, departed=departed)
+    # With several bodies, judge by the one whose list changed longest ago.
+    starts: dict[str, list[date | None]] = {}
+    for row in rows:
+        starts.setdefault(body_key(canonical_body(row.body)), []).append(row.start_date)
+    newest = [newest_term_start(found, on=today) for found in starts.values()]
+    comparison = compare_roll_calls(
+        names,
+        roll_calls,
+        on=today,
+        departed=departed,
+        changed=None if None in newest else min(newest, default=None),
+    )
     if comparison is None or not comparison.unlisted:
         return None
     unnamed = (
