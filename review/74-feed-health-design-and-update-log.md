@@ -261,6 +261,8 @@ non-empty), using persisted records even when no live audio probe is available.
   member is not missing if their source shows them gone and they attend no more than 14 days after
   that (the handover): a term that has ended, or a name a page has since dropped. A departure
   applies only to the body left. `query_members` applies the same rule before adding attendees.
+  With #3795 minutes older than the list's newest current term are excused the same way, and a member
+  a Granicus board page still lists past their term runs through the day it was read.
 - **`embedded-chapter-sync`** is covered in §3.3 because it is also an artifact-consistency check.
 
 ### 3.5 City meetings-page checks
@@ -361,8 +363,8 @@ provider-migration identity contract.
 ### 4.3 Confirm-before-open gate
 
 `citypods/audit_confirm.py` holds **new** issues for transient-prone checks:
-`dead-enclosure`, `drift`, `view-cap`, `media-too-large`, `roster-quality`, `roster-mismatch`, and
-`meetings-url-dead`.
+`dead-enclosure`, `drift`, `view-cap`, `media-too-large`, `roster-quality`, `roster-mismatch`,
+`meetings-url-dead`, and, with #3795, `membership-source-empty`.
 With #3470 `dead-enclosure` leaves this list: the rotation confirms each link itself.
 
 - Enabled by `--confirm-findings`. State is `feed-health/pending_confirmations.json` in the bucket.
@@ -497,10 +499,24 @@ in that day's entry below.
 
 | Added | Follow-on | How to check | Done when |
 |---|---|---|---|
-| 2026-12-28 | Confirm the absent archive files stop reading as `rate_limited` (#3763): 12 San Antonio and 8 Fort Worth recordings | Read their records. On 2026-12-29 none had been tried since the merge. San Antonio is due about 2026-12-30, Fort Worth about 2027-01-27 | All 20 are recorded as gone |
+| 2026-12-28 | **Next pick-up, on or after 2026-12-31:** confirm the absent archive files stop reading as `rate_limited` (#3763): 12 San Antonio (source `9a896aa4d045`) and 8 Fort Worth (`6540eef2dc2e`) recordings | Read `audio` and `media_availability` for those records in the two `episodes.json` stores. On 2026-12-29 all 20 still read `rate_limited` and none had been tried since the merge (San Antonio 2 tries, last 12-28; Fort Worth 8–15). San Antonio is due about 12-30, Fort Worth about 2027-01-27 | The 12 San Antonio ones are recorded as gone (then note it and keep the row for Fort Worth); all 20 to delete the row |
 | 2026-12-28 | Find why classification jobs stall. #3760 only stops two stalls from using up the remedy run | Run 52015876224 had two 10-minute `InteractiveTimeout`s. The one remedy run by 2026-12-29 found no unmatched label, so classify did not run | The cause is found, or later classify runs show no timeouts |
-| 2026-12-29 | Confirm the Actions cache stays under its cap (#3783) | `gh api repos/BashfulBits/city-meeting-podcasts/actions/cache/usage`, a day after the merge | Usage stays clear of the 10 GB cap |
+| 2026-12-29 | Confirm the Actions cache stays under its cap (#3783). The first manual prune worked (below) | On or after 2026-12-30, `gh api repos/BashfulBits/city-meeting-podcasts/actions/cache/usage`, and check that scheduled `prune-state-cache.yml` runs succeed | Usage is still under 10 GB |
 | 2026-12-29 | 37 Austin 2008–09 recordings: video ids 45360–45396 on `austintx.new.swagit.com` return HTTP 500. Already settled. The maintainer has a to-do to send the publisher a report or decline | Open one of those pages | The report is sent or declined |
+
+### 2026-12-29, after the merges (#3793)
+
+Audit run 52542524719, on the merged #3782 and #3783, filed #3793 and held one roster finding. The
+Pflugerville finding was gone. The fixes are in #3795, open when written.
+
+| Finding | Root cause | Outcome |
+|---|---|---|
+| `membership-source-empty`, Gainesville (#3793) | One connect timeout, after the client's own retries; the page loads normally. The check was not held by the confirm gate | #3795 gates it. #3793 closes on the next audit that reads the page |
+| `roster-mismatch`, Denton Board of Ethics (held) | Denton's board page lists members holding over past their term, and we dropped them. Two others last attended 09-14, before the list's newest term | #3795 counts holdovers and ignores minutes older than the newest term |
+
+**Decided 2026-12-29.** A one-day delay before a roster problem files a ticket is fine, so
+`membership-source-empty` stays behind the confirm gate. Audit run 52560591629, on #3795, closed
+#3793, filed and held nothing, and left no feed-health ticket open. It took 26 minutes.
 
 ### 2026-12-29 (no open ticket)
 
@@ -514,6 +530,9 @@ The PRs in this section were open when written.
 
 **The audit is fast again** (#3746): 35 minutes, down from 99–115 (feed checks 1720s, cross-source
 and enclosure checks 155s).
+
+**Cache after the merge.** A manual run of `prune-state-cache.yml` (52542518372) left one
+`build-state` entry and 7.1 GB in use, down from 10.86 GB.
 
 **Rule for roster checks:** minutes are older than the list they are compared with. Attendance only
 shows a list is stale if it postdates what the source says about that person.

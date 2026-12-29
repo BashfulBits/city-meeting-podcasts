@@ -892,16 +892,16 @@ def test_diarize_pool_defers_when_the_memory_budget_cannot_admit(tmp_path, monke
     )
     _stub_diarize_io(monkeypatch, tmp_path)
 
-    # A budget far below one worker's ~350MB floor: reserve() waits for headroom that never
-    # arrives, and the stop signal releases it. The item must defer, never run unreserved.
+    # A budget this candidate fits, already fully occupied: reserve() waits for headroom that
+    # never arrives, and the stop signal releases it. The item must defer, never run unreserved.
     #
     # An oversized estimate against an *empty* reservation would still be admitted -- `_clamp`
     # caps a single huge estimate down to the whole budget so it can still run alone rather than
     # deadlocking forever (MemoryReservation's own contract). So the budget alone doesn't force a
     # wait; something else has to already occupy it. Pre-reserve the whole thing so the fit-check
     # genuinely fails, then let `stop` abort the wait for it.
-    reservation = MemoryReservation(budget_bytes=1024, poll_seconds=0.01)
-    assert reservation.try_reserve(1024, label="pre-occupied")
+    reservation = MemoryReservation(budget_bytes=1024**3, poll_seconds=0.01)
+    assert reservation.try_reserve(1024**3, label="pre-occupied")
     ctx.diarize_memory_reservation = reservation
     stop_calls = {"n": 0}
 
@@ -3811,3 +3811,26 @@ def test_a_failed_multi_part_render_is_replanned(code, replans):
     episode.sources = [part, part]
     episode.materialize_error = code
     assert _needs_part_replan(episode) is replans
+
+
+def test_diarize_defers_a_meeting_larger_than_the_whole_memory_ceiling(capsys):
+    """A 15h meeting was claimed first on every run and killed the runner each time (2026-12-29)."""
+    from citypods.resources import MemoryReservation
+    from citypods.stages import StageStats, _defer_oversized_diarize
+
+    ctx = StageContext(
+        storage=None,
+        ffmpeg=None,
+        max_kbps=96,
+        dry_run=False,
+        diarize_memory_reservation=MemoryReservation(budget_bytes=10 * 1024**3),
+    )
+    stats = StageStats("native_diarize")
+
+    kept = _defer_oversized_diarize(
+        [_bare_candidate("huge", 54000.0), _bare_candidate("large", 30000.0)], ctx, stats
+    )
+
+    assert [c.uid for c in kept] == ["large"]
+    assert stats.defer_reasons == {"exceeds-memory-ceiling": 1}
+    assert "::warning title=Diarization skipped" in capsys.readouterr().out

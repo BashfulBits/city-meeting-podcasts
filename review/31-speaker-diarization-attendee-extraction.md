@@ -742,6 +742,12 @@ showed peaks of 1.16-1.43 times the `350MB + 650MB/hr` prediction (worst: 7.3GiB
 now 950MB, which covers that worst case, and `speakers.memory_budget_mb` is 12000. One meeting long enough to exceed the ceiling
 alone (about 12 hours) still runs by itself and can still exhaust the runner.
 
+**Update 2026-12-29:** it did. One 15.1h meeting was claimed first on every run (longest first) and
+killed the runner each time, so most runs failed and nothing recorded the attempt. A meeting whose
+predicted peak exceeds the whole ceiling (about 11 hours at current settings) is now deferred as
+`exceeds-memory-ceiling`, with a run warning, instead of being clamped to run alone. It is offered
+again when the ceiling or the memory model changes.
+
 ### A.5 ProviderTranscriptDiarizeStage retired, 2026-09-08 — its label format never once matched
 
 **What it was.** `ProviderTranscriptDiarizeStage` (stage name `"diarize"`, PT-PR6, predates R7)

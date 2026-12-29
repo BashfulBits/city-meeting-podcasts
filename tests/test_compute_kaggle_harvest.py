@@ -52,9 +52,13 @@ class _Worker(ExternalTranscribeWorker):
         )
         self.log: list[tuple] = []
         self.fail_flush = False
+        self.audio_urls: dict[str, str] = {}
 
     def _episode_for(self, item):
         ep = SimpleNamespace(
+            hosted_audio_url=self.audio_urls.get(
+                item.episode_uid, f"https://audio.example/{item.episode_uid}.m4a"
+            ),
             transcript_invalid_words_attempts=0,
             transcript_invalid_words_last_attempt=None,
             transcript_timeout_attempts=0,
@@ -78,8 +82,9 @@ class _Worker(ExternalTranscribeWorker):
         self.log.append(("settle",))
         super()._settle_claims_done()
 
-    def _quarantine_media_decode(self, item, exc):
-        self.log.append(("quarantine", item.episode_uid))
+    def _quarantine_media_decode(self, item, exc, *, error="decode", strict=False):
+        self.log.append(("quarantine", item.episode_uid, error))
+        assert strict is True
 
     def _push_owned_transcript_record(self, item, ep, records, *, ref_uid):
         self.log.append(
@@ -273,7 +278,7 @@ def test_corrupt_or_missing_artifacts_are_rejected(words, vtt, outcome):
     assert _item("a").key_vtt not in store.objs and _lease(store, "a").state == "queued"
 
 
-def test_a_sidecar_with_no_timed_words_counts_as_invalid_words_and_backs_off():
+def test_a_valid_empty_sidecar_quarantines_as_no_speech():
     store, worker, run = _setup(("a",))
     empty = b'{"segments": []}'
     receipt = _receipt(
@@ -286,6 +291,43 @@ def test_a_sidecar_with_no_timed_words_counts_as_invalid_words_and_backs_off():
 
     _harvest(worker, _cli("complete")[0])
 
+    assert kg.load_runs(store)[run.run_id].outcomes["a"] == "failed:no-speech"
+    assert ("quarantine", "a", "no-speech") in worker.log
+    assert _item("a").key_vtt not in store.objs and _lease(store, "a").state == "queued"
+
+
+def test_no_speech_does_not_quarantine_replacement_audio():
+    store, worker, run = _setup(("a",))
+    worker.audio_urls["a"] = "https://audio.example/a-replaced.m4a"
+    empty = b'{"segments": []}'
+    receipt = _receipt(
+        run,
+        "a",
+        sha256_words=hashlib.sha256(empty).hexdigest(),
+        bytes_words=len(empty),
+    )
+    _stage(store, run, "a", receipt=receipt, words=empty)
+
+    _harvest(worker, _cli("complete")[0])
+
+    assert kg.load_runs(store)[run.run_id].outcomes["a"] == "failed:no-speech"
+    assert not any(entry[0] == "quarantine" for entry in worker.log)
+    assert _lease(store, "a").state == "queued"
+
+
+def test_a_malformed_sidecar_counts_as_invalid_words_and_backs_off():
+    store, worker, run = _setup(("a",))
+    bad = b'{"segments": [{"words": [{"w": "hi", "s": 1, "e": 1}]}]}'
+    receipt = _receipt(
+        run,
+        "a",
+        sha256_words=hashlib.sha256(bad).hexdigest(),
+        bytes_words=len(bad),
+    )
+    _stage(store, run, "a", receipt=receipt, words=bad)
+
+    _harvest(worker, _cli("complete")[0])
+
     assert kg.load_runs(store)[run.run_id].outcomes["a"] == "failed:invalid-words"
     assert ("push", "a", 0, 1) in worker.log
     assert _item("a").key_vtt not in store.objs and _lease(store, "a").state == "queued"
@@ -294,7 +336,8 @@ def test_a_sidecar_with_no_timed_words_counts_as_invalid_words_and_backs_off():
 @pytest.mark.parametrize(
     "reason, expected_log",
     [
-        ("decode-error", ("quarantine", "a")),
+        ("decode-error", ("quarantine", "a", "decode")),
+        ("no-speech", ("quarantine", "a", "no-speech")),
         ("oom", ("push", "a", 1, 0)),
         ("timeout", ("push", "a", 1, 0)),
         ("invalid-words", ("push", "a", 0, 1)),
