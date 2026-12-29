@@ -1989,7 +1989,7 @@ def test_provider_catalog_commands_use_trusted_base_permissions_and_shared_lock(
 
 
 def test_rate_consumer_uses_trusted_main_and_read_only_artifacts_without_provider_secrets():
-    wf, job = _job("commands.yml", "catalog-limits")
+    wf, job = _job("provider-catalog-automation.yml", "catalog-limits")
     assert _on(wf)["workflow_run"] == {
         "workflows": ["Provider catalog reconciliation"],
         "types": ["completed"],
@@ -2030,7 +2030,7 @@ def test_manual_dispatch_can_repeat_the_daily_incremental_run():
 
 def test_route_removals_run_only_after_weekly_full_reconcile_under_writer_lock():
     producer, _ = _job("provider-catalog-reconcile.yml", "reconcile")
-    workflow, job = _job("commands.yml", "catalog-retirements")
+    workflow, job = _job("provider-catalog-automation.yml", "catalog-retirements")
     assert "weekly-full" in producer["run-name"]
     assert "daily-incremental" in producer["run-name"]
     assert job["needs"] == "catalog-limits"
@@ -2687,6 +2687,14 @@ def test_only_real_writers_share_the_provider_catalog_writer_lock():
         "github.event.comment.body == '/apply'",
         "<!-- citypods:provider-catalog v=",
         "github.event.comment.author_association",
+    ):
+        assert needle in group
+    automation = yaml.safe_load((WORKFLOWS / "provider-catalog-automation.yml").read_text())
+    group = automation["concurrency"]["group"]
+    assert automation["concurrency"]["cancel-in-progress"] is False
+    assert "'provider-catalog-writers'" in group and "github.run_id" in group
+    for needle in (
+        "github.event.workflow_run.conclusion == 'success'",
         "github.event.workflow_run.event == 'schedule'",
         "github.event.workflow_run.head_branch == 'main'",
     ):
@@ -2818,7 +2826,10 @@ def test_every_provider_catalog_job_maps_a_designed_deferral_to_a_warning():
         ("catalog-retirements", "--automatic-retirements", "Route removals deferred"),
     )
     for job_name, needle, marker in cases:
-        _wf, job = _job("commands.yml", job_name)
+        workflow = (
+            "commands.yml" if job_name == "catalog-apply" else "provider-catalog-automation.yml"
+        )
+        _wf, job = _job(workflow, job_name)
         run = str(job["steps"][_step_index(job, needle)]["run"])
         assert 'if [ "$code" -eq 78 ]; then' in run, job_name
         after = run.split('if [ "$code" -eq 78 ]; then')[1]

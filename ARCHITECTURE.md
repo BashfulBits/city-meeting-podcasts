@@ -504,7 +504,8 @@ Three consecutive low runs and a conservative window maximum allow tightening be
 sample interrupts that sequence. Increases beyond 20% require an exact selected `/apply` choice.
 Existing provider caps require matching ceiling/direction evidence for every account; shared account
 capacity is never copied to routes or summed without a scope contract. Provider RPD is unrepresentable.
-A successful reconcile `workflow_run` uses trusted main code and the existing writer lock/lease to
+A successful reconcile `workflow_run` starts `provider-catalog-automation.yml` (“LLM: provider
+catalog automation”: rate tightening, then route removals), which uses trusted main code and the existing writer lock/lease to
 prepare tightening on `automation/provider-catalog-limits`. Mixed `/apply` selections prepare separate
 catalog/rate PRs. Automatic tightening waits for an open reviewed-increase proposal rather than
 replacing it. Numeric rate edits preserve comments and assert the exact semantic delta.
