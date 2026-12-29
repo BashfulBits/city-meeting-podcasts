@@ -15,6 +15,15 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **One manual reset workflow.** "reset materialization", "clear terminal failures" and "reconcile
+  stuck agenda jobs" are now operations of "Maintenance: resets". Each keeps its own lock and
+  dry-run default, and an input meant for another operation is refused.
+
+- **Provider-catalog automation has its own workflow.** Automatic rate tightening and route
+  removals moved from "Issue commands" to "LLM: provider catalog automation", so their failures
+  show under their own name and reconciliations no longer add skipped "Issue commands" runs.
+  `/apply` stays an issue command.
+
 - **Judge calibration counts each meeting once.** It read every source once per feed, so a meeting
   on a source with several feeds had its judgments counted several times in thresholds and evidence
   tables, and the run repeated the same loading.
