@@ -282,6 +282,13 @@ def test_output_raise_is_clipped_to_window_minus_input_ceiling():
     assert change[:4] == ("r", "output_context_limit", 8192, 131072 - 100000)
 
 
+def test_an_output_raise_on_a_route_with_no_output_limit_does_not_crash():
+    route = {k: v for k, v in ROUTE.items() if k != "output_context_limit"}
+    history = [obs("s1", 2, "admitted", size, axis="output") for size in (1000, 2000)]
+    (change,) = remeasure_cap_changes(history, {**CONFIG, "routes": [route]}, now=NOW)
+    assert change[:3] == ("r", "output_context_limit", None)
+
+
 def test_an_axis_with_no_recent_session_is_due():
     review = remeasure_review([*refused_session("s1", 40)], CONFIG, now=NOW)
     assert set(review.due) == {("r", "input"), ("r", "output")}

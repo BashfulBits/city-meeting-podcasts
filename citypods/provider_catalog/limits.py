@@ -1456,7 +1456,8 @@ def remeasure_review(history, config, *, now):
             # A missing ceiling counts as the window's own limit (window minus output): clipping
             # a larger measurement to it is not a raise, and writing it would lower the room of
             # requests that reserve less output than the route allows.
-            if kind == "raise" and value <= (old if old is not None else cap):
+            known = old if old is not None else cap  # an output cap can be unset
+            if kind == "raise" and known is not None and value <= known:
                 continue
             # With no hard ceiling the effective input cap is window minus output; a cut below it
             # creates the ceiling and is still a reduction.
