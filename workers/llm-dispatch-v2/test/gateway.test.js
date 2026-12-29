@@ -47,6 +47,16 @@ test("resolveProviderCredentials routes through AI Gateway when AI_GATEWAY_ID + 
   );
 });
 
+test("a route that declares no gateway attempts gets exactly one", () => {
+  const { ai_gateway_max_attempts: _unset, ...gemini } = DISPATCH_LIMITS.providers.gemini;
+  const env = { GEMINI_API_KEY: "k", CLOUDFLARE_ACCOUNT_ID: "a", AI_GATEWAY_ID: "g" };
+  const creds = resolveProviderCredentials(env, ROUTE, { providers: { gemini } });
+  assert.equal(creds.aiGatewayMaxAttempts, 1);
+  const raised = resolveProviderCredentials(
+    env, { ...ROUTE, ai_gateway_max_attempts: 2 }, { providers: { gemini } });
+  assert.equal(raised.aiGatewayMaxAttempts, 2);
+});
+
 test("resolveProviderCredentials falls back to calling the provider directly when AI_GATEWAY_ID is missing", () => {
   // Regression for the 2026-08 incident: this deployment ran for days with no AI_GATEWAY_ID
   // configured (neither as a var nor a secret) and every call silently went straight to the

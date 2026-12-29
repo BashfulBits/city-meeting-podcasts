@@ -1895,6 +1895,9 @@ Newly rendered issue bodies include this catch-up command and explain that a mer
 close the incident until a later audit observes zero unmatched rows; this keeps the action visible
 alongside the affected-row tables when a consolidated issue grows after its first pass.
 
+Every gateway call sends `cf-aig-max-attempts: 1` unless the catalog raises it: the gateway's
+default of three re-sent prompts outside the Worker's quota ledger. A route or provider override
+above 1 (`ai_gateway_max_attempts`) brings that unrecorded retrying back.
 Google Gemma-31B's two dispatch routes explicitly set `ai_gateway_max_attempts: 1`, carried
 from the catalog into `cf-aig-max-attempts`, so worker-owned retries retain pacing and failure
 classification. Route overrides take precedence over validated provider defaults. Other Google

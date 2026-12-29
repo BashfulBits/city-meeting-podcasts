@@ -402,7 +402,11 @@ export function resolveProviderCredentials(env, route, dispatchLimits) {
     url,
     upstreamModel: route.upstream_model,
     usesGateway: Boolean(aiGatewayBase),
-    aiGatewayMaxAttempts: route.ai_gateway_max_attempts ?? providerCfg.ai_gateway_max_attempts ?? null,
+    // One upstream try per dispatch unless the catalog says otherwise. The gateway's own default
+    // (3 attempts) re-sends the prompt outside the Worker's quota ledger: one refused call cost up
+    // to three of a route's daily requests and three prompts against its tokens per minute.
+    aiGatewayMaxAttempts:
+      route.ai_gateway_max_attempts ?? providerCfg.ai_gateway_max_attempts ?? 1,
     // Revert a provider to plain request/response by removing `stream_response` from its block
     // in config/provider_limits.yml (or set a route's `stream_response: false`) and recompiling.
     streamResponse: (route.stream_response ?? providerCfg.stream_response) === true,
