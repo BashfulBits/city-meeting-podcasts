@@ -1408,3 +1408,22 @@ def test_only_the_single_route_model_names_fallbacks():
     minimax = "minimaxai/minimax-m3.1-flash"
     assert pct.job_models(minimax) == (minimax, *(m for m in chain if m != minimax))
     assert pct.job_models(chain[0]) == (chain[0],)
+
+
+def test_the_stage_records_how_many_titles_it_kept(tmp_path, monkeypatch, chain):
+    storage = _storage(tmp_path)
+    _run(monkeypatch, storage, _many(2), {"model-a": _answers(lambda t: RIGHT[t])})
+    rows = [
+        json.loads(line)
+        for key, _modified in storage.list_objects("llm_packing/")
+        for line in _read_text(storage, key, tmp_path).splitlines()
+    ]
+    valid = [row for row in rows if row.get("kind") == "valid"]
+    parts = {part: count for row in valid for part, count in row["parts"].items()}
+    assert set(parts) == {"ep-0", "ep-1"} and all(count > 0 for count in parts.values())
+
+
+def _read_text(storage, key, tmp_path) -> str:
+    target = tmp_path / "read.jsonl"
+    storage.get_file(key, target)
+    return target.read_text(encoding="utf-8")

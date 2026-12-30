@@ -639,13 +639,13 @@ Gateway logs stay the authority on provider calls; `attempts` is the Worker's co
 | Tags | **Not checked per chapter.** A chapter may rightly get no tag, so a completed packet counts all its items and the report marks the lane "assumed". |
 | Moments, agenda extraction, audit remedy | One item: completed counts 1. |
 
-### 10.3 PR 1: record valid items
+### 10.3 PR 1: record valid items (built)
 
 The poll cannot know what a producer will accept, so the producer writes a second kind of row to
 the same prefix:
 
 ```json
-{"kind": "valid", "at": "...", "recipe_hash": "...", "parts": {"<part>": 3}, "abstained": 0}
+{"kind": "valid", "at": "...", "recipe_hash": "...", "parts": {"<part>": 3}, "abstained": {"<part>": 1}}
 ```
 
 `part` is the question id for a judge and the episode uid for a bundled title job, so a recipe
@@ -655,7 +655,7 @@ job. A row with no `kind` is an outcome row.
 
 | File | Change |
 |---|---|
-| `citypods/compute/llm_packing.py` | `valid_row(...)`; written with the existing `write_rows`. |
+| `citypods/compute/llm_packing.py` | `ValidItems`; written with the existing `write_rows`. |
 | `citypods/judging/runner.py` `_collect` | Collect accepted `(recipe_hash, qid)` pairs; write one object per pass. |
 | `citypods/stages.py` chapter-title and locator finalize loops | Collect counts, including 0 for a rejected reply; write one object per pass. A transient failure writes nothing. |
 | `tests/` | Each lane: accepted, partly rejected, fully rejected, replayed, and a storage write that fails without failing the run. |

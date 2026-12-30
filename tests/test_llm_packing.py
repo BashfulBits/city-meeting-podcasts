@@ -82,3 +82,27 @@ def test_answered_items_counts_only_ids_that_were_asked():
     assert _answered_items(JUDGE_REQUEST_CONTRACT, ValueError("failed"), 3) is None
     broken = JobResult(task="judge", recipe_hash="r", output={})
     assert _answered_items(JUDGE_REQUEST_CONTRACT, broken, 3) is None
+
+
+def test_valid_items_writes_one_row_per_recipe_and_starts_over():
+    storage = _Storage()
+    valid = llm_packing.ValidItems()
+    valid.add("r1", "q1", 1)
+    valid.add("r1", "q2", 0)
+    valid.add("r1", "q1", 0)  # a second marker of one item does not take its answer back
+    valid.add("r2", "uid", 3, abstained=2)
+    valid.add("", "q3", 1)
+    rows = {row["recipe_hash"]: row for row in valid.rows()}
+    assert rows["r1"]["kind"] == "valid"
+    assert rows["r1"]["parts"] == {"q1": 1, "q2": 0}
+    assert rows["r2"]["parts"] == {"uid": 3}
+    assert rows["r2"]["abstained"] == {"uid": 2}
+    valid.write(storage)
+    assert len(storage.objects) == 1
+    assert valid.rows() == []
+
+
+def test_valid_items_survives_a_failed_write():
+    valid = llm_packing.ValidItems()
+    valid.add("r1", "q1", 1)
+    valid.write(_Storage(fail=True))

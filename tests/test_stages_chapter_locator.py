@@ -101,6 +101,14 @@ def _ctx(storage: LocalStorage | None = None, *, dry_run: bool = False, stop=Non
     )
 
 
+def _valid_rows(storage: LocalStorage, tmp_path: Path) -> list[dict]:
+    rows = []
+    for key, _modified in storage.list_objects("llm_packing/"):
+        storage.get_file(key, tmp_path / "rows.jsonl")
+        rows += [json.loads(line) for line in (tmp_path / "rows.jsonl").read_text().splitlines()]
+    return [row for row in rows if row.get("kind") == "valid"]
+
+
 class FakeBackend:
     """Mimics LiteLLMBackend's enqueue_batch/poll_batch contract (see
     `citypods.compute.llm.dispatch_job_batch`). enqueue_batch returns one outcome per submitted
@@ -476,6 +484,8 @@ def test_locator_stage_clears_pending_state_when_finalize_fails(tmp_path: Path):
     assert ep.generated_agenda_candidates["status"] == "completed"
     assert ep.generated_agenda_candidates["recipe"] == agenda_recipe_before
     assert look_up_deferred(storage, "recipe-locator-broken-1") is None
+    [row] = _valid_rows(storage, tmp_path)
+    assert row["parts"] == {"ep-broken-locator": 0}
 
 
 def test_locator_stage_batches_multiple_episodes_into_one_enqueue_call(tmp_path: Path):
