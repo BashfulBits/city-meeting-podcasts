@@ -445,7 +445,8 @@ re-dispatch. `/remedy` checks live repository write permission, requires the
   either diagnostic request or repair. With #3470 every run also passes `--enclosure-budget 200`. The diagnostic artifact is uploaded as
   `timeline-audio-integrity`.
 - **`prune-state-cache.yml`** (#3783): every six hours, deletes all but the newest `build-state`
-  cache on `main`, so it does not push other workflows' caches out.
+  cache on `main`, so it does not push other workflows' caches out. With #3837 it also keeps only
+  the newest CodeQL overlay database per language.
 - **`availability-report.yml`** (manual, read-only): per city, year and body counts of available,
   unavailable, no-video, cancelled and pending meetings, plus a CSV dating each unavailable, no-video and cancelled one
   (`citypods/availability_report.py`). No-video needs a calendar source, and is matched to a
@@ -503,13 +504,27 @@ in that day's entry below.
 
 | Added | Follow-on | How to check | Done when |
 |---|---|---|---|
-| 2026-12-28 | **Next pick-up, on or after 2026-12-31:** confirm the absent archive files stop reading as `rate_limited` (#3763): 12 San Antonio (source `9a896aa4d045`) and 8 Fort Worth (`6540eef2dc2e`) recordings | Read `audio` and `media_availability` for those records in the two `episodes.json` stores. On 2026-12-29 all 20 still read `rate_limited` and none had been tried since the merge (San Antonio 2 tries, last 12-28; Fort Worth 8–15). San Antonio is due about 12-30, Fort Worth about 2027-01-27 | The 12 San Antonio ones are recorded as gone (then note it and keep the row for Fort Worth); all 20 to delete the row |
-| 2026-12-28 | Find why classification jobs stall. #3760 only stops two stalls from using up the remedy run | Run 52015876224 had two 10-minute `InteractiveTimeout`s. The one remedy run by 2026-12-29 found no unmatched label, so classify did not run | The cause is found, or later classify runs show no timeouts |
-| 2026-12-29 | Confirm the Actions cache stays under its cap (#3783). The first manual prune worked (below) | On or after 2026-12-30, `gh api repos/BashfulBits/city-meeting-podcasts/actions/cache/usage`, and check that scheduled `prune-state-cache.yml` runs succeed | Usage is still under 10 GB |
+| 2026-12-30 | Confirm #3836 records the absent archive files as `missing`: 12 San Antonio (source `9a896aa4d045`) and 8 Fort Worth (`6540eef2dc2e`) recordings | After it merges and an Audio run finishes, read `audio` and `media_availability` for those records, and search the run log for `source media probe` | All 20 are `missing`; delete the row. A `verdict=unknown` line shows which route still hides the answer |
+| 2026-12-28 | Find why classification jobs stall. #3760 only stops two stalls from using up the remedy run | Run 52015876224 had two 10-minute `InteractiveTimeout`s. No later remedy run had a label to classify (checked 2026-12-30) | The cause is found, or later classify runs show no timeouts |
+| 2026-12-30 | Confirm the Actions cache stays under its cap once #3837 merges | A day after the merge, `gh api repos/BashfulBits/city-meeting-podcasts/actions/cache/usage`, and check that scheduled `prune-state-cache.yml` runs succeed | Usage is under 10 GB |
 
 **Decided 2026-12-29: no report goes to Austin** about its 37 broken 2008–09 video pages (ids
-45360–45396 on `austintx.new.swagit.com`). Instead #PRNUM adds an on-demand record of what is
+45360–45396 on `austintx.new.swagit.com`). Instead #3817 adds an on-demand record of what is
 missing anywhere (§6, `availability-report.yml`).
+
+### 2026-12-30 (no open ticket; follow-on check)
+
+No feed-health issue was open, and the latest audit (run 52604978287) filed and held nothing. A
+survey of all 49 record stores found only known kinds of audio failure. Two follow-ons failed their
+check. The PRs in this section were open when written.
+
+| Found by | Root cause | Outcome |
+|---|---|---|
+| The absent-file follow-on: all 20 recordings still `rate_limited`, several tried again after #3763 merged (Audio run 52681172746) | The same URL probes as `gone` from a laptop, so the runner's probe was probably answered without the archive's `AccessDenied`. Inferred: the answer was not logged | #3836 asks the Granicus Worker when a runner's 403 cannot be read, and logs both answers |
+| The cache follow-on: 11.2 GB in use | CodeQL default setup saves an overlay database per language on every push to `main`: 36 entries, 4.0 GB | #3837 keeps only the newest per language |
+
+**Rule for publisher probes:** a check that passes from a laptop can fail on a runner, whose 403s
+differ. Confirm such a fix on a production run, and log what the publisher answered.
 
 ### 2026-12-29, after the merges (#3793)
 
@@ -918,3 +933,5 @@ Rules for entries:
 | 2026-12-28 | The remedy waits on 4 classification batches at once | `remedy_unexpected_bodies` | this PR | Run 52015876224: batches ran serially, two hit the 10 minute wait, and batches 15 to 24 failed on the shared 30 minute deadline without being tried |
 | 2026-12-28 | The build-state cache key changes every six hours, not every run | `deploy`, `search`, `asr-bench` | this PR | About 20 deploys a day each saved 1.7 GB, keeping the 10 GB cache full and evicting small entries. The bucket stays the source of truth; an older warm start only downloads more |
 | 2026-12-28 | Embedded-chapter tag reads run 10 at a time, and the audit prints phase timings | Audit run | this PR | The root cause of the long run: about 18,000 recordings, one or two serial B2 reads each (390 ms serial, 29 ms with 16 in parallel, measured). Corrects the 12-26 rows: neither the shared listing fetch nor parsing once shortened CI (99 min on 12-27) |
+| 2026-12-30 | A 403 from Granicus's archive that does not show `AccessDenied` is asked again through the Granicus Worker | `probe_source_media`, source cache, silence planner, `AUDIO_HANDLING_REVISION` 7 | #3836 (open) | Absent archive files can settle as `missing` from GitHub runners. Stored failures retry once; hosted audio is not re-encoded |
+| 2026-12-30 | The cache prune also removes superseded CodeQL overlay databases | `prune-state-cache.yml` | #3837 (open) | No feed-health finding changes |
