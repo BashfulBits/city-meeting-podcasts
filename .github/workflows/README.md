@@ -8,8 +8,9 @@ The display name's prefix groups the Actions sidebar. File names are stable: scr
 | `ASR:` | transcription, transcript audits and quality, diarization, GPU dispatch |
 | `LLM:` | model lanes (tags, moments, judge, chapters) and their reports and probes |
 | `Deploy:` | the site and the Cloudflare and Modal workers |
-| `Maintenance:` | manual repairs and resets, storage reclaim |
-| `Feeds:` | unexpected-body remedies and the decisions fed back from them |
+| `Maintenance:` | manual repairs and resets, storage reclaim, control-plane check |
+| `Feeds:` | feed health, new feeds and city discovery, and unexpected-body remedies |
+| `Dependencies:` | lock files, vendored pins, blocked upgrades and the ffmpeg build |
 | `CI`, `CodeQL`, `PR Preview`, smoke and compatibility | checks on a pull request |
 | everything else | the content pipeline (audio, search, feeds) and repository automation |
 

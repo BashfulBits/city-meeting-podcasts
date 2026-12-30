@@ -384,7 +384,7 @@ Before flipping `defaults.audio_storage_backend` to `routing` (B2 primary + R2 c
 the plumbing works against the **live** services without risking production data:
 
 1. Set the repo Action secrets for **both** backends (`CLOUDFLARE_ACCOUNT_ID`, `R2_*`, `B2_*`).
-2. Run **Actions → "Validate R2/CAS control plane"** (`.github/workflows/validate-control-plane.yml`;
+2. Run **Actions → "Maintenance: validate control plane"** (`.github/workflows/validate-control-plane.yml`;
    also runs weekly as a health check). It exercises `RoutingStorage` routing, R2 CAS
    (`put_cas`/`get_bytes`: create-if-absent / conditional update / stale rejection), and the
    work-lease ledger (`claim`/contend/`renew`/`release`/`reap`) via

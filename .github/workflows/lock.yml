@@ -1,4 +1,4 @@
-name: Lock dependencies
+name: "Dependencies: lock"
 
 # Recompile the version-pinned constraint files in the pinned deploy target
 # (linux / CPython 3.12) and push the result to the dispatching branch. This is the

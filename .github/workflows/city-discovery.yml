@@ -1,4 +1,4 @@
-name: City discovery
+name: "Feeds: city discovery"
 
 # R12 runs discovery daily rather than on every issue edit: evidence generation can be queued by
 # Tavily/LLM capacity, and bot comments/label changes must not create a feedback loop.

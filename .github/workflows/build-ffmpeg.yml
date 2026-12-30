@@ -1,4 +1,4 @@
-name: Build ffmpeg from source
+name: "Dependencies: build ffmpeg"
 
 # The ffmpeg "dependency change prep" workflow: builds ffmpeg/ffprobe from the official upstream
 # source (github.com/FFmpeg/FFmpeg) with the runtime shared-library closure bundled under lib/,
@@ -9,7 +9,7 @@ name: Build ffmpeg from source
 # upstream/mirror host on every run, and no third-party redistributor (BtbN, johnvansickle) is a
 # runtime dependency at all.
 #
-# Dispatch from the Actions tab -> "Build ffmpeg from source" -> Run workflow, giving it the
+# Dispatch from the Actions tab -> "Dependencies: build ffmpeg" -> Run workflow, giving it the
 # FFmpeg version to build (e.g. 7.1.5 -> git tag n7.1.5) and, when the recipe changed (the bundle
 # now includes the pinned FLAME libmp3lame), a distinct bundle version such as 7.1.6-flame2.
 # FLAME is built with Clang (FLAME_CC=clang) so its x86_64 vector quantizer is active instead of
@@ -128,7 +128,7 @@ jobs:
           TITLE="FFmpeg bundle build failed: ${BUNDLE_VERSION}"
           BODY="$(mktemp)"
           {
-            echo "The **Build ffmpeg from source** workflow failed for FFmpeg \`${VERSION}\`"
+            echo "The **Dependencies: build ffmpeg** workflow failed for FFmpeg \`${VERSION}\`"
             echo "(bundle \`${BUNDLE_VERSION}\`, build result \`${BUILD_RESULT}\`)."
             echo
             echo "- Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"

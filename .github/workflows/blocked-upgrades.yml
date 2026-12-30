@@ -1,4 +1,4 @@
-name: Blocked upgrades
+name: "Dependencies: blocked upgrades"
 
 # Says when a security upgrade that another package's pin blocks becomes possible (review/22).
 # Stays green while blocked; opens one issue per upgrade when the pin is lifted.

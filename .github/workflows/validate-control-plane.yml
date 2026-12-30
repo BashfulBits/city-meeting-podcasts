@@ -1,4 +1,4 @@
-name: Validate R2/CAS control plane
+name: "Maintenance: validate control plane"
 
 # Validates the H17 R2/CAS control-plane plumbing (review/17 + review/18) against LIVE B2 + R2 —
 # RoutingStorage routing, native R2 compare-and-swap (put_cas/get_bytes), and the Stage-2 work-lease
@@ -9,7 +9,7 @@ name: Validate R2/CAS control plane
 #        CLOUDFLARE_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_BASE_URL
 #        B2_ENDPOINT, B2_KEY_ID, B2_APP_KEY, B2_BUCKET, B2_PUBLIC_BASE_URL
 #      (R2_ENDPOINT is optional — only for jurisdiction-specific buckets.)
-#   2. Actions → "Validate R2/CAS control plane" → Run workflow. Leave defaults.
+#   2. Actions → "Maintenance: validate control plane" → Run workflow. Leave defaults.
 #   3. Confirm the job is green and download the `control-plane-validation` artifact; every check in
 #      the JSON report must be `"pass": true` and `overall_pass` must be true.
 #   4. Only then flip production to the routing backend: set `defaults.audio_storage_backend: routing`
