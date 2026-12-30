@@ -47,7 +47,7 @@ import json
 import os
 import sys
 from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin
@@ -93,6 +93,30 @@ SLOW_CALLS = 3
 # Both bounds decide whether one class can crowd another out of the report's window.
 STATS_CLASS_FILTER_LIMIT = 10
 STATS_FILTERED_ROW_LIMIT = 1000
+
+
+def yesterday() -> str:
+    """The last full UTC day, which is the one the reports cover."""
+    return (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%d")
+
+
+def packing_section(day: str, failures: list[Mapping[str, Any]]) -> tuple[str, int | None]:
+    """The packet report's short section and how many findings it holds (review/78 §10.4).
+
+    It never breaks the budget report: without the record it says why, and the count is ``None``.
+    """
+    try:
+        from citypods.storage.s3 import b2_from_env
+        from scripts.llm_packing_report import collect, summary_section
+
+        storage = b2_from_env()
+        if storage is None:
+            return "Packed work: not read (no storage credentials).\n", None
+        report = collect(date.fromisoformat(day), 7, storage, failures)
+        acted_on = [f for f in report["findings"] if f["section"] != "unknown"]
+        return summary_section(report), len(acted_on)
+    except Exception as exc:  # noqa: BLE001 -- the budget findings must still be published
+        return f"Packed work: not read ({type(exc).__name__}).\n", None
 
 
 def fetch_stats(url: str, token: str, utc_day: str) -> dict[str, Any]:
@@ -375,7 +399,7 @@ def main(argv: list[str] | None = None) -> int:
         "--day", help="UTC day to report, YYYY-MM-DD (default: yesterday, the last full day)"
     )
     args = parser.parse_args(argv)
-    day = args.day or (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%d")
+    day = args.day or yesterday()
     if args.stats_json:
         stats = json.loads(args.stats_json.read_text())
     else:
@@ -389,11 +413,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     if stats.get("stats_day"):
         report = f"UTC day {stats['stats_day']}.\n\n{report}"
+    section, packed = packing_section(str(stats.get("stats_day") or day), failures)
+    report = f"{report}\n{section}"
     print(report)
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
         (args.out / "report.md").write_text(report, encoding="utf-8")
-        (args.out / "has_findings").write_text("true" if findings else "false", encoding="utf-8")
+        # "unknown" leaves the rolling issue as it is: an unread record resolves nothing.
+        answer = "true" if findings or packed else "unknown" if packed is None else "false"
+        (args.out / "has_findings").write_text(answer, encoding="utf-8")
     return 0
 
 
