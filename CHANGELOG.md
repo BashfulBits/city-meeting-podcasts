@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Accepted items per packet.** The packet record now holds how many answers judges, chapter
+  titles and the locator accepted (review/78 §10.3, #3768).
+
 ### Documentation
 
 - review/78 §10: development-ready plan for the packing report (#3768): count valid items,
