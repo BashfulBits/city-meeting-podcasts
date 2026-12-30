@@ -15,6 +15,16 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Deferred judge packets keep their request shape.** A `judge:anchor` packet deferred by the
+  daily ingress cap or a 429 was resubmitted as a chat prompt, which the decision route cannot
+  send, so it failed after two tries. The deferred record now stores `systemone`, `karpo` and
+  `schema_min_items`, older records are recovered from their stored question set, and the Worker
+  logs why a request could not be built (`dispatch_prepare_failed`).
+
+- **A rejected API key is an error in the LLM health report.** A provider answering 401 showed only
+  as a route cooldown that looked self-healing; the report now names the provider and the routes
+  and asks for a new key.
+
 - **Decision judge `gold.json` alignment (`v2`/`v3` rubrics):** Flipped 4 remaining stale
   `verdict: true` entries to `false` in `evals/judge/decision/gold.json` to match the current
   `FINAL` (`v2`) and `SUPPORTED` (`v3`) rubrics: `decision-d8d700d0117d-final` (postponement to a
