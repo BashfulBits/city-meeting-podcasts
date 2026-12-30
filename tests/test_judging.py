@@ -3903,6 +3903,25 @@ def test_shadow_anchor_asks_only_first_tier_supported_and_stays_out_of_the_lane(
     assert again.counts["items_submitted"] == 0
 
 
+def test_emptying_shadow_anchors_drops_the_waiting_shadow_packets():
+    dispatch = FakeDispatch()
+    ep = _episode()
+    runner.run([ep], _ctx(dispatch, shadow_anchors={"karpo-9b-fp8": 2}))
+
+    def waiting_on_karpo():
+        return [
+            marker
+            for entry in ep.judging["subjects"].values()
+            for marker in entry.get("pending") or []
+            if marker["judge_model"].startswith("karpo-")
+        ]
+
+    assert waiting_on_karpo()
+    result = runner.run([ep], _ctx(dispatch, shadow_anchors={}))
+    assert not waiting_on_karpo()
+    assert result.counts["retired_anchor_pending_dropped"] >= 1
+
+
 def test_a_blocked_shadow_packet_does_not_hold_the_slot(monkeypatch):
     from citypods.compute.llm import LLMRetryBlockedError
     from citypods.judging.backends import KarpoBackend
