@@ -29,6 +29,7 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+from citypods.granicus_proxy import GranicusWorkerFallback
 from citypods.security import (
     MAX_REDIRECTS,
     MAX_RESPONSE_BYTES,
@@ -664,14 +665,55 @@ def _is_error_page(resp: requests.Response) -> bool:
 _ARCHIVE_HOST = "archive-video.granicus.com"
 
 
-def _is_absent_archive_file(url: str, resp: requests.Response) -> bool:
-    if urlsplit(url).hostname != _ARCHIVE_HOST:
-        return False
-    return b"<Code>AccessDenied</Code>" in next(resp.iter_content(chunk_size=4096), b"")
+def _probe_once(
+    session: requests.Session, url: str, *, archive: bool, headers: Mapping[str, str] | None = None
+) -> tuple[Literal["ok", "gone", "unknown"], int | None]:
+    """One ranged GET of *url*: the verdict and the HTTP status (``None`` if it never answered).
+
+    ``archive`` says the media lives in Granicus's public archive, whoever relays the answer.
+    """
+    try:
+        resp = session.get(
+            url,
+            timeout=DEFAULT_TIMEOUT,
+            headers={"Range": f"bytes=0-{_ERROR_PAGE_MAX_BYTES - 1}", **(headers or {})},
+            stream=True,
+        )
+    except requests.RequestException:
+        return "unknown", None
+    try:
+        status = resp.status_code
+        if status in _GONE_STATUS:
+            return "gone", status
+        if status == 403 and archive:
+            head = next(resp.iter_content(chunk_size=4096), b"")
+            return ("gone" if b"<Code>AccessDenied</Code>" in head else "unknown"), status
+        if status not in (200, 206):
+            return "unknown", status
+        return ("gone" if _is_error_page(resp) else "ok"), status
+    except requests.RequestException:
+        return "unknown", resp.status_code
+    finally:
+        resp.close()
+
+
+def _archive_worker(url: str) -> tuple[str, dict[str, str]] | None:
+    """The Granicus Worker's URL and headers for *url*, if it is configured and relays it."""
+    try:
+        fallback = GranicusWorkerFallback.from_env()
+    except ValueError:  # a half-configured Worker, or an origin the SSRF gate refuses
+        return None
+    proxy_url = fallback.proxy_url(url) if fallback is not None else None
+    if fallback is None or proxy_url is None:
+        return None
+    return proxy_url, fallback.headers()
 
 
 def probe_source_media(
-    url: str, *, session: requests.Session | None = None
+    url: str,
+    *,
+    session: requests.Session | None = None,
+    log: Callable[[str], None] | None = None,
 ) -> Literal["ok", "gone", "unknown"]:
     """Whether the media at *url* can be fetched, is not there, or could not be told.
 
@@ -680,37 +722,35 @@ def probe_source_media(
     403, 429, 5xx and a connection error are ``unknown``: a publisher answers them to throttle a
     caller, so they say nothing about whether the media exists. Uses :func:`make_session`, so the
     SSRF/host gate applies.
+
+    GitHub runners can be answered by the archive's CDN rather than its storage, which hides that
+    ``AccessDenied``. A 403 that says neither is therefore asked again through the Granicus Worker,
+    when one is configured. ``log`` receives what each route answered.
     """
     sess = session or make_session()
-    try:
-        resp = sess.get(
-            url,
-            timeout=DEFAULT_TIMEOUT,
-            headers={"Range": f"bytes=0-{_ERROR_PAGE_MAX_BYTES - 1}"},
-            stream=True,
-        )
-    except requests.RequestException:
-        return "unknown"
-    try:
-        if resp.status_code in _GONE_STATUS:
-            return "gone"
-        if resp.status_code == 403 and _is_absent_archive_file(url, resp):
-            return "gone"
-        if resp.status_code not in (200, 206):
-            return "unknown"
-        return "gone" if _is_error_page(resp) else "ok"
-    except requests.RequestException:
-        return "unknown"
-    finally:
-        resp.close()
+    archive = urlsplit(url).hostname == _ARCHIVE_HOST
+    verdict, status = _probe_once(sess, url, archive=archive)
+    relayed: int | None = None
+    if archive and verdict == "unknown" and status == 403:
+        worker = _archive_worker(url)
+        if worker is not None:
+            verdict, relayed = _probe_once(sess, worker[0], archive=True, headers=worker[1])
+    if log is not None:
+        log(f"source media probe verdict={verdict} direct={status} worker={relayed}")
+    return verdict
 
 
-def source_media_is_gone(url: str, *, session: requests.Session | None = None) -> bool:
+def source_media_is_gone(
+    url: str,
+    *,
+    session: requests.Session | None = None,
+    log: Callable[[str], None] | None = None,
+) -> bool:
     """True when the media at *url* does not exist (see :func:`probe_source_media`).
 
     Separates a recording the publisher removed from a failed fetch.
     """
-    return probe_source_media(url, session=session) == "gone"
+    return probe_source_media(url, session=session, log=log) == "gone"
 
 
 @dataclass(frozen=True)

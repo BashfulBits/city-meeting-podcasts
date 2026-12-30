@@ -3389,7 +3389,7 @@ def test_download_audio_does_not_report_an_absent_file_as_throttled(monkeypatch,
 
     monkeypatch.setattr(media, "_run_ffmpeg_guarded", _fail)
     monkeypatch.setattr(media, "_download_granicus_audio_fallback", lambda *_a, **_k: None)
-    monkeypatch.setattr(media, "source_media_is_gone", lambda _url: gone)
+    monkeypatch.setattr(media, "source_media_is_gone", lambda _url, **_kw: gone)
     url = "https://archive-video.granicus.com/fortworthgov/fortworthgov_test.mp4"
 
     if gone:
