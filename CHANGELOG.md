@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Expand and reprioritize TPU `v5litepod-1` Spot zones.** `DEFAULT_ZONES` in
+  `scripts/compute/gcp_tpu.py` now lists all 12 US `v5litepod-1` zones (excluding non-US zones to
+  avoid cross-continent transfer charges and latency to Backblaze B2 `us-west`). Untested zones
+  closest to `us-west` come first, followed by untested US East zones, with `us-east1-c` and
+  `us-west1-c` demoted to the bottom due to heavy Spot preemption observed on 2026-12-29/30.
+
 - **Sibling packet size arms (off).** Three item limits can run side by side to learn which gives
   the most valid answers (review/78 §11, #3769).
 
