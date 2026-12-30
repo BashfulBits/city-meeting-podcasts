@@ -434,7 +434,14 @@ export async function callAiGateway({
 }) {
   const creds = resolveProviderCredentials(env, route, dispatchLimits);
   const shape = apiShapeFor(route);
-  const upstreamPayload = shape.buildRequest(payload, route, shaping);
+  let upstreamPayload;
+  try {
+    upstreamPayload = shape.buildRequest(payload, route, shaping);
+  } catch (err) {
+    // Names a route and the missing field, never payload text; the caller logs it.
+    err.buildProblem = String(err.message).slice(0, 200);
+    throw err;
+  }
 
   const streaming = creds.streamResponse && (route.api_shape || "chat") === "chat";
   if (streaming) {
