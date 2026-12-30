@@ -1,7 +1,7 @@
 {
   "_metadata": {
     "source": "config/provider_limits.yml",
-    "routes_count": 62,
+    "routes_count": 60,
     "providers_count": 14,
     "token_estimate_buffer": 0.9,
     "split_cap_multiplier": 1.0
@@ -2262,61 +2262,6 @@
       "reasoning_controls": null,
       "reasoning_input_ceilings": null
     },
-    "orcarouter_tencent_hy3_free": {
-      "route_id": "orcarouter_tencent_hy3_free",
-      "stream_response": null,
-      "ai_gateway_max_attempts": null,
-      "model": "tencent/hy3",
-      "provider": "orcarouter",
-      "upstream_model": "tencent/hy3-free",
-      "input_context_limit": 256000,
-      "output_context_limit": 65536,
-      "hard_input_ceiling": null,
-      "hard_input_ceiling_tolerance": null,
-      "admits_on_estimate": null,
-      "response_timeout_seconds": 720,
-      "max_jobs_per_bundle": null,
-      "input_token_ratio": null,
-      "account_id": "primary",
-      "rpm": 10,
-      "rpd": 800,
-      "tpd": null,
-      "tpm": null,
-      "burst_tokens": null,
-      "quota_accounting": "refill",
-      "concurrency": 4,
-      "request_start_margin_seconds": null,
-      "rpm_counted_from": null,
-      "tpm_window_margin_seconds": null,
-      "free": true,
-      "input_per_token": 0.0,
-      "output_per_token": 0.0,
-      "pricing": null,
-      "reset_timezone": "UTC",
-      "observed_on": "2026-09-14",
-      "observed_rpm": null,
-      "observed_burst": null,
-      "observed_input_ceiling": null,
-      "observed_recovery_seconds": null,
-      "retry_after_trustworthy": true,
-      "upstream_429_default": "upstream_capacity",
-      "tier": null,
-      "api_shape": null,
-      "dispatch_mode": null,
-      "request_path": null,
-      "api_base": null,
-      "ai_gateway_slug": null,
-      "ai_gateway_chat_path": null,
-      "chat_path": null,
-      "yields_to": null,
-      "structured_output_method": "json_object",
-      "structured_output_response_format": "json_object",
-      "structured_output_include_schema_in_prompt": true,
-      "structured_output_schema_strip_keys": [],
-      "request_params": null,
-      "reasoning_controls": null,
-      "reasoning_input_ceilings": null
-    },
     "orcarouter_zai_glm_5_3_flash_free": {
       "route_id": "orcarouter_zai_glm_5_3_flash_free",
       "stream_response": null,
@@ -2732,68 +2677,6 @@
         },
         "max": {
           "reasoning_effort": "xhigh"
-        }
-      },
-      "reasoning_input_ceilings": null
-    },
-    "nvidia_mistralai_mistral_large_4_1t_a52b": {
-      "route_id": "nvidia_mistralai_mistral_large_4_1t_a52b",
-      "stream_response": null,
-      "ai_gateway_max_attempts": null,
-      "model": "mistralai/mistral-large-4-1t-a52b",
-      "provider": "nvidia",
-      "upstream_model": "mistralai/mistral-large-4-1t-a52b",
-      "input_context_limit": 603342,
-      "output_context_limit": 4895,
-      "hard_input_ceiling": 603019,
-      "hard_input_ceiling_tolerance": null,
-      "admits_on_estimate": null,
-      "response_timeout_seconds": 720,
-      "max_jobs_per_bundle": null,
-      "input_token_ratio": null,
-      "account_id": "primary",
-      "rpm": 1,
-      "rpd": null,
-      "tpd": null,
-      "tpm": null,
-      "burst_tokens": null,
-      "quota_accounting": "refill",
-      "concurrency": 1,
-      "request_start_margin_seconds": null,
-      "rpm_counted_from": null,
-      "tpm_window_margin_seconds": null,
-      "free": true,
-      "input_per_token": null,
-      "output_per_token": null,
-      "pricing": null,
-      "reset_timezone": "UTC",
-      "observed_on": null,
-      "observed_rpm": null,
-      "observed_burst": null,
-      "observed_input_ceiling": null,
-      "observed_recovery_seconds": null,
-      "retry_after_trustworthy": null,
-      "upstream_429_default": null,
-      "tier": null,
-      "api_shape": null,
-      "dispatch_mode": null,
-      "request_path": null,
-      "api_base": null,
-      "ai_gateway_slug": null,
-      "ai_gateway_chat_path": null,
-      "chat_path": null,
-      "yields_to": null,
-      "structured_output_method": "json_schema",
-      "structured_output_response_format": "json_schema",
-      "structured_output_include_schema_in_prompt": false,
-      "structured_output_schema_strip_keys": [],
-      "request_params": null,
-      "reasoning_controls": {
-        "low": {
-          "reasoning_effort": "low"
-        },
-        "high": {
-          "reasoning_effort": "high"
         }
       },
       "reasoning_input_ceilings": null
@@ -4136,9 +4019,6 @@
       "beatapi_deepseek_v4_1_flash_free",
       "beatapi_secondary_deepseek_v4_1_flash_free"
     ],
-    "tencent/hy3": [
-      "orcarouter_tencent_hy3_free"
-    ],
     "zai/glm-5.3-flash": [
       "orcarouter_zai_glm_5_3_flash_free",
       "beatapi_secondary_glm_5_3_flash_free",
@@ -4150,9 +4030,6 @@
     ],
     "minimaxai/minimax-m3.1-flash": [
       "nvidia_minimaxai_minimax_m3_1_flash"
-    ],
-    "mistralai/mistral-large-4-1t-a52b": [
-      "nvidia_mistralai_mistral_large_4_1t_a52b"
     ],
     "baidu/ernie-5.5-flash-preview": [
       "openrouter_baidu_ernie_5_5_flash_preview_free"
@@ -4215,7 +4092,6 @@
     "nvidia/nemotron-3-ultra-550b-a55b": "nvidia/nemotron-3-ultra-550b-a55b:free",
     "nvidia/nemotron-3.5-super-vl-120b-a12b": "openrouter/nvidia/nemotron-3.5-super-vl:free",
     "orcarouter/deepseek-v4.1-flash": "deepseek/deepseek-v4.1-flash",
-    "orcarouter/tencent-hy3": "tencent/hy3",
     "orcarouter/glm-5.3-flash": "zai/glm-5.3-flash",
     "beatapi/deepseek-v4.1-flash": "deepseek/deepseek-v4.1-flash",
     "beatapi/glm-5.3-flash": "zai/glm-5.3-flash",
@@ -4273,8 +4149,6 @@
     "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b": "openrouter/nvidia/nemotron-3.5-super-vl:free",
     "deepseek/deepseek-v4.1-flash-1214-free": "deepseek/deepseek-v4.1-flash",
     "orcarouter/deepseek/deepseek-v4.1-flash-1214-free": "deepseek/deepseek-v4.1-flash",
-    "tencent/hy3-free": "tencent/hy3",
-    "orcarouter/tencent/hy3-free": "tencent/hy3",
     "z-ai/glm-5.3-flash-free": "zai/glm-5.3-flash",
     "orcarouter/z-ai/glm-5.3-flash-free": "zai/glm-5.3-flash",
     "deepseek-v4.1-flash-free": "deepseek/deepseek-v4.1-flash",
@@ -4287,8 +4161,6 @@
     "beatapi/glm-5.3-flash-free": "zai/glm-5.3-flash",
     "minimaxai/minimax-m3.1-flash": "minimaxai/minimax-m3.1-flash",
     "nvidia/minimaxai/minimax-m3.1-flash": "minimaxai/minimax-m3.1-flash",
-    "mistralai/mistral-large-4-1t-a52b": "mistralai/mistral-large-4-1t-a52b",
-    "nvidia/mistralai/mistral-large-4-1t-a52b": "mistralai/mistral-large-4-1t-a52b",
     "baidu/ernie-5.5-flash-preview:free": "baidu/ernie-5.5-flash-preview",
     "openrouter/baidu/ernie-5.5-flash-preview:free": "baidu/ernie-5.5-flash-preview",
     "particle-ai/particle-1:free": "particle-ai/particle-1",
