@@ -1,4 +1,4 @@
-name: Feed health audit
+name: "Feeds: health audit"
 
 # Daily feed-health audit. Files/updates/closes one GitHub issue per (city, check) so the
 # tracker stays a live, deduplicated view of feed health. Runs independently of deploy.yml

@@ -1,4 +1,4 @@
-name: New feed audit
+name: "Feeds: new feed audit"
 
 # Runs the feed-health checks on feeds a pull request adds, so a new city does not open
 # feed-health issues the day after it merges (review/74). No secrets: it runs the pull request's

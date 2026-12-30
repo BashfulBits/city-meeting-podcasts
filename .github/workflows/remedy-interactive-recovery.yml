@@ -1,4 +1,4 @@
-name: Recover queued interactive remedy classifications
+name: "Feeds: interactive remedy recovery"
 
 # The interactive unexpected-body workflow waits a bounded time for its priority-0 Worker job. A
 # timeout leaves the job queued and durable; this hourly pass only continues requests whose

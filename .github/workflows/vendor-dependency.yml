@@ -1,4 +1,4 @@
-name: Vendor pinned dependency
+name: "Dependencies: vendor"
 
 # Fetches a pinned external binary from one or more upstream URLs and re-hosts it in our own B2
 # bucket under deps/<name>/<version>/<filename> (review/22). Generalizes the fix that replaced
@@ -9,7 +9,7 @@ name: Vendor pinned dependency
 # B2_PUBLIC_BASE_URL (our own Cloudflare-fronted domain, so downloads never touch the metered B2
 # API), not an upstream host whose availability we don't control.
 #
-# Dispatch from the Actions tab -> "Vendor pinned dependency" -> Run workflow. Give it one or more
+# Dispatch from the Actions tab -> "Dependencies: vendor" -> Run workflow. Give it one or more
 # source URLs (comma- or newline-separated, tried in order); leave expected_sha256 blank to
 # trust-on-first-use and read the resulting digest back from the job summary to pin going forward.
 

@@ -118,7 +118,7 @@ _AUDIT_WORKFLOW_URL = (
 def _timeline_repair_workflow_guidance(*, default_min_delta: str = "1.0") -> str:
     return (
         f"\n\n**Repair action:** open the "
-        f"[Feed health audit workflow]({_AUDIT_WORKFLOW_URL}), choose **Run workflow** on "
+        f"[Feeds: health audit workflow]({_AUDIT_WORKFLOW_URL}), choose **Run workflow** on "
         "`main`, set `timeline_repair=true` and set `issue` to this issue's number, which "
         "limits the run to the affected sources (an unscoped repair probes the whole catalog "
         "and does not finish in time). Leave "
