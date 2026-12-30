@@ -102,6 +102,8 @@ jobs:
             if [ -n "$existing" ]; then
               gh issue close "$existing" --comment "$CLOSED_COMMENT Run: $RUN_URL"
             fi
+          elif [ "$HAS_FINDINGS" = "unknown" ]; then
+            echo "Part of the report could not be read; the issue is left as it is."
           else
             # A missing answer must not close an issue.
             echo "Unexpected HAS_FINDINGS value: '$HAS_FINDINGS'" >&2

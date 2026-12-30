@@ -43,8 +43,21 @@ def _jobs(
     return rows
 
 
+def _counted(rows):
+    """``rows`` with the valid rows a producer would write from each job's ``answered_items``."""
+    valid = ValidItems()
+    for row in rows:
+        if row.get("answered_items") is not None:
+            valid.add(row["recipe_hash"], "all", row["answered_items"])
+    return rows + valid.rows()
+
+
+def _build(rows, **kwargs):
+    return report_module.build_report(_counted(rows), DAY, 7, **kwargs)
+
+
 def _findings(rows, section=None, **kwargs):
-    built = report_module.build_report(rows, DAY, 7, **kwargs)
+    built = _build(rows, **kwargs)
     return [f for f in built["findings"] if section in (None, f["section"])]
 
 
@@ -137,7 +150,7 @@ class _Storage:
 
 
 def test_collect_reads_only_the_days_asked_for_and_the_section_names_both_lists():
-    line = "".join(json.dumps(row) + "\n" for row in _jobs(30, route="a", valid=7))
+    line = "".join(json.dumps(row) + "\n" for row in _counted(_jobs(30, route="a", valid=7)))
     storage = _Storage(
         {
             f"llm_packing/{DAY}/x.jsonl": line,
@@ -162,7 +175,7 @@ def test_the_budget_report_survives_a_record_it_cannot_read(monkeypatch):
 
     monkeypatch.setattr(s3, "b2_from_env", _Broken)
     text, count = llm_budget_monitor.packing_section(str(DAY), [])
-    assert "OSError" in text and count == 0
+    assert "OSError" in text and count is None
 
 
 def test_a_lane_with_no_counts_yet_reports_no_total_loss():
@@ -176,5 +189,42 @@ def test_a_lane_with_no_counts_yet_reports_no_total_loss():
 
 
 def test_the_period_average_counts_only_days_the_lane_ran_and_was_counted():
-    [row] = report_module.build_report(_jobs(2), DAY, 7)["lanes"]
+    [row] = _build(_jobs(2))["lanes"]
     assert row["valid_items_per_day_period"] == 20
+
+
+def test_a_gap_of_exactly_twenty_points_is_a_route_finding():
+    rows = _jobs(20, route="a", valid=7) + _jobs(20, route="b", valid=5)
+    assert [f["route"] for f in _findings(rows, "route")] == ["b"]
+
+
+def test_loss_on_a_route_too_small_to_compare_is_not_called_shared():
+    rows = _jobs(20, route="a") + _jobs(20, route="b") + _jobs(10, route="c", valid=0)
+    [finding] = _findings(rows)
+    assert finding["section"] == "unknown" and finding["items_lost"] == 100
+
+
+def test_timeouts_count_when_every_job_ended_on_another_route():
+    rows = _jobs(20, route="a", response_timeout_routes=["b"])
+    [finding] = _findings(rows)
+    assert finding["route"] == "b"
+
+
+def test_answered_alone_is_not_valid_and_abstentions_are_shown():
+    [job] = report_module.jobs_from_rows(_jobs(1))
+    assert job["valid"] is None
+    rows = _jobs(1, lane="chapter-titles", items=5)
+    valid = ValidItems()
+    valid.add(rows[0]["recipe_hash"], "uid", 3, abstained=2)
+    text = report_module.render(report_module.build_report(rows + valid.rows(), DAY, 7))
+    assert "`chapter-titles` 2" in text and "By route and size" in text
+
+
+def test_an_unread_record_leaves_the_budget_issue_alone(tmp_path, monkeypatch):
+    from citypods.storage import s3
+
+    monkeypatch.setattr(s3, "b2_from_env", lambda: None)
+    stats = tmp_path / "stats.json"
+    stats.write_text("{}")
+    llm_budget_monitor.main(["--stats-json", str(stats), "--out", str(tmp_path)])
+    assert (tmp_path / "has_findings").read_text() == "unknown"

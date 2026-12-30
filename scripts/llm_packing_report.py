@@ -30,7 +30,6 @@ sys.path.insert(0, str(REPO_ROOT))
 from citypods.compute.llm_lanes import load_lanes  # noqa: E402
 from citypods.compute.llm_packing import PREFIX  # noqa: E402
 from scripts.llm_budget_monitor import (  # noqa: E402
-    THRESHOLDS,
     WORKER_CATALOG,
     fetch_stats,
     yesterday,
@@ -46,6 +45,8 @@ MIN_LOSS_SHARE = 0.05
 MAX_UNCOUNTED_SHARE = 0.1
 TIMEOUT_SHARE = 0.5
 MIN_TIMEOUTS = 5
+# `/v2/stats` refusals of one class on one route in a day that are worth listing.
+MIN_REFUSALS = 5
 MAX_ATTEMPTS_PER_COMPLETED = 1.5
 # Refusals in /v2/stats that mean the route, not the request, needs attention.
 ROUTE_CLASSES = ("own_tpm", "provider_response_timeout", "job_unroutable")
@@ -88,9 +89,11 @@ def jobs_from_rows(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """One record per job, with its accepted items (``None`` where nothing counted them)."""
     jobs: dict[str, Mapping[str, Any]] = {}
     parts: dict[str, dict[str, int]] = defaultdict(dict)
+    abstained: dict[str, dict[str, int]] = defaultdict(dict)
     for row in sorted(rows, key=lambda row: str(row.get("at"))):
         if row.get("kind") == "valid":
             parts[str(row.get("recipe_hash"))].update(row.get("parts") or {})
+            abstained[str(row.get("recipe_hash"))].update(row.get("abstained") or {})
         elif not row.get("kind") and row.get("job_id"):
             jobs[str(row["job_id"])] = row
     # A recipe's counts belong to its latest completed job.
@@ -105,12 +108,12 @@ def jobs_from_rows(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
         items = row.get("items") if isinstance(row.get("items"), int) else None
         size = items if items is not None else 1
         recipe = str(row.get("recipe_hash"))
+        passed = 0
         if row.get("result") != "completed":
             valid: int | None = 0
         elif owner.get(recipe) == job_id and recipe in parts:
             valid = min(sum(parts[recipe].values()), size)
-        elif lane in ("judge:sibling", "judge:adjudicator"):
-            valid = row.get("answered_items")
+            passed = sum(abstained[recipe].values())
         elif lane in COUNTED_LANES:
             valid = None
         else:
@@ -123,6 +126,7 @@ def jobs_from_rows(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
                 "bucket": bucket_of(items),
                 "items": size,
                 "valid": valid,
+                "abstained": passed,
                 "result": row.get("result"),
                 "attempts": max(int(row.get("attempts") or 1), 1),
                 "busy_ms": row.get("busy_ms"),
@@ -168,6 +172,7 @@ def measure(jobs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         "jobs": len(jobs),
         "uncounted": len(jobs) - len(known),
         "valid_items": valid,
+        "abstained": sum(job["abstained"] for job in known),
         "valid_per_attempt": _ratio(valid, sum(job["attempts"] for job in known)),
         "valid_share": _ratio(sum(job["valid"] for job in done), sum(job["items"] for job in done)),
         "completion": _ratio(sum(job["result"] == "completed" for job in jobs), len(jobs)),
@@ -232,7 +237,8 @@ def lane_findings(lane: str, jobs: Sequence[Mapping[str, Any]]) -> list[dict[str
             for key, label in (("completion", "completion"), ("valid_share", "valid share")):
                 if mine[key] is None or others[key] is None:
                     continue
-                if others[key] - mine[key] >= ROUTE_GAP:
+                # Rounded so a gap of exactly 20 points is not lost to floating point.
+                if round(others[key] - mine[key], 6) >= ROUTE_GAP:
                     gaps[route].append(
                         f"{label} {_pct(mine[key])} against {_pct(others[key])} at size {bucket}"
                     )
@@ -251,7 +257,8 @@ def lane_findings(lane: str, jobs: Sequence[Mapping[str, Any]]) -> list[dict[str
 
     timeouts = Counter(route for job in jobs for route in job["timeouts"])
     total = sum(timeouts.values())
-    if total >= MIN_TIMEOUTS and len(by_route) > 1:
+    # ``by_route`` holds only each job's last route, so the timed-out routes count too.
+    if total >= MIN_TIMEOUTS and len({*by_route, *timeouts}) > 1:
         route, count = timeouts.most_common(1)[0]
         if count > TIMEOUT_SHARE * total:
             findings.append(
@@ -264,32 +271,34 @@ def lane_findings(lane: str, jobs: Sequence[Mapping[str, Any]]) -> list[dict[str
                 )
             )
 
-    # Over all items sent, so uncounted completed jobs cannot make the loss look total.
-    items = sum(job["items"] for job in jobs)
-    lost = _lost(jobs)
-    losing = items and lost / items >= MIN_LOSS_SHARE
-    if losing and not gaps:
-        if len(compared) >= 2:
+    # Over all items sent, so uncounted completed jobs cannot make the loss look total. A shared
+    # loss speaks only for the jobs that were compared; the rest cannot be told apart.
+    in_both = [job for group in compared.values() for job in group]
+    others = [job for job in jobs if job not in in_both]
+    if not gaps and len(compared) >= 2:
+        sent, lost = sum(job["items"] for job in in_both), _lost(in_both)
+        if lost >= MIN_LOSS_SHARE * sent:
             findings.append(
                 _finding(
                     "flow",
                     lane,
-                    f"{_pct(lost / items)} of items lost, alike on {len(compared)} routes",
+                    f"{_pct(lost / sent)} of items lost, alike on {len(compared)} routes",
                     lost=lost,
-                    wasted=_wasted(jobs),
+                    wasted=_wasted(in_both),
                 )
             )
-        else:
-            why = "one route" if len(by_route) == 1 else f"under {MIN_JOBS} jobs on a second route"
-            findings.append(
-                _finding(
-                    "unknown",
-                    lane,
-                    f"{_pct(lost / items)} of items lost, with {why} to compare",
-                    lost=lost,
-                    wasted=_wasted(jobs),
-                )
+    sent, lost = sum(job["items"] for job in others), _lost(others)
+    if sent and lost >= MIN_LOSS_SHARE * sent:
+        why = "one route" if len(by_route) == 1 else f"under {MIN_JOBS} jobs on a second route"
+        findings.append(
+            _finding(
+                "unknown",
+                lane,
+                f"{_pct(lost / sent)} of items lost, with {why} to compare",
+                lost=lost,
+                wasted=_wasted(others),
             )
+        )
 
     if len(jobs) < MIN_JOBS:
         return findings
@@ -334,7 +343,7 @@ def stats_findings(
     findings = []
     for row in failures:
         name, count = str(row.get("failure_class") or ""), int(row.get("count") or 0)
-        if name not in ROUTE_CLASSES or count < max(THRESHOLDS[name], MIN_TIMEOUTS):
+        if name not in ROUTE_CLASSES or count < MIN_REFUSALS:
             continue
         route = str(row.get("route_id"))
         model = routes.get(route, {}).get("model", "?")
@@ -444,9 +453,28 @@ def render(report: Mapping[str, Any]) -> str:
             f"| {_pct(row['completion'])} | {_shown(row['valid_items_per_day_period'])} "
             f"| {_shown(row['valid_per_attempt_period'])} |"
         )
+    abstentions = [f"`{r['lane']}` {r['abstained']}" for r in report["lanes"] if r["abstained"]]
+    if abstentions:
+        lines += ["", f"Abstentions (not counted as valid): {', '.join(abstentions)}."]
     uncounted = sum(row["uncounted"] for row in report["lanes"])
     if uncounted:
         lines += ["", f"{uncounted} completed jobs have no valid-item count and are left out."]
+    if report["detail"]:
+        lines += [
+            "",
+            f"## By route and size, {report['day']}",
+            "",
+            "| Lane | Route | Size | Jobs | Valid items | Per attempt | Completion "
+            "| Busy s, p50/p90 | Tokens per valid item, in/out |",
+            "|---|---|---|---|---|---|---|---|---|",
+        ]
+        lines += [
+            f"| `{r['lane']}` | `{r['route']}` | {r['bucket']} | {r['jobs']} "
+            f"| {_shown(r['valid_items'])} | {_shown(r['valid_per_attempt'])} "
+            f"| {_pct(r['completion'])} | {_shown(r['busy_p50_s'])}/{_shown(r['busy_p90_s'])} "
+            f"| {_shown(r['input_tokens_per_valid'])}/{_shown(r['output_tokens_per_valid'])} |"
+            for r in report["detail"]
+        ]
     for key, title in SECTIONS:
         chosen = [f for f in report["findings"] if f["section"] == key]
         lines += ["", f"## {title}", "", *_lines(chosen)]
