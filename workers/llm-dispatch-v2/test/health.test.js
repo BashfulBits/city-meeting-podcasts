@@ -528,6 +528,21 @@ test("health report ignores stored health ladder entries when the ladder is disa
   assert.equal(report.routes.healthy[0].health_rung, 0);
 });
 
+test("a route refused with 401 is an error that asks for a new key", async () => {
+  const catalog = makeCatalog({ "r-one": { model: "model/one", provider: "pa" } });
+  const { coordinator, sql } = makeCoordinator(catalog);
+  sql.exec(
+    "INSERT INTO routes (route_id, blocked_until, last_provider_status) VALUES ('r-one', ?, 401)",
+    NOW + 60_000,
+  );
+
+  const report = await coordinator.healthStats(NOW, 100);
+
+  const finding = report.findings.find((item) => item.code === "rejected_api_keys");
+  assert.equal(finding.severity, "error");
+  assert.deepEqual(finding.evidence, { providers: ["pa"], routes: ["r-one"] });
+});
+
 test("unblockRoute clears a stale cooldown and keeps the health ladder entry for one probe", async () => {
   const catalog = makeCatalog({ "r-one": { model: "model/one", provider: "pa" } });
   const { coordinator, sql } = makeCoordinator(catalog);

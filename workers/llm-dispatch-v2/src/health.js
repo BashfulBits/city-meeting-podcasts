@@ -734,6 +734,32 @@ export function buildFindings(report) {
     });
   }
 
+  // A 401 is the provider refusing our key: no cooldown or probe fixes it, and every route on the
+  // account stays down until the owner replaces it (Kilo, 2026-12-30: reported only as a cooldown).
+  const rejectedKeys = [...(routeLists.backoff || []), ...(routeLists.half_open || [])]
+    .filter((route) => route.last_provider_status === 401);
+  if (rejectedKeys.length > 0) {
+    const providers = [...new Set(rejectedKeys.map((route) => route.provider))].sort();
+    findings.push({
+      code: "rejected_api_keys",
+      severity: "error",
+      summary: `${providers.join(", ")} rejected the API key (401); ${rejectedKeys.length} route(s) are down until it is replaced.`,
+      evidence: {
+        providers,
+        routes: rejectedKeys.map((route) => route.route_id).slice(0, 20),
+      },
+      actions: [
+        action({
+          kind: "human",
+          description: "Create a new API key with the provider, then set it as the Cloudflare Worker secret (wrangler secret put <ENV> in workers/llm-dispatch-v2) and the GitHub Actions secret.",
+          preconditions: ["Requires the provider account; never paste secret values into issues or chat."],
+          safe_to_automate: false,
+          verify: "GET /v2/stats?health=1 shows the provider's routes healthy after a probe succeeds.",
+        }),
+      ],
+    });
+  }
+
   const blockedByReason = new Map();
   for (const route of routeLists.backoff || []) {
     if (!route.reason || route.reason.startsWith("health_ladder_") || route.reason === "rate_limit_buffer") continue;
