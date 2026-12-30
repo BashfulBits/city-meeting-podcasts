@@ -228,3 +228,15 @@ def test_an_unread_record_leaves_the_budget_issue_alone(tmp_path, monkeypatch):
     stats.write_text("{}")
     llm_budget_monitor.main(["--stats-json", str(stats), "--out", str(tmp_path)])
     assert (tmp_path / "has_findings").read_text() == "unknown"
+
+
+def test_size_arms_are_compared_over_the_period():
+    rows = _jobs(3, rung="small", items=18, valid=18) + _jobs(
+        3, rung="large", items=35, valid=30, prefix="x"
+    )
+    built = _build(rows)
+    assert {(a["arm"], a["items_per_packet"]) for a in built["arms"]} == {
+        ("small", 18),
+        ("large", 35),
+    }
+    assert "## Size arms" in report_module.render(built)

@@ -29,7 +29,7 @@ from typing import Any
 
 PREFIX = "llm_packing/"
 # What a packer says about its own packet, in ``InferenceJob.inputs["packet"]``.
-PACKET_FIELDS = ("items", "parent_recipe", "split_depth")
+PACKET_FIELDS = ("items", "parent_recipe", "split_depth", "rung")
 # What the Worker's poll answer says about a settled job.
 _WORKER_FIELDS = (
     "purpose",
