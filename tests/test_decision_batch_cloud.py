@@ -285,6 +285,30 @@ def test_karpo_execution_state_requires_matching_complete_execution(monkeypatch)
     assert launcher.karpo_execution_state(execution, "m", "a") == "cancelled"
 
 
+def test_karpo_execution_cancelled_before_start_is_final(monkeypatch):
+    """A delayed execution cancelled in the GPU queue has no start or completion time."""
+    execution = f"{JOB}/executions/e"
+    env = [
+        {"name": "DECISION_BATCH_MANIFEST_ID", "value": "m"},
+        {"name": "DECISION_BATCH_ATTEMPT_ID", "value": "a"},
+    ]
+    response = {
+        "name": execution,
+        "template": {"containers": [{"env": env}]},
+        "cancelledCount": 1,
+        "conditions": [
+            {"type": "Started", "state": "CONDITION_RECONCILING"},
+            {"type": "Completed", "state": "CONDITION_FAILED"},
+        ],
+    }
+    monkeypatch.setattr(cloud, "_read", lambda request: json.dumps(response).encode())
+    launcher = cloud.CloudRunLauncher(JOB, lambda: "token")
+    assert launcher.karpo_execution_state(execution, "m", "a") == "cancelled"
+    # Started but not yet complete is still not final.
+    response["startTime"] = "2026-12-30T00:00:00Z"
+    assert launcher.karpo_execution_state(execution, "m", "a") == "unknown"
+
+
 def test_karpo_execution_lookup_matches_full_attempt_and_pages(monkeypatch):
     def entry(name, attempt):
         return {

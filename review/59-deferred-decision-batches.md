@@ -1756,3 +1756,8 @@ so finished executions settle promptly; an extra tick starts nothing. One claim 
 packets, so a larger queue now takes one day per 256 packets for each model.
 `DECISION_BATCH_CLOUD_ENABLED`
 is to be set back to `true` once this change is on `main`.
+
+**Cancelled-in-queue fix (2026-12-30).** Cancelling the two queued executions to save credit left
+both models' slots held: Cloud Run sets no `completionTime` on an execution cancelled while it waits
+for a GPU, so the reconciler answered `unknown` on every tick. It now treats a failed, cancelled
+execution that never started as `cancelled`, and the next tick settles it.

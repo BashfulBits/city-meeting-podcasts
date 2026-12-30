@@ -420,6 +420,14 @@ class CloudRunLauncher:
                     reason = str(condition.get("reason", "")).lower()
                     return "cancelled" if cancelled or "cancel" in reason else "failed"
                 return "unknown"
+            # An execution cancelled while it still waits for a GPU never gets a
+            # completionTime, and would otherwise hold its model's only slot for good.
+            if (
+                state == "CONDITION_FAILED"
+                and cancelled == 1
+                and not (succeeded or failed or running or description.get("startTime"))
+            ):
+                return "cancelled"
             if state in ("CONDITION_SUCCEEDED", "CONDITION_FAILED") or succeeded or cancelled:
                 return "unknown"
             return "running" if running or description.get("startTime") else "pending"
