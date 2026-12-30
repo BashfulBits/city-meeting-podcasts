@@ -1481,8 +1481,11 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
   } catch (err) {
     // Only our own deadline establishes a response timeout. DNS/TLS errors and preparation
     // failures remain ambiguous, and must not inherit a new retry policy from a generic catch.
-    const failureClass = requestStarted && controller.signal.aborted
-      ? "provider_response_timeout" : "server_error";
+    // Before the send, the cause is either the route's setup (the job waits) or a request this
+    // route cannot take (that uses the route's turn); see completeBatch.
+    const failureClass = !requestStarted
+      ? (err?.routeUnconfigured ? "route_unavailable" : "request_unbuildable")
+      : controller.signal.aborted ? "provider_response_timeout" : "server_error";
     if (requestStarted) {
       logGemmaAttempt({
         job, route, attemptId, actualStartAt, actualEndAt: Date.now(), failureClass,
@@ -1842,13 +1845,19 @@ async function dispatchOneJob({ env, coordinator, b2, dispatchLimits, job, laneS
     console.error(`scheduled: failed to read payload for job ${job.id}`, err);
     releaseInitialBudget();
     recordActualStart(laneState, Date.now());
-    return baseAttemptResult(job, crypto.randomUUID(), null, null, "retryable_error");
+    return {
+      ...baseAttemptResult(job, crypto.randomUUID(), null, null, "retryable_error"),
+      failure_class: "payload_unreadable",
+    };
   }
   if (payload === null) {
     console.error(`scheduled: payload missing for job ${job.id} at ${job.payload_key}`);
     releaseInitialBudget();
     recordActualStart(laneState, Date.now());
-    return baseAttemptResult(job, crypto.randomUUID(), null, null, "terminal_error");
+    return {
+      ...baseAttemptResult(job, crypto.randomUUID(), null, null, "terminal_error"),
+      failure_class: "payload_missing",
+    };
   }
 
   const route = routeForId(job.route_id, dispatchLimits);
@@ -1856,7 +1865,10 @@ async function dispatchOneJob({ env, coordinator, b2, dispatchLimits, job, laneS
     console.error(`scheduled: unknown route ${job.route_id} for job ${job.id}`);
     releaseInitialBudget();
     recordActualStart(laneState, Date.now());
-    return baseAttemptResult(job, crypto.randomUUID(), null, null, "terminal_error");
+    return {
+      ...baseAttemptResult(job, crypto.randomUUID(), null, null, "terminal_error"),
+      failure_class: "route_unavailable",
+    };
   }
   if (route.dispatch_mode === "cloud_run_batch") {
     console.error(`scheduled: batch route ${job.route_id} cannot use hosted execution`);

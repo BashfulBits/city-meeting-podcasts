@@ -316,3 +316,22 @@ test("one request above the per-minute token quota is an input limit, not a wait
   const under = err({ message: "Quota exceeded for input tokens per minute. limit: 45000, requested: 30000" });
   assert.equal(classifyDecisions400(under).failure_class, "own_tpm");
 });
+
+test("a request that is never sent says whether the route or the request was at fault", async () => {
+  const route = { route_id: "d", provider: "gemini", api_shape: "decisions", upstream_model: "m" };
+  const provider = { api_base: "https://p.example/v1beta", chat_path: "/chat",
+    accounts: [{ id: "primary", api_key_env: "THE_KEY" }] };
+  const call = (env) => attemptProviderCall({
+    env, b2: {}, route, dispatchLimits: { providers: { gemini: provider } },
+    job: { id: "j", lease_token: "t", lease_expires_at: Date.now() + 600_000,
+      payload: { model: "m", messages: [{ role: "user", content: "x" }] } },
+    attemptId: "a", idempotencyKey: null, maxResponseMs: 60_000,
+  });
+
+  const wrongShape = await call({ THE_KEY: "k" });
+  const noKey = await call({});
+
+  assert.equal(wrongShape.result.failure_class, "request_unbuildable");
+  assert.equal(noKey.result.failure_class, "route_unavailable");
+  assert.equal(wrongShape.result.actual_start_at, null);
+});

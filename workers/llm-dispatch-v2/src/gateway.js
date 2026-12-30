@@ -432,7 +432,14 @@ export async function callAiGateway({
   streamResultKey = null,
   streamPutTimeoutMs = null,
 }) {
-  const creds = resolveProviderCredentials(env, route, dispatchLimits);
+  let creds;
+  try {
+    creds = resolveProviderCredentials(env, route, dispatchLimits);
+  } catch (err) {
+    // The route's setup, not the job: the caller lets the job wait for it.
+    err.routeUnconfigured = true;
+    throw err;
+  }
   const shape = apiShapeFor(route);
   let upstreamPayload;
   try {

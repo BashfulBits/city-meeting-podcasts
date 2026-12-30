@@ -3491,6 +3491,17 @@ test("an incomplete active compact queue fails closed on restart", () => {
   assert.equal(sql.exec("SELECT compact_queue_active FROM scheduler WHERE id=1")[0].compact_queue_active, 1);
 });
 
+test("a job column added later does not stop an active packed queue from starting", () => {
+  const env = { MAX_JOBS_PER_UTC_DAY: "100" };
+  const { sql, storage } = makeCoordinator(env);
+  sql.exec("ALTER TABLE jobs DROP COLUMN payload_read_failures");
+  sql.exec("CREATE TABLE IF NOT EXISTS packed_telemetry (shard INTEGER PRIMARY KEY, json TEXT)");
+  sql.exec("UPDATE scheduler SET packed_state_active=1 WHERE id=1");
+  makeCoordinator(env, { sql, storage });
+  const columns = [...sql.exec("PRAGMA table_info(jobs)")].map((row) => row.name);
+  assert.ok(columns.includes("payload_read_failures"));
+});
+
 test("packed provider ledger persists atomically and does not dual-write legacy rows", () => {
   const env = { MAX_JOBS_PER_UTC_DAY: "100" };
   const { coordinator, sql, storage } = makeCoordinator(env);
@@ -5717,4 +5728,91 @@ test("a provider counting from completion holds its minute from the end of a suc
   clock.value += 31_000;
   const third = await coordinator.claimDispatchWindow(clock.value, 25);
   assert.equal(third.jobs.length, 1);
+});
+
+/** One job on a two-route model, completed over and over with a result that was never sent. */
+async function completeUnsent(results, { backup = false } = {}) {
+  const primary = "zai/glm-5.3-flash";
+  const secondModel = backup ? "zai/backup" : primary;
+  const route = (route_id, provider, model) => ({
+    route_id, model, provider, input_context_limit: 500000,
+    output_context_limit: 8192, rpm: 100, concurrency: 5, free: true,
+  });
+  const { coordinator, sql } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: {
+    routes_by_id: {
+      first: route("first", "pa", primary), second: route("second", "pb", secondModel),
+    },
+    model_routes_map: backup
+      ? { [primary]: ["first"], [secondModel]: ["second"] }
+      : { [primary]: ["first", "second"] },
+    model_aliases: {}, route_model_aliases: {},
+  } });
+  let now = Date.now();
+  await coordinator.enqueueBatch([{
+    id: "j-unsent", idempotency_key: "idem-unsent", request_digest: "d",
+    policy_json: JSON.stringify({
+      allowed_models: [primary], allow_paid: false,
+      ...(backup ? { backup_models: [secondModel], backup_after_attempts: 3 } : {}),
+    }),
+    prompt_family: "judge", input_token_estimate: 100, max_output_token_estimate: 100,
+    payload_key: "payloads/j-unsent/request.json",
+  }]);
+  const seen = [];
+  for (const [outcome, failureClass] of results) {
+    now += 60_000;
+    const plan = await coordinator.claimDispatchWindow(now, 10);
+    const leased = plan.jobs[0];
+    await coordinator.completeBatch(plan.bundle_id, plan.execution_token, [{
+      job_id: "j-unsent", lease_token: leased.lease_token, attempt_id: `a${seen.length}`,
+      planned_at: leased.not_before_at, actual_start_at: null, actual_end_at: now,
+      outcome, provider_status_code: null, failure_class: failureClass,
+    }]);
+    const [job] = sql.exec("SELECT state, terminal_reason FROM jobs WHERE id = 'j-unsent'");
+    seen.push({ route: leased.route_id, state: job.state, reason: job.terminal_reason });
+  }
+  return { seen, sql };
+}
+
+test("a request a route cannot take uses its turn and the job tries the next route", async () => {
+  const unbuildable = ["retryable_error", "request_unbuildable"];
+  const { seen, sql } = await completeUnsent([unbuildable, unbuildable]);
+  assert.deepEqual(seen.map((s) => s.state), ["queued", "failed"]);
+  assert.notEqual(seen[0].route, seen[1].route);
+  assert.equal(seen[1].reason, "provider_request_unbuildable");
+  const blocked = [...sql.exec("SELECT COUNT(*) AS n FROM routes WHERE blocked_until > 0")];
+  assert.equal(blocked[0].n, 0);
+});
+
+test("an unreadable payload is retried ten times before the job fails", async () => {
+  const unreadable = ["retryable_error", "payload_unreadable"];
+  const { seen } = await completeUnsent(Array(11).fill(unreadable));
+  assert.deepEqual(seen.map((s) => s.state), [...Array(10).fill("queued"), "failed"]);
+  assert.equal(seen[10].reason, "provider_payload_unreadable");
+});
+
+test("provider waits do not use up the storage read retries", async () => {
+  const wait = ["retryable_error", "gateway_limit"];
+  const unreadable = ["retryable_error", "payload_unreadable"];
+  const { seen } = await completeUnsent([...Array(10).fill(wait), unreadable]);
+  assert.equal(seen[10].state, "queued");
+});
+
+test("a backup model gets its turn after the primary cannot build the request", async () => {
+  const unbuildable = ["retryable_error", "request_unbuildable"];
+  const { seen } = await completeUnsent([unbuildable, unbuildable], { backup: true });
+  assert.deepEqual(seen.map((s) => [s.route, s.state]), [["first", "queued"], ["second", "failed"]]);
+});
+
+test("a route without its key stands down and the job waits", async () => {
+  const unconfigured = ["retryable_error", "route_unavailable"];
+  const { seen, sql } = await completeUnsent([unconfigured, unconfigured]);
+  assert.deepEqual(seen.map((s) => s.state), ["queued", "queued"]);
+  assert.notEqual(seen[0].route, seen[1].route);
+  const [job] = sql.exec("SELECT transient_retry_count AS n FROM jobs WHERE id = 'j-unsent'");
+  assert.equal(job.n, 0);
+});
+
+test("a missing payload fails at once", async () => {
+  const { seen } = await completeUnsent([["terminal_error", "payload_missing"]]);
+  assert.deepEqual([seen[0].state, seen[0].reason], ["failed", "provider_payload_missing"]);
 });
