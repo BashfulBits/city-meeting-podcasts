@@ -7,9 +7,10 @@ this repository recorded 166 ``skipped`` runs against 5 real failures, plus 20 z
 all from one platform change. That mix buries the handful of runs that actually need a person.
 
 This reads the same data and reports only the runs that executed and did not succeed, grouped by
-(workflow, branch), so one regression on one branch is one row and one open issue. Failures on
-branches whose pull request is already merged or closed are counted but not filed; rows whose
-branch later succeeded are marked recovered; and a run left without a job lookup by the cap is
+(workflow file, branch), so one regression on one branch is one row and renaming a workflow does
+not strand a row under its old name. Failures on branches that are deleted, or whose pull request
+is already merged or closed, are counted but not filed; rows whose branch later succeeded are
+listed apart as recovered; and a run left without a job lookup by the cap is
 marked unchecked instead of showing a bare dash. Everything else is counted by outcome.
 
 Two constraints shape the fetching. A create-filtered search returns at most 1,000 results, so one
@@ -33,6 +34,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from urllib.parse import quote
 
 TITLE = "Workflow health"
 MARKER = "<!-- citypods:workflow-health -->"
@@ -156,13 +158,30 @@ def fetch_jobs(repository, run_id, *, run_fn=run) -> dict:
     return json.loads(payload) if payload.strip() else {}
 
 
-def fetch_closed_pr_branches(repository, runs, *, run_fn=run) -> set[str]:
-    """Branches whose pull request is already merged or closed (no open PR on the branch).
+def branch_exists(repository, branch: str, *, run_fn=run) -> bool:
+    """Whether the branch is still on the repository.
 
-    A red run on a branch whose PR has merged is no longer actionable noise; it should not appear
-    as a current health problem. One lookup per distinct failing branch keeps the request count
-    small. A branch with any open PR stays actionable.
+    ``matching-refs`` answers 200 with an empty list for a missing branch, so an API error stays an
+    error instead of reading as "deleted". It matches by prefix, hence the exact comparison.
     """
+    ref = f"heads/{quote(branch)}"
+    payload = run_fn(["gh", "api", f"repos/{repository}/git/matching-refs/{ref}"])
+    return any(row.get("ref") == f"refs/heads/{branch}" for row in json.loads(payload or "[]"))
+
+
+def fetch_closed_pr_branches(repository, runs, *, run_fn=run) -> set[str]:
+    """Branches whose failures nobody can act on any more.
+
+    That is a branch whose pull request is merged or closed (no open PR on it), or one that never
+    had a pull request and has been deleted. One or two lookups per distinct failing branch keeps
+    the request count small. A branch with any open PR stays actionable, and so does a fork's
+    branch, which is not in this repository to begin with.
+    """
+    forked = {
+        str(item.get("head_branch") or "")
+        for item in runs
+        if (item.get("head_repository") or {}).get("full_name") not in (None, repository)
+    }
     branches = sorted(
         {
             str(item.get("head_branch") or "")
@@ -191,6 +210,12 @@ def fetch_closed_pr_branches(repository, runs, *, run_fn=run) -> set[str]:
         )
         states = {str(row.get("state") or "").upper() for row in json.loads(payload or "[]")}
         if states and "OPEN" not in states and states & {"MERGED", "CLOSED"}:
+            closed.add(branch)
+        elif (
+            not states
+            and branch not in forked
+            and not branch_exists(repository, branch, run_fn=run_fn)
+        ):
             closed.add(branch)
     return closed
 
@@ -250,6 +275,8 @@ class Finding:
 
     workflow: str
     branch: str = "-"
+    # The workflow file, used to match this row's successes. ``workflow`` is only for display.
+    key: str = ""
     count: int = 0
     # Runs of this workflow on this branch that executed, so a repeat offender reads as "10/19".
     ran: int = 0
@@ -284,6 +311,24 @@ def _workflow_name(item) -> str:
     return str(item.get("name") or item.get("path") or "unknown")
 
 
+def _workflow_id(item) -> str:
+    """The workflow file, which stays put when the display name changes."""
+    return str(item.get("path") or "").split("@")[0] or _workflow_name(item)
+
+
+def _current_names(runs) -> dict[str, str]:
+    """Each workflow file's newest display name. A ``startup_failure`` run is named by its path."""
+    names: dict[str, tuple[str, str]] = {}
+    for item in runs:
+        key, name = _workflow_id(item), _workflow_name(item)
+        if name == key:
+            continue
+        created = str(item.get("created_at") or "")
+        if key not in names or created > names[key][0]:
+            names[key] = (created, name)
+    return {key: name for key, (_created, name) in names.items()}
+
+
 def build_findings(
     runs,
     *,
@@ -300,6 +345,7 @@ def build_findings(
     them; runs past the cap are marked unchecked rather than shown with a fake dash.
     """
     closed = {str(branch) for branch in closed_branches}
+    names = _current_names(runs)
     lookup_cap = max_lookups
     tally = Tally(lookup_cap=lookup_cap)
     reported: list[tuple[dict, str, str]] = []
@@ -311,12 +357,12 @@ def build_findings(
             tally.failed += 1
         elif conclusion == "success":
             tally.succeeded += 1
-            workflow = _workflow_name(item)
+            workflow = _workflow_id(item)
             branch = str(item.get("head_branch") or "-")
             created = str(item.get("created_at") or "")
             key = (workflow, branch)
             # Same population as the failures, which leave pull request checks out.
-            if not (item.get("event") == "pull_request" and workflow in PR_CHECKS):
+            if not (item.get("event") == "pull_request" and _workflow_name(item) in PR_CHECKS):
                 succeeded[key] += 1
             if created > latest_success.get(key, ""):
                 latest_success[key] = created
@@ -328,9 +374,10 @@ def build_findings(
             # ``None`` is a run that is queued or still in progress.
             tally.pending += 1
             continue
-        workflow = _workflow_name(item)
+        workflow = _workflow_id(item)
         branch = str(item.get("head_branch") or "-")
-        if branch in closed or (item.get("event") == "pull_request" and workflow in PR_CHECKS):
+        is_pr_check = item.get("event") == "pull_request" and _workflow_name(item) in PR_CHECKS
+        if branch in closed or is_pr_check:
             tally.ignored += 1
             continue
         reported.append((item, workflow, branch))
@@ -363,8 +410,9 @@ def build_findings(
         current = found.get(key)
         if current is None:
             current = Finding(
-                workflow=workflow,
+                workflow=names.get(workflow, workflow),
                 branch=branch,
+                key=workflow,
                 latest=created,
                 sample=str(item.get("html_url") or ""),
             )
@@ -385,10 +433,8 @@ def build_findings(
     findings = list(found.values())
     for finding in findings:
         finding.commits = len(finding.shas) or finding.count
-        finding.ran = finding.count + succeeded[(finding.workflow, finding.branch)]
-        finding.recovered = (
-            latest_success.get((finding.workflow, finding.branch), "") > finding.latest
-        )
+        finding.ran = finding.count + succeeded[(finding.key, finding.branch)]
+        finding.recovered = latest_success.get((finding.key, finding.branch), "") > finding.latest
     # Still-failing rows first: recovered ones are history.
     findings.sort(key=lambda f: (f.recovered, -f.count, f.workflow, f.branch))
     return findings, tally
@@ -434,6 +480,24 @@ def _counts(counts: dict[str, int], *, code: bool = False) -> str:
     return "; ".join(parts) if not code else ", ".join(parts)
 
 
+def _table(findings) -> list[str]:
+    lines = [
+        "| Workflow | Branch | Outcome | Failing step | Reason | Failed/ran (commits) "
+        "| Latest (UTC) | Example |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for finding in findings:
+        latest = _cell(finding.latest.replace("T", " ").replace("Z", ""))
+        example = _link("run", finding.sample)
+        rate = f"{finding.count}/{finding.ran} ({finding.commits})"
+        lines.append(
+            f"| {_cell(finding.workflow)} | {_cell(finding.branch)} | "
+            f"{_counts(finding.conclusions, code=True)} | {_counts(finding.steps)} | "
+            f"{_counts(finding.reasons) or '-'} | {rate} | {latest} | {example} |"
+        )
+    return lines
+
+
 def render(findings, *, tally: Tally, since: str, truncated: bool = False) -> str:
     """The issue body. Says what it dropped as a count, so absence is not mistaken for silence."""
     lines = [MARKER, f"# {TITLE}", ""]
@@ -442,7 +506,7 @@ def render(findings, *, tally: Tally, since: str, truncated: bool = False) -> st
         "failed"
     )
     if tally.ignored:
-        summary += f" (**{tally.ignored}** on pull requests or merged/closed branches, excluded)"
+        summary += f" (**{tally.ignored}** on pull requests or finished branches, excluded)"
     summary += (
         f", **{tally.succeeded}** succeeded, **{tally.not_executed}** did not execute "
         f"(skipped/cancelled/neutral), **{tally.pending}** still pending."
@@ -467,21 +531,22 @@ def render(findings, *, tally: Tally, since: str, truncated: bool = False) -> st
             "matter."
         )
     else:
-        lines.append(
-            "| Workflow | Branch | Outcome | Failing step | Reason | Failed/ran (commits) "
-            "| Latest (UTC) | Status | Example |"
-        )
-        lines.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
-        for finding in findings:
-            latest = _cell(finding.latest.replace("T", " ").replace("Z", ""))
-            example = _link("run", finding.sample)
-            status = "recovered" if finding.recovered else "active"
-            rate = f"{finding.count}/{finding.ran} ({finding.commits})"
-            lines.append(
-                f"| {_cell(finding.workflow)} | {_cell(finding.branch)} | "
-                f"{_counts(finding.conclusions, code=True)} | {_counts(finding.steps)} | "
-                f"{_counts(finding.reasons) or '-'} | "
-                f"{rate} | {latest} | {status} | {example} |"
+        failing = [f for f in findings if not f.recovered]
+        recovered = [f for f in findings if f.recovered]
+        lines.extend([f"## Still failing ({len(failing)})", ""])
+        lines.extend(_table(failing) if failing else ["Nothing: every row below has recovered."])
+        if recovered:
+            lines.extend(
+                [
+                    "",
+                    "<details>",
+                    f"<summary>Recovered ({len(recovered)}): a later run of the same workflow "
+                    "on the same branch succeeded</summary>",
+                    "",
+                    *_table(recovered),
+                    "",
+                    "</details>",
+                ]
             )
         if tally.unchecked:
             lines.extend(
