@@ -142,8 +142,18 @@ jobs:
           npm --version
           # 44.132.1 pulls @yarnpkg/core 4.9.2's npm-incompatible patch: dependency.
           # Keep the verified validator pinned; Renovate tracks this hygiene tool.
-          if npx --yes --loglevel verbose --package renovate@45.57.0 \
-            renovate-config-validator .github/renovate.json5; then
+          # npx resolves Renovate's whole dependency tree from the registry on every run, which
+          # failed twice on 2026-12-28/29 with a transient ETARGET; one retry covers that.
+          validate() {
+            npx --yes --loglevel verbose --package renovate@45.57.0 \
+              renovate-config-validator .github/renovate.json5
+          }
+          if validate; then
+            exit 0
+          fi
+          echo "::warning::Renovate validation failed; retrying once"
+          sleep 30
+          if validate; then
             exit 0
           else
             status=$?
