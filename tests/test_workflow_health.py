@@ -405,7 +405,7 @@ def test_merged_or_closed_pull_request_branch_failures_are_counted_but_excluded(
     assert tally.failed == 2
     assert tally.ignored == 1
     body = health.render(findings, tally=tally, since="2026-12-01")
-    assert "**1** on pull requests or merged/closed branches, excluded" in body
+    assert "**1** on pull requests or finished branches, excluded" in body
 
 
 def test_closed_pr_branch_lookup_ignores_merged_branches_but_keeps_open_ones():
@@ -440,7 +440,47 @@ def test_a_finding_is_marked_recovered_after_a_later_success_on_the_same_branch(
 
     assert findings[0].recovered is True
     body = health.render(findings, tally=tally, since="2026-12-01")
-    assert "| recovered |" in body
+    assert "## Still failing (0)" in body
+    assert body.index("<summary>Recovered (1)") < body.index("| ASR |")
+
+
+def test_a_renamed_workflow_is_one_row_under_its_new_name_and_can_recover():
+    path = ".github/workflows/r7.yml"
+    runs = [
+        _run(1, "R7 Diarization", "failure", created="2026-12-05T00:00:00Z"),
+        _run(2, "ASR: diarization", "failure", created="2026-12-06T00:00:00Z"),
+        _run(3, "ASR: diarization", "success", created="2026-12-07T00:00:00Z"),
+    ]
+    findings, _tally = health.build_findings(
+        [{**item, "path": path} for item in runs], jobs_for=lambda _id: _jobs("x")
+    )
+
+    assert [(f.workflow, f.count, f.ran, f.recovered) for f in findings] == [
+        ("ASR: diarization", 2, 3, True)
+    ]
+
+
+def test_a_deleted_branch_without_a_pull_request_is_excluded_but_a_live_one_is_not():
+    runs = [
+        _run(1, "Debug", "failure", branch="diag/gone"),
+        _run(2, "Debug", "failure", branch="diag/live"),
+        {
+            **_run(3, "Debug", "failure", branch="patch-1"),
+            "head_repository": {"full_name": "someone/fork"},
+        },
+    ]
+
+    def fake_run(args):
+        if args[:3] == ["gh", "pr", "list"]:
+            return "[]"
+        # The API matches by prefix, so a longer branch name must not count.
+        ref = args[-1].split("matching-refs/")[1]
+        refs = {"heads/diag/gone": "refs/heads/diag/gone-2", "heads/diag/live": "refs/" + ref}
+        return json.dumps([{"ref": refs[ref]}])
+
+    closed = health.fetch_closed_pr_branches("owner/repo", runs, run_fn=fake_run)
+
+    assert closed == {"diag/gone"}
 
 
 def test_a_success_on_another_branch_does_not_mark_a_finding_recovered():
