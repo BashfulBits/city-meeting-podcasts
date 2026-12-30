@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Record Granicus clips with no file as missing.** `DownloadFile.php` redirects such a clip to the
+  tenant's folder, which was retried as `rate_limited`. The Worker's own 404 no longer counts as
+  proof a file is gone. Stored audio failures are retried once (`AUDIO_HANDLING_REVISION` 8).
+
 \
 - **Fixed: a Karpo execution cancelled before it started never settled.** Cloud Run gives such an
   execution no completion time, so `karpo-tick` read it as `unknown` forever and its model could not
