@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+\
+- **Fixed: a Karpo execution cancelled before it started never settled.** Cloud Run gives such an
+  execution no completion time, so `karpo-tick` read it as `unknown` forever and its model could not
+  launch again. It now settles as cancelled.
+
 - **Karpo shadow sample ended (review/59).** `judging.shadow_anchors` is now empty, so judge runs no
   longer queue packets for Karpo and Cloud Run starts it only for explicitly queued work. Waiting
   shadow packets, which held `judge:anchor` outstanding room, are dropped on later judge passes.
