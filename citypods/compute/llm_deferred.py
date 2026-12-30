@@ -973,6 +973,8 @@ def _record_for(result: JobResult | JobHandle) -> dict[str, Any]:
             record["timeout"] = deferred.timeout
         if deferred.max_tokens_mode is not None:
             record["max_tokens_mode"] = deferred.max_tokens_mode
+        if deferred.typed_inputs is not None:
+            record["typed_inputs"] = dict(deferred.typed_inputs)
     return record
 
 
@@ -1023,6 +1025,9 @@ def _decode_record(data: Any) -> JobResult | JobHandle | None:
                     else None,
                     max_tokens_mode="route_max"
                     if data.get("max_tokens_mode") == "route_max"
+                    else None,
+                    typed_inputs=dict(data["typed_inputs"])
+                    if isinstance(data.get("typed_inputs"), Mapping)
                     else None,
                 )
             structured_output = data.get("structured_output")

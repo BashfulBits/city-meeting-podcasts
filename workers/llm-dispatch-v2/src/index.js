@@ -1487,6 +1487,16 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
       logGemmaAttempt({
         job, route, attemptId, actualStartAt, actualEndAt: Date.now(), failureClass,
       });
+    } else {
+      // Nothing was sent, so no gateway log or attempt log says why. These errors come from
+      // building the request (route config, secret, payload shape) and name no prompt text.
+      console.warn(JSON.stringify({
+        event: "dispatch_prepare_failed",
+        job_id: job.id ?? null,
+        route_id: route.route_id ?? null,
+        purpose: job.purpose ?? null,
+        error: String(err?.message ?? err).slice(0, 200),
+      }));
     }
     if (err?.b2WriteFailed) {
       return {

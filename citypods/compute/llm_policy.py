@@ -91,6 +91,42 @@ class DeferredLLMRequest:
     max_tokens_mode: str | None = None
     # 0 denotes a legacy persisted capsule that predates complete request/policy preservation.
     metadata_version: int = 1
+    # The job inputs, beyond the fields above, that shape the request (``TYPED_INPUT_KEYS``).
+    # Without them a resubmitted judge job was sent as a chat prompt its route cannot take.
+    typed_inputs: Mapping[str, Any] | None = None
+
+
+TYPED_INPUT_KEYS = ("systemone", "karpo", "schema_min_items")
+
+
+def typed_job_inputs(inputs: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The ``inputs`` a deferred capsule must keep to rebuild the same request."""
+    kept = {key: inputs[key] for key in TYPED_INPUT_KEYS if inputs.get(key) is not None}
+    return kept or None
+
+
+def restored_typed_inputs(deferred: DeferredLLMRequest) -> dict[str, Any]:
+    """The typed inputs to put back on a job rebuilt from ``deferred``.
+
+    A capsule written before they were stored still holds a typed judge question set: its one
+    message is the stand-in ``llm._messages`` made, the ``{state, questions}`` object as JSON.
+    """
+    if deferred.typed_inputs is not None:
+        return dict(deferred.typed_inputs)
+    purpose = deferred.policy.purpose
+    if purpose != "judge:anchor" or len(deferred.messages) != 1:
+        return {}
+    try:
+        request = json.loads(deferred.messages[0]["content"])
+    except (KeyError, TypeError, ValueError):
+        return {}
+    if (
+        not isinstance(request, dict)
+        or set(request) != {"state", "questions"}
+        or not isinstance(request["questions"], dict)
+    ):
+        return {}
+    return {"systemone": request}
 
 
 @dataclass(frozen=True)

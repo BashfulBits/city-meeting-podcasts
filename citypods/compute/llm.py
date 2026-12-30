@@ -75,9 +75,11 @@ from citypods.compute.llm_policy import (
     canonical_model,
     estimate_tokens,
     explicit_batch_route,
+    restored_typed_inputs,
     route_output_tokens,
     route_reasoning_controls,
     route_request_params,
+    typed_job_inputs,
 )
 from citypods.compute.llm_scheduler import (
     SelectionResult,
@@ -1808,6 +1810,7 @@ class LiteLLMBackend(Backend):
                 output_token_budget=self._output_token_budget(job),
                 timeout=_job_timeout(job),
                 max_tokens_mode=_job_max_tokens_mode(job),
+                typed_inputs=typed_job_inputs(job.inputs),
             ),
         )
 
@@ -2368,6 +2371,7 @@ class LiteLLMBackend(Backend):
             return None
         messages = [dict(message) for message in deferred.messages]
         inputs: dict[str, Any] = {"messages": messages, "max_tokens": deferred.output_token_budget}
+        inputs.update(restored_typed_inputs(deferred))
         if deferred.timeout is not None:
             inputs["timeout"] = deferred.timeout
         if deferred.max_tokens_mode is not None:
@@ -2600,6 +2604,7 @@ class LiteLLMBackend(Backend):
                         output_token_budget=self._output_token_budget(job),
                         timeout=_job_timeout(job),
                         max_tokens_mode=_job_max_tokens_mode(job),
+                        typed_inputs=typed_job_inputs(job.inputs),
                     ),
                 )
                 telemetry_outcomes.append((job, "client_ingress_closed", reason))
@@ -2801,6 +2806,7 @@ class LiteLLMBackend(Backend):
                         output_token_budget=self._output_token_budget(job),
                         timeout=_job_timeout(job),
                         max_tokens_mode=_job_max_tokens_mode(job),
+                        typed_inputs=typed_job_inputs(job.inputs),
                     ),
                 )
                 telemetry_outcomes.append((job, "deferred", "http_429"))
@@ -2947,6 +2953,7 @@ class LiteLLMBackend(Backend):
                             output_token_budget=self._output_token_budget(job),
                             timeout=_job_timeout(job),
                             max_tokens_mode=_job_max_tokens_mode(job),
+                            typed_inputs=typed_job_inputs(job.inputs),
                         ),
                     )
                     deferred_writes.append((idx, handle))
