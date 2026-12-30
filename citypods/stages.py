@@ -6941,11 +6941,10 @@ PROVIDER_NATIVE_PIPELINE_VERSION = "1"
 # either succeed cleanly or now correctly fail loud, at the cost of also re-diarizing episodes
 # that were already fine.
 #
-# A "3"->"4" bump is planned (review/76 §3) so every episode is re-diarized once and gets its
-# private sidecar. Do NOT make it until the voice-splitting parameters have been tuned against
-# the human-labeled gold set (maintainer, 2026-12-23): bumping earlier re-diarizes with untuned
-# settings.
-DIARIZE_PIPELINE_VERSION = "3"
+# Bumped "3"->"4", 2026-12-30 (review/76 §3): the clustering threshold was tuned against the
+# human-labeled gold set (1.05 -> 0.9), and the bump re-diarizes each episode once on an engine
+# that also keeps the private sidecar (window voiceprints and clustering tree).
+DIARIZE_PIPELINE_VERSION = "4"
 
 # Bumped 1 -> 2: chapter-agenda's model swapped from Mistral Medium to NVIDIA Nemotron 3 Ultra
 # (plus Gemini Flash Lite backups), and finalize_agenda_job now runs the GH#1078 recovery-shadow
@@ -9980,6 +9979,9 @@ class NativeDiarizeStage:
                 stats.reused += 1
                 continue
             adopt = engine_write = None
+            # review/76 §3: off while the in-run engine (sherpa-onnx) cannot write a sidecar; the
+            # stage then only publishes what a pull worker stored.
+            compute_here = bool(config.get("stage_compute_enabled", True))
             private = getattr(ctx, "private_storage", None)
             if private is not None:
                 # review/76 §6.2: when the record already carries a matching engine block from an
@@ -10029,6 +10031,9 @@ class NativeDiarizeStage:
                         adopt=adopt,
                     )
                 )
+                continue
+            if not compute_here:
+                stats.defer("awaiting-engine-artifact", sample=uid)
                 continue
             if recording_seconds <= 0:
                 # An unknown-length episode estimates at 0s, so it "fits" any remaining budget and
@@ -10191,12 +10196,14 @@ class NativeDiarizeStage:
                 )
             except Exception as exc:  # noqa: BLE001 - never lose an episode to a bad artifact
                 print(
-                    f"[enrich] diarize adopt failed uid={candidate.uid}: {exc}; computing instead",
+                    f"[enrich] diarize adopt failed uid={candidate.uid}: {exc}",
                     flush=True,
                 )
                 stats.quality("diarize-adopt-failed")
                 candidate.adopt = None
-                if candidate.recording_seconds <= 0:
+                if not bool((ctx.speaker_config or {}).get("stage_compute_enabled", True)):
+                    stats.defer("engine-artifact-unusable", sample=candidate.uid)
+                elif candidate.recording_seconds <= 0:
                     stats.defer("unknown-duration", sample=candidate.uid)
                 else:
                     remaining.append(candidate)

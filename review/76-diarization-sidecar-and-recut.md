@@ -1,8 +1,8 @@
 # review/76 — Diarization engine artifact, sidecar, and the re-cut operation
 
 **Status: L2 — shared CPU stages, sidecar, engine artifact, snapping, the re-cut command, the private
-storage helper and the stage's adopt-or-compute path are built and tested; the producer (§6.2) is not.** `DIARIZE_PIPELINE_VERSION` stays `"3"` until the
-voice-splitting parameters are tuned (§3).
+storage helper and the stage's adopt-or-compute path are built and tested; the producer (§6.2) is not.** `DIARIZE_PIPELINE_VERSION` is `"4"` with the threshold
+tuned to 0.9 (§3.1).
 The producer that fills the private store (§6.2, a design that replaces the reserved `transcript-diarize`
 work class) is designed here and not built. The private bucket now exists and is verified (§6.0). Evidence for every number quoted below is in
 [review/72](72-tpu-whisper-spot-transcription-plan.md) §11–§13.
@@ -75,17 +75,40 @@ transcript join (§4).
 
 | Name | Value / rule | Why |
 |---|---|---|
-| `DIARIZE_PIPELINE_VERSION` | `"3"` today; bump to **`"4"`** only after tuning (`citypods/stages.py`) | forces one re-diarization so every episode gets a sidecar; part of the engine and published spec hashes |
+| `DIARIZE_PIPELINE_VERSION` | **`"4"`** since 2026-12-30 (`citypods/stages.py`) | forces one re-diarization so every episode gets a sidecar; part of the engine and published spec hashes |
 | diarization embedding version | `embedding_version()` = `nemo-titanet-small/fe-<hash of the front-end parameters>` | names the voiceprint geometry; a front-end change changes it, so incompatible vectors cannot mix silently |
 | front end (`FRONT_END`) | 80 slaney mels to 7,600 Hz, 25 ms periodic Hann / 10 ms, 512-pt FFT, 0.97 pre-emphasis, ln with 1.19e-7 floor, per-feature normalisation with unbiased std, input scale 1.0 | calibrated to cosine ≥ 0.99996 against sherpa's own extractor |
 | `engine` | `sherpa-onnx` (CPU path) or `tpu-jax` | part of the recipe and of `calibration_cell` (`citypods/speakers.py`); naming-admission calibration is per engine, which is acceptable because none exists yet |
 | `model` string | unchanged: `sherpa-onnx/pyannote-segmentation-3.0+nemo-titanet-small` | profiles key on it; numerically compatible voiceprints stay comparable |
 
-**The bump is deferred (maintainer, 2026-12-23).** Do not make it until the splitting parameters have been
-tuned against the human-labeled gold set, so no episode is re-diarized with untuned settings. Until then,
-episodes already diarized at `"3"` stay as they are and get no sidecar. Newly diarized episodes get word-boundary
-snapping (`speakers.snap_turns_to_words`, default on). When the bump is made, the next diarize-stage run
-re-diarizes the pilot (Denton City Council only, `speakers.pilot_bodies`).
+**The bump was made on 2026-12-30, after tuning (§3.1).** `speakers.stage_compute_enabled` is false, so the
+diarize stage does not run `sherpa-onnx` any more: it keeps no window embeddings and so cannot write a
+sidecar. The stage publishes what the `gcp-tpu` worker stored, and defers everything else
+(`awaiting-engine-artifact`). An episode published at `"3"` keeps that output until then. When the GCP
+credit ends, new episodes get no speaker turns until another engine that writes sidecars exists (planned:
+one portable engine for CPU, Kaggle and Modal; Mac mini later).
+
+`speakers.diarize_work_enabled` is true: every hosted episode in every city is queued as
+`transcript-diarize` work (maintainer, 2026-12-29). Publishing is still limited to `pilot_bodies`.
+
+### 3.1 Threshold tuning (2026-12-30)
+
+31 human-labeled clips (30 of 4.5 min, 1 of 8 min; 126 min of speech, 556 speaker changes), `sherpa-onnx`
+on a laptop. "Wrong speaker" is the share of speech attributed to the wrong person after the best one-to-one
+mapping.
+
+| threshold | 0.6 | 0.7 | 0.8 | **0.9** | 1.0 | 1.05 (old) | 1.1 | 1.2 |
+|---|---|---|---|---|---|---|---|---|
+| wrong speaker | 8.7% | 6.2% | 4.9% | **5.0%** | 9.3% | 13.5% | 22.6% | 36.5% |
+
+At 0.9 against 1.05, 28 clips were better and 3 worse (bootstrap 95% range of the improvement: 4.6 to 12.2
+points). 0.8 and 0.9 are not separable; 0.9 has the closer speaker count (+0.5 per clip, against +1.9). The
+window step stays 0.3: at 0.9, step 0.1 scored 4.1% but was better on 14 clips and worse on 14 (95% range
+3.5 points better to 0.9 worse), and step 0.5 scored 8.1%. A re-cut can change the threshold later but not
+the step.
+
+**Not settled:** the clips were clustered on their own, while a real meeting is clustered whole, which can
+move the best threshold; only one long clip was labeled (12.0% at 0.9, 18.7% at 1.05).
 
 ## 4. The transcript join and snapping
 

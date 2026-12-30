@@ -1031,6 +1031,13 @@ defaults:
 # canonical state, never rendered into public Pages output.
 speakers:
   enabled: true
+  # review/76 §6.2: queue every hosted episode, in every city, as `transcript-diarize` work for the
+  # gcp-tpu worker (voiceprints and clustering trees go to the private bucket only). Publishing
+  # speaker turns is still limited to `pilot_bodies`.
+  diarize_work_enabled: true
+  # The diarize stage (sherpa-onnx) keeps no window embeddings, so it cannot write the sidecar.
+  # While false it only publishes what a pull worker stored (review/76 §3).
+  stage_compute_enabled: false
   pilot_bodies:
     - city: denton-tx
       body: "City Council"

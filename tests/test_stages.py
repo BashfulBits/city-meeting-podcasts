@@ -3861,3 +3861,51 @@ def test_diarize_defers_a_meeting_larger_than_the_whole_memory_ceiling(capsys):
     assert [c.uid for c in kept] == ["large"]
     assert stats.defer_reasons == {"exceeds-memory-ceiling": 1}
     assert "::warning title=Diarization skipped" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("private_store", [True, False])
+def test_native_diarize_never_computes_when_stage_compute_is_off(
+    tmp_path, monkeypatch, private_store
+):
+    import citypods.diarize as diarize_mod
+
+    city = _pilot_city()
+    ctx = _private_ctx(tmp_path)
+    ctx.speaker_config["stage_compute_enabled"] = False
+    if not private_store:
+        ctx.private_storage = None
+    ep = _diarize_episode(ctx, tmp_path, "waiting", seconds=120.0)
+
+    def _must_not_compute(*_a, **_k):
+        raise AssertionError("the stage must wait for a pull worker")
+
+    monkeypatch.setattr(diarize_mod, "run_diarize_job", _must_not_compute)
+    stats = NativeDiarizeStage().process(FakeProvider(), city, [ep], ctx)
+
+    assert stats.ran == 0
+    assert not stats.errors
+    assert ep.speakers_key is None
+
+
+def test_native_diarize_still_adopts_when_stage_compute_is_off(tmp_path, monkeypatch):
+    import citypods.stages as stages_mod
+
+    city = _pilot_city()
+    ctx = _private_ctx(tmp_path)
+    ctx.speaker_config["stage_compute_enabled"] = False
+    ep = _diarize_episode(ctx, tmp_path, "adopt-only", seconds=120.0)
+    _stored_engine_artifact(ctx, city, ep)
+    _stub_diarize_io(monkeypatch, tmp_path)
+
+    stats = NativeDiarizeStage().process(FakeProvider(), city, [ep], ctx)
+
+    assert stats.ran == 1
+    assert ep.speakers_pipeline_version == stages_mod.DIARIZE_PIPELINE_VERSION
+
+
+def test_repo_config_keeps_the_sherpa_stage_from_computing():
+    from citypods.config import load_site_config
+
+    speakers = load_site_config("config/site_config.yml")["speakers"]
+    assert speakers["diarize_work_enabled"] is True
+    assert speakers["stage_compute_enabled"] is False
