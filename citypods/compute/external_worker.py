@@ -179,6 +179,17 @@ _INTERNAL_SKIP_ALLOWANCE_FACTOR = 4
 # has ample headroom to survive the wait for the next flush without an extra renew.
 _TRANSCRIPT_BATCH_MAX_ITEMS = 5
 _TRANSCRIPT_BATCH_MAX_SECONDS = 1800.0
+# Large record fields never read when inspecting candidates for admission/duration/backoff.
+_SELECTION_UNUSED_FIELDS = frozenset(
+    {
+        "judging",
+        "generated_agenda_candidates",
+        "llm_tag_candidates",
+        "tags_llm_call_attempts",
+        "tags",
+        "generated_chapters",
+    }
+)
 
 
 def _lease_pipeline_version(work_class: str) -> str:
@@ -740,6 +751,10 @@ class ExternalTranscribeWorker:
         # Claims whose transcript record push has landed, awaiting their `done` settle. Drained
         # after the run's budget settlement (see ``_settle_claims_done``).
         self._pending_lease_settles: list[tuple[str, str]] = []
+        # Read-only per-source cache of trimmed records used during candidate selection/admission
+        # so multi-hundred-MB episodes.json files are not re-parsed on every skipped item. Cleared
+        # on save and at the end of run(); never returned to writers.
+        self._selection_records_cache: dict[str, dict[str, dict]] = {}
 
     def _budget_policy(self, work_class: str | None = None):
         return backend_policy(
@@ -762,7 +777,7 @@ class ExternalTranscribeWorker:
             hours = item.duration_hours
         if not isinstance(hours, (int, float)) or hours <= 0:
             try:
-                _city, ep, _records = self._episode_for(item)
+                _city, ep = self._selection_episode_for(item)
             except KeyError:
                 return 0.0
             hours, _source = episode_duration_hours(ep)
@@ -1004,55 +1019,59 @@ class ExternalTranscribeWorker:
                     f"flush failed: {exc}",
                     flush=True,
                 )
-            if settled_claims:
-                run_finished_at = datetime.now(UTC)
-                run_elapsed_seconds = max(0.0, time.monotonic() - run_started)
-                actual_spend_dollars, actual_runtime_seconds, spend_source = (
-                    self._provider_actual_spend(
-                        run_started_at=run_started_at,
-                        run_finished_at=run_finished_at,
-                        run_elapsed_seconds=run_elapsed_seconds,
-                    )
-                )
-                total_claim_runtime = sum(
-                    claim.actual_runtime_seconds
-                    for claim in settled_claims
-                    if claim.actual_runtime_seconds > 0
-                )
-                for claim in settled_claims:
-                    actual_dollars = None
-                    if (
-                        isinstance(actual_spend_dollars, (int, float))
-                        and actual_spend_dollars >= 0
-                        and total_claim_runtime > 0
-                    ):
-                        actual_dollars = actual_spend_dollars * (
-                            claim.actual_runtime_seconds / total_claim_runtime
+            try:
+                if settled_claims:
+                    run_finished_at = datetime.now(UTC)
+                    run_elapsed_seconds = max(0.0, time.monotonic() - run_started)
+                    actual_spend_dollars, actual_runtime_seconds, spend_source = (
+                        self._provider_actual_spend(
+                            run_started_at=run_started_at,
+                            run_finished_at=run_finished_at,
+                            run_elapsed_seconds=run_elapsed_seconds,
                         )
-                    else:
-                        actual_dollars = (
-                            claim.actual_runtime_seconds
-                            * self._estimated_dollars_per_runtime_second()
-                        )
-                    settle_reservation(
-                        self.storage,
-                        claim.owner,
-                        self.config.backend,
-                        actual=actual_dollars,
-                        cycle=summary.budget_cycle_key,
-                        estimate_key=self._runtime_estimate_key(claim.item, claim.metadata),
-                        audio_seconds=self._audio_seconds(claim.item, claim.metadata),
-                        actual_runtime_seconds=claim.actual_runtime_seconds,
-                        estimated_runtime_seconds=claim.estimated_runtime_seconds,
                     )
-                summary.actual_spend_dollars = actual_spend_dollars
-                summary.actual_runtime_seconds = actual_runtime_seconds
-                summary.spend_source = spend_source
-            # Last: records are durable and the budget is settled, so the lease can carry `done`
-            # without stranding a reservation the reaper can no longer see (above).
-            self._settle_claims_done()
-            worker_tracker.record("worker-finish")
-            summary.update_resource_peaks(worker_tracker)
+                    total_claim_runtime = sum(
+                        claim.actual_runtime_seconds
+                        for claim in settled_claims
+                        if claim.actual_runtime_seconds > 0
+                    )
+                    for claim in settled_claims:
+                        actual_dollars = None
+                        if (
+                            isinstance(actual_spend_dollars, (int, float))
+                            and actual_spend_dollars >= 0
+                            and total_claim_runtime > 0
+                        ):
+                            actual_dollars = actual_spend_dollars * (
+                                claim.actual_runtime_seconds / total_claim_runtime
+                            )
+                        else:
+                            actual_dollars = (
+                                claim.actual_runtime_seconds
+                                * self._estimated_dollars_per_runtime_second()
+                            )
+                        settle_reservation(
+                            self.storage,
+                            claim.owner,
+                            self.config.backend,
+                            actual=actual_dollars,
+                            cycle=summary.budget_cycle_key,
+                            estimate_key=self._runtime_estimate_key(claim.item, claim.metadata),
+                            audio_seconds=self._audio_seconds(claim.item, claim.metadata),
+                            actual_runtime_seconds=claim.actual_runtime_seconds,
+                            estimated_runtime_seconds=claim.estimated_runtime_seconds,
+                        )
+                    summary.actual_spend_dollars = actual_spend_dollars
+                    summary.actual_runtime_seconds = actual_runtime_seconds
+                    summary.spend_source = spend_source
+                # Last: records are durable and the budget is settled, so the lease can carry `done`
+                # without stranding a reservation the reaper can no longer see (above).
+                self._settle_claims_done()
+                worker_tracker.record("worker-finish")
+                summary.update_resource_peaks(worker_tracker)
+            finally:
+                # Clear after settlement so _audio_seconds() cannot repopulate a stale cache.
+                self._clear_selection_cache()
 
     def _run_with_retry(self, item: WorkItem, tracker: ResourceTracker, *, owner: str) -> bool:
         """Returns True if the item was *adopted* (artifacts already present) rather than
@@ -1654,6 +1673,17 @@ class ExternalTranscribeWorker:
 
     def _save_queued_records(self, source_key: str, records: dict) -> None:
         save_records(self.state_dir, source_key, records)
+        self._invalidate_selection_cache(source_key)
+
+    def _invalidate_selection_cache(self, source_key: str) -> None:
+        cache = getattr(self, "_selection_records_cache", None)
+        if cache is not None:
+            cache.pop(source_key, None)
+
+    def _clear_selection_cache(self) -> None:
+        cache = getattr(self, "_selection_records_cache", None)
+        if cache is not None:
+            cache.clear()
 
     def _batch_max_items(self) -> int:
         return _TRANSCRIPT_BATCH_MAX_ITEMS
@@ -1665,6 +1695,37 @@ class ExternalTranscribeWorker:
         if rec is None:
             raise KeyError(f"missing record {item.source_key}/{item.episode_uid}")
         return city, record_to_episode(rec), records
+
+    def _selection_episode_for(self, item: WorkItem) -> tuple[City, Episode]:
+        """Read-only episode lookup backed by a per-source trimmed record cache.
+
+        Respects subclasses or test instances that override ``_episode_for``.
+        """
+        if (
+            "_episode_for" in self.__dict__
+            or type(self)._episode_for is not ExternalTranscribeWorker._episode_for
+        ):
+            city, ep, _records = self._episode_for(item)
+            return city, ep
+        city = self._city_for(item)
+        cache = getattr(self, "_selection_records_cache", None)
+        if cache is None:
+            cache = {}
+            self._selection_records_cache = cache
+        cached = cache.get(item.source_key)
+        if cached is None:
+            records = self._load_source_records(item.source_key)
+            cached = {
+                uid: {k: v for k, v in rec.items() if k not in _SELECTION_UNUSED_FIELDS}
+                if isinstance(rec, dict)
+                else rec
+                for uid, rec in records.items()
+            }
+            cache[item.source_key] = cached
+        rec = cached.get(item.episode_uid)
+        if rec is None:
+            raise KeyError(f"missing record {item.source_key}/{item.episode_uid}")
+        return city, record_to_episode(rec)
 
     def _estimate_gpu_seconds(self, item: WorkItem) -> float:
         estimated_dollars, _estimated_runtime_seconds = self._estimate_reservation_dollars(item)
@@ -1771,7 +1832,7 @@ class ExternalTranscribeWorker:
 
     def _telemetry_metadata(self, item: WorkItem) -> dict[str, Any]:
         try:
-            city, ep, _records = self._episode_for(item)
+            city, ep = self._selection_episode_for(item)
         except KeyError:
             return {
                 "duration_hours": float(item.duration_hours or 0.0),
@@ -1904,15 +1965,18 @@ class ExternalTranscribeWorker:
     ) -> None:
         records[item.episode_uid] = episode_to_record(ep)
         save_records(self.state_dir, item.source_key, records)
-        pushed = push_records_merged(
-            self.storage,
-            self.state_dir,
-            [item.source_key],
-            protected_blocks=protected_blocks_for_lane(self._record_lane),
-            lane=self._record_lane,
-            owned_uids={item.source_key: frozenset({item.episode_uid})},
-            raise_on_transient=True,
-        )
+        try:
+            pushed = push_records_merged(
+                self.storage,
+                self.state_dir,
+                [item.source_key],
+                protected_blocks=protected_blocks_for_lane(self._record_lane),
+                lane=self._record_lane,
+                owned_uids={item.source_key: frozenset({item.episode_uid})},
+                raise_on_transient=True,
+            )
+        finally:
+            self._invalidate_selection_cache(item.source_key)
         if pushed != 1 and unsaved_record_sources(self.state_dir, [item.source_key]):
             raise TransientStateSyncError(
                 f"failed to push owned transcript record for {item.source_key}/{ref_uid}"
@@ -1970,6 +2034,8 @@ class ExternalTranscribeWorker:
                 raise_on_transient=raise_on_transient,
             )
         finally:
+            for source_key in source_keys:
+                self._invalidate_selection_cache(source_key)
             elapsed = time.monotonic() - started
             print(
                 f"[{self.config.backend}-worker] transcript-batch-flush "

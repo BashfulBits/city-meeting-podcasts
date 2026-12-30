@@ -852,6 +852,45 @@ def test_telemetry_metadata_ignores_stale_silent_availability_fingerprint(tmp_pa
     assert meta["media_availability_state"] is None
 
 
+def test_selection_episode_for_caches_trimmed_records_without_mutating_source(tmp_path):
+    worker = _loop_worker(tmp_path, ["a", "b"])
+    source = {
+        "a": {
+            "uid": "a",
+            "guid": "a",
+            "title": "A",
+            "judging": {"huge": 1},
+            "tags": ["x"],
+            "generated_chapters": [{"t": 0}],
+        },
+        "b": {"uid": "b", "guid": "b", "title": "B", "llm_tag_candidates": [1, 2, 3]},
+    }
+    loads = []
+
+    def load(source_key):
+        loads.append(source_key)
+        return source
+
+    worker._load_source_records = load
+    worker._city_for = lambda _item: SimpleNamespace(asr_model="m", asr_compute_type="int8")
+
+    _city_a, ep_a = worker._selection_episode_for(_queued("a"))
+    _city_b, ep_b = worker._selection_episode_for(_queued("b"))
+
+    assert loads == ["src"]
+    assert ep_a.uid == "a" and ep_b.uid == "b"
+    # Cached copy is trimmed, original dict is untouched.
+    cached = worker._selection_records_cache["src"]
+    assert "judging" not in cached["a"] and "tags" not in cached["a"]
+    assert "generated_chapters" not in cached["a"]
+    assert "llm_tag_candidates" not in cached["b"]
+    assert "judging" in source["a"] and "tags" in source["a"]
+
+    # Saving invalidates the cache for that source so writers never leave stale selection data.
+    worker._save_queued_records("src", source)
+    assert "src" not in worker._selection_records_cache
+
+
 def test_decode_error_classifier_unwraps_local_inference_worker_error():
     # ProcessLocalBackend (the killable local-subprocess ASR backend used on GitHub Actions)
     # can't cross the process boundary with the worker's original exception object — it
