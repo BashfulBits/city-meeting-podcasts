@@ -57,7 +57,8 @@ jobs:
           cache: pip
 
       - name: Install
-        run: pip install -e . -c constraints/prod.txt
+        # ``storage`` for the budget report's read of the packet record.
+        run: pip install -e ".[storage]" -c constraints/prod.txt
 
       - name: Build report
         id: report
