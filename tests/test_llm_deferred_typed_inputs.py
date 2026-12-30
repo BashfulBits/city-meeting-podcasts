@@ -1,11 +1,17 @@
 """A deferred judge packet is rebuilt as the request it was, not as a chat prompt."""
 
 import json
+from unittest.mock import MagicMock
 
 import pytest
 
 from citypods.compute.base import InferenceJob, JobHandle
-from citypods.compute.llm import LiteLLMBackend, _job_schema, _messages
+from citypods.compute.llm import (
+    LiteLLMBackend,
+    LLMBackendConfig,
+    _job_schema,
+    _messages,
+)
 from citypods.compute.llm_deferred import look_up_deferred, write_deferred
 from citypods.compute.llm_policy import (
     DeferredLLMRequest,
@@ -94,3 +100,32 @@ def test_rebuilt_job_keeps_its_list_minimums():
     schema = _job_schema(_job_from_deferred_handle(_handle(capsule)), Reply)
 
     assert schema["properties"]["checks"]["minItems"] == 3
+
+
+def test_a_packet_the_worker_refused_to_ingest_is_resubmitted_as_the_same_request():
+    """2026-12-30: 160 anchor packets refused by the ingress reservation came back as chat."""
+    storage = MemStorage()
+
+    def post(url, json=None, headers=None, timeout=None):
+        rejected = [
+            {"id": j["id"], "reason": "ingress_write_budget_reserved"} for j in json["jobs"]
+        ]
+        return MagicMock(status_code=200, json=lambda: {"accepted": [], "rejected": rejected})
+
+    session = MagicMock()
+    session.post.side_effect = post
+    backend = LiteLLMBackend(
+        LLMBackendConfig(dispatch_v2_url="https://w.example"),
+        http_session=session,
+        storage=storage,
+    )
+    job = InferenceJob(
+        task="judge",
+        inputs={"systemone": SYSTEMONE, "llm_policy": ANCHOR, "max_tokens": 1},
+        recipe_hash="typed",
+    )
+    backend.enqueue_batch([job])
+
+    rebuilt = _job_from_deferred_handle(look_up_deferred(storage, "typed"))
+
+    assert rebuilt.inputs["systemone"] == SYSTEMONE
