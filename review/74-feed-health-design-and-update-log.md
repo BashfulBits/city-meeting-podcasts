@@ -504,12 +504,28 @@ in that day's entry below.
 
 | Added | Follow-on | How to check | Done when |
 |---|---|---|---|
-| 2026-12-30 | Confirm #3836 records the absent archive files as `missing`: 12 San Antonio (source `9a896aa4d045`) and 8 Fort Worth (`6540eef2dc2e`) recordings | After it merges and an Audio run finishes, read `audio` and `media_availability` for those records, and search the run log for `source media probe` | All 20 are `missing`; delete the row. A `verdict=unknown` line shows which route still hides the answer |
 | 2026-12-30 | Confirm the Actions cache stays under its cap once #3837 merges | A day after the merge, `gh api repos/BashfulBits/city-meeting-podcasts/actions/cache/usage`, and check that scheduled `prune-state-cache.yml` runs succeed | Usage is under 10 GB |
 
 **Decided 2026-12-29: no report goes to Austin** about its 37 broken 2008–09 video pages (ids
 45360–45396 on `austintx.new.swagit.com`). Instead #3817 adds an on-demand record of what is
 missing anywhere (§6, `availability-report.yml`).
+
+### 2026-12-30, evening: the absent archive files are recorded as missing
+
+Production proof for the follow-on: all 20 recordings are `missing` in their record stores.
+
+| Recordings | What fixed it | Run that showed it |
+|---|---|---|
+| 12 San Antonio | #3836: the Worker relays the archive's `AccessDenied` | 52803452321 (`verdict=gone direct=403 worker=403`) |
+| 8 Fort Worth | #3852: `DownloadFile.php` redirects to `/fortworthgov/`, which names no file | 52836314597 (`the archive URL names no file`) |
+
+#3852 also stops the Worker's own 404 (a tenant it does not relay) reading as `gone`.
+
+Two other Fort Worth recordings (`3cedc58365d9409b`, `7a83c20463e77098`) still read `rate_limited`.
+Their files download through the Worker but have no `moov` atom, so they are damaged, not missing
+or throttled. The code is misleading; they are old enough to be settled, so no ticket depends on it.
+
+Check `media_availability.state` on a record for the verdict.
 
 ### 2026-12-30, after the merges: classification stalls closed
 
@@ -949,5 +965,6 @@ Rules for entries:
 | 2026-12-28 | The remedy waits on 4 classification batches at once | `remedy_unexpected_bodies` | this PR | Run 52015876224: batches ran serially, two hit the 10 minute wait, and batches 15 to 24 failed on the shared 30 minute deadline without being tried |
 | 2026-12-28 | The build-state cache key changes every six hours, not every run | `deploy`, `search`, `asr-bench` | this PR | About 20 deploys a day each saved 1.7 GB, keeping the 10 GB cache full and evicting small entries. The bucket stays the source of truth; an older warm start only downloads more |
 | 2026-12-28 | Embedded-chapter tag reads run 10 at a time, and the audit prints phase timings | Audit run | this PR | The root cause of the long run: about 18,000 recordings, one or two serial B2 reads each (390 ms serial, 29 ms with 16 in parallel, measured). Corrects the 12-26 rows: neither the shared listing fetch nor parsing once shortened CI (99 min on 12-27) |
-| 2026-12-30 | A 403 from Granicus's archive that does not show `AccessDenied` is asked again through the Granicus Worker | `probe_source_media`, source cache, silence planner, `AUDIO_HANDLING_REVISION` 7 | #3836 (open) | Absent archive files can settle as `missing` from GitHub runners. Stored failures retry once; hosted audio is not re-encoded |
-| 2026-12-30 | The cache prune also removes superseded CodeQL overlay databases | `prune-state-cache.yml` | #3837 (open) | No feed-health finding changes |
+| 2026-12-30 | A 403 from Granicus's archive that does not show `AccessDenied` is asked again through the Granicus Worker | `probe_source_media`, source cache, silence planner, `AUDIO_HANDLING_REVISION` 7 | #3836 | Absent archive files can settle as `missing` from GitHub runners. Stored failures retry once; hosted audio is not re-encoded |
+| 2026-12-30 | The cache prune also removes superseded CodeQL overlay databases | `prune-state-cache.yml` | #3837 | No feed-health finding changes |
+| 2026-12-30 | An archive URL that names no file is `gone`; the Worker's own 404 is not | `probe_source_media`, `AUDIO_HANDLING_REVISION` 8 | #3852 | Fort Worth clips with no file settle as `missing`. Stored failures retry once; hosted audio is not re-encoded |
