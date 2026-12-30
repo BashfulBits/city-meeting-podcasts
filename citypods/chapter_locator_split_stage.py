@@ -254,6 +254,8 @@ class SplitMerge:
     merge_error: str | None = None
     conflicts: tuple[dict[str, Any], ...] = ()
     empty_parts: tuple[int, ...] = ()
+    # Accepted anchors per part, in part order (review/78 §10.3).
+    part_counts: tuple[int, ...] = ()
 
 
 def verify_empty_split_part_job(
@@ -411,6 +413,7 @@ def merge_split_parts(
     validated = []
     invalid: list[int] = []
     empty: list[int] = []
+    counts: list[int] = []
     for index, (window, result) in enumerate(zip(plan.windows, results, strict=True)):
         try:
             validation = validate_locator_response_partial(
@@ -420,16 +423,22 @@ def merge_split_parts(
             )
         except ValueError:
             invalid.append(index)
+            counts.append(0)
             continue
+        counts.append(len(validation.anchors))
         if not validation.anchors:
             empty.append(index)
         validated.append((window, validation.anchors))
     if invalid:
-        return SplitMerge(invalid_parts=tuple(invalid), empty_parts=tuple(empty))
+        return SplitMerge(
+            invalid_parts=tuple(invalid), empty_parts=tuple(empty), part_counts=tuple(counts)
+        )
     try:
         merged = merge_part_anchors(validated, agenda_item_count=agenda_item_count, units=units)
     except ValueError as exc:
-        return SplitMerge(merge_error=str(exc)[:300], empty_parts=tuple(empty))
+        return SplitMerge(
+            merge_error=str(exc)[:300], empty_parts=tuple(empty), part_counts=tuple(counts)
+        )
     conflicts = tuple(
         {
             "item": c.agenda_item_index,
@@ -452,6 +461,7 @@ def merge_split_parts(
         ),
         conflicts=conflicts,
         empty_parts=tuple(empty),
+        part_counts=tuple(counts),
     )
 
 

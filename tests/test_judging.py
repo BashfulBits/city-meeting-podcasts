@@ -4208,3 +4208,16 @@ def test_a_refused_single_question_moves_to_the_next_anchor(left_a_marker):
 
     assert {packet.judge_model for packet in anchor_packets()} == {DECIDER}
     assert again.counts["items_submitted"] > 0
+
+
+def test_collecting_answers_records_the_accepted_count_per_packet():
+    dispatch = FakeDispatch()
+    ep = _episode()
+    taken: list = []
+    ctx = _ctx(dispatch, record_valid=lambda valid: taken.extend(valid.rows()))
+    runner.run([ep], ctx)
+    assert taken == []  # nothing has been answered yet
+    dispatch.answer(anchor_p=0.9)
+    runner.run([ep], ctx)
+    assert sum(sum(row["parts"].values()) for row in taken) == 4
+    assert {row["recipe_hash"] for row in taken} <= set(dispatch.records)

@@ -3,8 +3,15 @@
 One payload-free row per settled dispatch job: what was packed, and how the Worker finished it. No
 prompts, replies or credentials. Rows from one poll are written as one object under
 ``llm_packing/<utc day>/``; the same job may be observed twice, so readers de-duplicate by
-``job_id``. The prefix sits outside ``state/`` on purpose: the durable-state sync reaps any
-``state/`` object a full run has no local copy of.
+``job_id``.
+
+A row with no ``kind`` is such an outcome row. A ``valid`` row (§10.3) is written later by the
+producer and says how many of a recipe's items it accepted; readers take the union of ``parts``
+per ``recipe_hash``, the later value winning, so a result collected over several passes adds up and
+a replay does not count twice.
+
+The prefix sits outside ``state/`` on purpose: the durable-state sync reaps any ``state/`` object a
+full run has no local copy of.
 
 Writing a row is never worth failing a run over, so every storage error here is logged and dropped.
 """
@@ -76,6 +83,44 @@ def outcome_row(
         "input_tokens": usage.get("prompt_tokens"),
         "output_tokens": usage.get("completion_tokens"),
     }
+
+
+class ValidItems:
+    """One pass's accepted-item counts, written as one object (review/78 §10.3).
+
+    ``part`` names the slice of a recipe the caller finished: a judge's question id, or the episode
+    of a title or locator result. Counts and ids only, never a title or a reply.
+    """
+
+    def __init__(self) -> None:
+        self._parts: dict[str, dict[str, int]] = {}
+        self._abstained: dict[str, dict[str, int]] = {}
+
+    def add(self, recipe_hash: str, part: str, valid: int, *, abstained: int = 0) -> None:
+        if not recipe_hash:
+            return
+        parts = self._parts.setdefault(recipe_hash, {})
+        parts[part] = max(parts.get(part, 0), valid)
+        if abstained:
+            self._abstained.setdefault(recipe_hash, {})[part] = abstained
+
+    def rows(self, *, now: datetime | None = None) -> list[dict[str, Any]]:
+        at = (now or datetime.now(UTC)).isoformat()
+        return [
+            {
+                "kind": "valid",
+                "at": at,
+                "recipe_hash": recipe,
+                "parts": parts,
+                "abstained": self._abstained.get(recipe, {}),
+            }
+            for recipe, parts in self._parts.items()
+        ]
+
+    def write(self, storage: Any) -> None:
+        """Write what was counted and start over. Failures are logged, never raised."""
+        write_rows(storage, self.rows())
+        self._parts, self._abstained = {}, {}
 
 
 def write_rows(storage: Any, rows: Sequence[Mapping[str, Any]]) -> None:

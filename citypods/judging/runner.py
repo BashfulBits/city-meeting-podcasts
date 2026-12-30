@@ -30,6 +30,7 @@ from typing import Any
 from citypods.compute.base import JobHandle, JobResult
 from citypods.compute.llm import LLMRetryBlockedError
 from citypods.compute.llm_lanes import LaneConfig
+from citypods.compute.llm_packing import ValidItems
 from citypods.compute.llm_policy import ROUTE_CANDIDATES, canonical_model
 from citypods.compute.llm_submission_telemetry import record as record_submission_telemetry
 from citypods.compute.oversize_report import record_oversize
@@ -137,6 +138,8 @@ class JudgingContext:
     needs_split: Callable[[str], bool] = lambda _recipe: False
     # True when the provider's content filter refused a packet's job.
     content_refused: Callable[[str], bool] = lambda _recipe: False
+    # Takes a pass's accepted-answer counts for the packet record (review/78 §10.3).
+    record_valid: Callable[[ValidItems], None] = lambda _valid: None
     all_tiers_sample_rate: float = 0.05
     stop: Callable[[], bool] | None = None
     # purpose -> packets left this run. Shared across every source the run visits (the stage passes
@@ -699,6 +702,7 @@ def _collect(
     packet_sizes = {recipe: len(qids) for recipe, qids in packet_items.items()}
     split: dict[str, bool | None] = {}
     refused: dict[str, bool | None] = {}
+    valid = ValidItems()
     for subject in collected:
         for marker in ledger.pending(subject):
             recipe = str(marker.get("recipe_hash") or "")
@@ -811,6 +815,8 @@ def _collect(
             if not rows:
                 stats.counts["answer_missing"] += 1
             _record(packet, rows, stats)
+            valid.add(recipe, item.asked_qid, 1 if rows else 0)
+    ctx.record_valid(valid)
     stats.counts["quote_check_unique_episodes"] += len(read)
     _count_superseded_outstanding(subjects, ctx, stats, outputs)
 

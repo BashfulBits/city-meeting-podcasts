@@ -101,6 +101,7 @@ from citypods.chapters import (
     served_chapters_plan_is_stale,
 )
 from citypods.compute import DispatchCoordinator, InferenceJob
+from citypods.compute.llm_packing import ValidItems
 from citypods.compute.llm_work import LLMWorkTracker
 from citypods.compute.local import LocalBackend
 from citypods.compute.oversize_report import record_oversize
@@ -2836,6 +2837,7 @@ class JudgeStage(LLMProducerStage):
             submit=submit,
             needs_split=lambda recipe: needs_split(storage, recipe),
             content_refused=lambda recipe: content_refused(storage, recipe),
+            record_valid=lambda valid: valid.write(storage),
             all_tiers_sample_rate=float(config.get("all_tiers_sample_rate", 0.05)),
             stop=ctx.stop,
             run_caps=ctx.judge_run_caps,
@@ -12568,6 +12570,7 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                     stored_result,
                 )
             )
+        valid = ValidItems()
         for ep, state, group, job, result in applied:
             uid = ep.uid or ep.guid
             work = ctx.llm_work.item("chapter-titles", uid, producer=self.name)
@@ -12628,6 +12631,8 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                     )
             else:
                 accepted, abstained, failed = {}, [], {cid: failure for cid, _ in rows}
+            if isinstance(result, JobResult):
+                valid.add(group["recipe"], uid, len(accepted), abstained=len(abstained))
             # A fallback model may have answered (provider_chapter_titles.job_models). Titles
             # name who wrote them; failures keep the job's model, so the chain still advances.
             answered_by = getattr(result, "model", None)
@@ -12647,6 +12652,7 @@ class ProviderChapterTitlesStage(LLMProducerStage):
             for reason in sorted({r for reasons in failed.values() for r in reasons}):
                 stats.quality(f"rejected:{reason}")
             stats.quality("accepted", len(accepted))
+        valid.write(ctx.storage)
 
         for ep in touched.values():
             _agenda, _chapters, ids = context[id(ep)]
@@ -13160,6 +13166,7 @@ class ChapterBoundaryLocatorStage(LLMProducerStage):
         )
 
         # Pass 3: finalize each episode against its own result, same as the old per-job code.
+        valid = ValidItems()
         for (
             ep,
             uid,
@@ -13205,8 +13212,10 @@ class ChapterBoundaryLocatorStage(LLMProducerStage):
                     transcript_hash=transcript_hash,
                     units=units,
                 )
+                valid.add(job.recipe_hash, uid, len(boundary.anchors))
             except Exception as exc:  # noqa: BLE001 -- one locator failure must not abort the
                 # finalize pass for every other episode
+                valid.add(job.recipe_hash, uid, 0)
                 if work is not None:
                     work.defer("errored")
                 stats.errors.append(
@@ -13340,6 +13349,7 @@ class ChapterBoundaryLocatorStage(LLMProducerStage):
             ep.generated_agenda_candidates.pop("locator_retry_input", None)
             work.consumed()
             stats.ran += 1
+        valid.write(ctx.storage)
         return stats
 
 
@@ -13448,6 +13458,11 @@ def _drive_locator_split(
         agenda_item_count=len(agenda.items),
         units=units,
     )
+    valid = ValidItems()
+    for result, count in zip(outcome.results, merge.part_counts, strict=True):
+        valid.add(result.recipe_hash, uid, count)
+    # Written now: verifying an empty part can leave this function early, for many passes.
+    valid.write(ctx.storage)
     if merge.empty_parts and not merge.invalid_parts:
         verified_empty = raw_agenda.get("locator_split_verified_empty")
         resolution = resolve_empty_split_parts(
@@ -13484,6 +13499,9 @@ def _drive_locator_split(
                 agenda_item_count=len(agenda.items),
                 units=units,
             )
+            for result, count in zip(resolution.results, merge.part_counts, strict=True):
+                valid.add(result.recipe_hash, uid, count)
+    valid.write(ctx.storage)
     if merge.merged is None:
         # A bad part is never "no anchors": discard its stored result so it is re-sent, once. A
         # second failure (or a merge-gate failure) blocks the episode, as an unsplit locator does.

@@ -132,6 +132,19 @@ def _complete_all_parts(storage, ep, ctx, *, answers=None):
     return recipes, ctx2, cache_backend
 
 
+def _part_counts(storage, tmp_path):
+    import json
+
+    counts = {}
+    for key, _modified in storage.list_objects("llm_packing/"):
+        storage.get_file(key, tmp_path / "rows.jsonl")
+        for line in (tmp_path / "rows.jsonl").read_text().splitlines():
+            row = json.loads(line)
+            if row.get("kind") == "valid":
+                counts[row["recipe_hash"]] = sum(row["parts"].values())
+    return counts
+
+
 def _anchor_json(item, unit_id):
     import json
 
@@ -179,6 +192,8 @@ def test_completed_parts_merge_and_finalize_through_the_normal_path(tmp_path, mo
     assert [c["start"] for c in ep.generated_chapters] == [60.0]
     assert stats.ran == 1
     assert ctx2.chapter_locator_dispatches_count == 0  # nothing was sent to a provider
+    counts = _part_counts(storage, tmp_path)
+    assert [counts[recipe] for recipe in recipes] == [1] + [0] * (len(recipes) - 1)
 
 
 def test_invalid_part_is_discarded_once_then_blocks(tmp_path, monkeypatch):
@@ -194,6 +209,7 @@ def test_invalid_part_is_discarded_once_then_blocks(tmp_path, monkeypatch):
     assert look_up_deferred(storage, recipes[0]) is None  # discarded so it is re-sent
     assert look_up_deferred(storage, recipes[1]) is not None  # siblings untouched
     assert ep.generated_agenda_candidates["locator_split_retries"] == 1
+    assert _part_counts(storage, tmp_path)[recipes[0]] == 0
     assert ep.generated_agenda_candidates.get("locator_status") != "completed"
 
 
