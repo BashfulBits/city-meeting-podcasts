@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Recognize missing Granicus recordings from GitHub runners.** A 403 the
+  direct check cannot read is asked again through the Granicus Worker, so they are marked missing
+  instead of retrying as `rate_limited`. Stored audio failures are retried once
+  (`AUDIO_HANDLING_REVISION` 7).
+
 - **Deferred judge packets keep their request shape.** A `judge:anchor` packet deferred by the
   daily ingress cap or a 429 was resubmitted as a chat prompt, which the decision route cannot
   send, so it failed after two tries. The deferred record now stores `systemone`, `karpo` and
