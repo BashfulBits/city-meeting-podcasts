@@ -1,4 +1,4 @@
 ### Added
 
-- Packet record: judges, chapter titles and the locator now record how many answers they
-  accepted per packet (review/78 §10.3, #3768).
+- **Accepted items per packet.** The packet record now holds how many answers judges, chapter
+  titles and the locator accepted (review/78 §10.3, #3768).

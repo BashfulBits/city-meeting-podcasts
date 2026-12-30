@@ -13461,6 +13461,8 @@ def _drive_locator_split(
     valid = ValidItems()
     for result, count in zip(outcome.results, merge.part_counts, strict=True):
         valid.add(result.recipe_hash, uid, count)
+    # Written now: verifying an empty part can leave this function early, for many passes.
+    valid.write(ctx.storage)
     if merge.empty_parts and not merge.invalid_parts:
         verified_empty = raw_agenda.get("locator_split_verified_empty")
         resolution = resolve_empty_split_parts(
