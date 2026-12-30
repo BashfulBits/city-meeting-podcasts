@@ -732,8 +732,9 @@ small arm keeps the token limit: cutting it would turn a large single item into 
 
 A work unit's arm is a hash of the judge model and the meeting, so a later pass or a retry gets the
 same one. Each arm takes a third, not §4.5's 80/10/10: nothing is chosen yet, and equal arms answer
-sooner. Packets are sent in planned order, so run caps do not favor an arm. A rung change submits
-nothing twice: waiting and judged questions are never re-planned, whatever their packet's size.
+sooner. Packets are sent in order of their first item, so no arm is sent ahead as a block; under a
+tight run cap a packet's older items can still go before another arm's newer one. A rung change
+submits nothing twice: waiting and judged questions are never re-planned, whatever their packet's size.
 
 Cost: each arm packs on its own, so a pass can end with up to two more part-filled packets per
 model than today.
@@ -746,8 +747,8 @@ record; `judging.sibling_size_arms` in `config/site_config.yml`, **off**; a "Siz
 
 ### 11.3 Turning it on
 
-Set `enabled: true` after the Phase 1 one-week check (§8.4) and the judge re-measure (§9) pass, and
-once the report shows valid items for `judge:sibling`.
+Set `enabled: true` after the Phase 1 one-week check (§8.4) and the judge re-measure (§9) pass,
+and once the report shows valid items for `judge:sibling`.
 
 ### 11.4 Reading the result
 

@@ -150,8 +150,7 @@ def pack_arms(
 ) -> PackResult:
     """``pack`` with each unit in one of several sizes side by side (review/78 §11).
 
-    Packets come back in the order their first item was planned, so a run cap takes the same work
-    first whatever its arm.
+    Packets come back in the order their first item was planned, so no arm is sent ahead as a block.
     """
     names = sorted(arms)
     groups: dict[str, list[Sequence[Item]]] = {name: [] for name in names}
