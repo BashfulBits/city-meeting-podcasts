@@ -51,7 +51,9 @@ _EMBEDDING_RECIPES: dict[str, dict[str, Any]] = {
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
             "speaker-recongition-models/nemo_en_titanet_small.onnx"
         ),
-        "clustering_threshold": 1.05,
+        # Tuned 2026-12-30 on 31 human-labeled clips (review/76 §3.1): speech credited to the
+        # wrong speaker fell from 13.5% at 1.05 to 5.0%.
+        "clustering_threshold": 0.9,
     },
     "wespeaker-resnet34": {
         "url": (
