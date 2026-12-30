@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Sibling packet size arms (off).** Three item limits can run side by side to learn which gives
+  the most valid answers (review/78 §11, #3769).
+
 - **Budget issue packed-work section.** The daily report job now installs the storage library
   it needs to read the packet record (#3768).
 
