@@ -665,6 +665,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         item === "column:jobs.response_timeout_routes" ||
         item === "column:jobs.busy_ms" ||
         item === "column:jobs.route_turns" ||
+        item === "column:jobs.payload_read_failures" ||
         item === "column:jobs.terminal_diagnostic" ||
         item === "column:jobs.stranded_since" ||
         item === "column:jobs.decision_batch_mode" ||
@@ -703,6 +704,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
         }
         if (readiness.missing.includes("column:jobs.route_turns")) {
           this._ensureColumn("jobs", "route_turns", "TEXT");
+        }
+        if (readiness.missing.includes("column:jobs.payload_read_failures")) {
+          this._ensureColumn("jobs", "payload_read_failures", "INTEGER NOT NULL DEFAULT 0");
         }
         if (readiness.missing.includes("column:jobs.busy_ms")) {
           this._ensureColumn("jobs", "busy_ms", "INTEGER NOT NULL DEFAULT 0");

@@ -3491,6 +3491,17 @@ test("an incomplete active compact queue fails closed on restart", () => {
   assert.equal(sql.exec("SELECT compact_queue_active FROM scheduler WHERE id=1")[0].compact_queue_active, 1);
 });
 
+test("a job column added later does not stop an active packed queue from starting", () => {
+  const env = { MAX_JOBS_PER_UTC_DAY: "100" };
+  const { sql, storage } = makeCoordinator(env);
+  sql.exec("ALTER TABLE jobs DROP COLUMN payload_read_failures");
+  sql.exec("CREATE TABLE IF NOT EXISTS packed_telemetry (shard INTEGER PRIMARY KEY, json TEXT)");
+  sql.exec("UPDATE scheduler SET packed_state_active=1 WHERE id=1");
+  makeCoordinator(env, { sql, storage });
+  const columns = [...sql.exec("PRAGMA table_info(jobs)")].map((row) => row.name);
+  assert.ok(columns.includes("payload_read_failures"));
+});
+
 test("packed provider ledger persists atomically and does not dual-write legacy rows", () => {
   const env = { MAX_JOBS_PER_UTC_DAY: "100" };
   const { coordinator, sql, storage } = makeCoordinator(env);

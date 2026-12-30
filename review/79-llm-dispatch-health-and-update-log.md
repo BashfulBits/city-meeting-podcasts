@@ -318,5 +318,5 @@ measurements.
 - **2026-12-30 (17:30 UTC)** — #3839 and #3840 merged and deployed. Kilo key replaced (row 33). Row
   36 found while checking how row 32's jobs failed.
 - **2026-12-30 (option A)** — #3854: a failure before the send is handled by its cause (row 36).
-  Check after merge: no job fails with `attempts` 0 except `provider_payload_missing` or one whose
-  every route refused the request.
+  Check after merge: no job fails with `attempts` 0 except `provider_payload_missing`,
+  `provider_payload_unreadable` after ten retries, or one whose every route refused the request.
