@@ -85,7 +85,10 @@ jobs:
       # Packet records over 30 days old (review/78 §10.5). Only after the lifecycle step, so a
       # deleted record's version is known to be recoverable.
       - name: Delete old packet records
-        if: steps.lifecycle.outcome == 'success' && github.ref == 'refs/heads/main'
+        # A manual run without apply=true is report-only, here as in the GC step.
+        if: >-
+          steps.lifecycle.outcome == 'success' && github.ref == 'refs/heads/main' &&
+          (github.event_name == 'schedule' || inputs.apply)
         continue-on-error: true
         env:
           B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
