@@ -5718,3 +5718,68 @@ test("a provider counting from completion holds its minute from the end of a suc
   const third = await coordinator.claimDispatchWindow(clock.value, 25);
   assert.equal(third.jobs.length, 1);
 });
+
+/** One job on a two-route model, completed over and over with a result that was never sent. */
+async function completeUnsent(results) {
+  const route = (route_id, provider) => ({
+    route_id, model: "zai/glm-5.3-flash", provider, input_context_limit: 500000,
+    output_context_limit: 8192, rpm: 100, concurrency: 5, free: true,
+  });
+  const { coordinator, sql } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: {
+    routes_by_id: { first: route("first", "pa"), second: route("second", "pb") },
+    model_routes_map: { "zai/glm-5.3-flash": ["first", "second"] },
+    model_aliases: {}, route_model_aliases: {},
+  } });
+  let now = Date.now();
+  await coordinator.enqueueBatch([{
+    id: "j-unsent", idempotency_key: "idem-unsent", request_digest: "d",
+    policy_json: JSON.stringify({ allowed_models: ["zai/glm-5.3-flash"], allow_paid: false }),
+    prompt_family: "judge", input_token_estimate: 100, max_output_token_estimate: 100,
+    payload_key: "payloads/j-unsent/request.json",
+  }]);
+  const seen = [];
+  for (const [outcome, failureClass] of results) {
+    now += 60_000;
+    const plan = await coordinator.claimDispatchWindow(now, 10);
+    const leased = plan.jobs[0];
+    await coordinator.completeBatch(plan.bundle_id, plan.execution_token, [{
+      job_id: "j-unsent", lease_token: leased.lease_token, attempt_id: `a${seen.length}`,
+      planned_at: leased.not_before_at, actual_start_at: null, actual_end_at: now,
+      outcome, provider_status_code: null, failure_class: failureClass,
+    }]);
+    const [job] = sql.exec("SELECT state, terminal_reason FROM jobs WHERE id = 'j-unsent'");
+    seen.push({ route: leased.route_id, state: job.state, reason: job.terminal_reason });
+  }
+  return { seen, sql };
+}
+
+test("a request a route cannot take uses its turn and the job tries the next route", async () => {
+  const unbuildable = ["retryable_error", "request_unbuildable"];
+  const { seen, sql } = await completeUnsent([unbuildable, unbuildable]);
+  assert.deepEqual(seen.map((s) => s.state), ["queued", "failed"]);
+  assert.notEqual(seen[0].route, seen[1].route);
+  assert.equal(seen[1].reason, "provider_request_unbuildable");
+  const blocked = [...sql.exec("SELECT COUNT(*) AS n FROM routes WHERE blocked_until > 0")];
+  assert.equal(blocked[0].n, 0);
+});
+
+test("an unreadable payload is retried ten times before the job fails", async () => {
+  const unreadable = ["retryable_error", "payload_unreadable"];
+  const { seen } = await completeUnsent(Array(11).fill(unreadable));
+  assert.deepEqual(seen.map((s) => s.state), [...Array(10).fill("queued"), "failed"]);
+  assert.equal(seen[10].reason, "provider_payload_unreadable");
+});
+
+test("a route without its key stands down and the job waits", async () => {
+  const unconfigured = ["retryable_error", "route_unavailable"];
+  const { seen, sql } = await completeUnsent([unconfigured, unconfigured]);
+  assert.deepEqual(seen.map((s) => s.state), ["queued", "queued"]);
+  assert.notEqual(seen[0].route, seen[1].route);
+  const [job] = sql.exec("SELECT transient_retry_count AS n FROM jobs WHERE id = 'j-unsent'");
+  assert.equal(job.n, 0);
+});
+
+test("a missing payload fails at once", async () => {
+  const { seen } = await completeUnsent([["terminal_error", "payload_missing"]]);
+  assert.deepEqual([seen[0].state, seen[0].reason], ["failed", "provider_payload_missing"]);
+});

@@ -331,7 +331,7 @@ test("only our own started-request deadline is a provider response timeout", asy
       "an AbortError without our timer firing remains ambiguous");
     delete env.BEATAPI_API_KEY;
     const unstarted = (await call()).result;
-    assert.equal(unstarted.failure_class, "server_error");
+    assert.equal(unstarted.failure_class, "route_unavailable");
     assert.equal(unstarted.actual_start_at, null);
     assert.equal(events.length, 2, "pre-request failures are not provider attempts");
     assert.doesNotMatch(JSON.stringify(events), /PRIVATE_/);

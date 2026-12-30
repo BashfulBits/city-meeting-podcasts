@@ -114,6 +114,11 @@ eligible route is left.
 | Response timeout | after 2, and only once every other eligible route has had a first try |
 | Server error (5xx) | after 3 on that route |
 | Capacity, rate limit, gateway limit, payment, route unavailable | never; the job waits |
+| Before the send: the request cannot be built for this route | after 1 (no route health penalty) |
+| Before the send: the route's key or setting is missing | never; the route stands down and the job waits |
+
+A payload that cannot be read from storage says nothing about any route: the job is retried up to
+ten times. A payload that is missing fails the job at once. (Decided by the maintainer 2026-12-30.)
 
 A content block also splits a packet of more than one item, since one item's words refuse all of
 it. A judge question the anchor still refuses on its own moves to the next independent anchor

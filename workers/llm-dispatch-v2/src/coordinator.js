@@ -172,7 +172,14 @@ const NON_CONSUMING_FAILURE_CLASSES = new Set([
   // A 410 for a retired model: nothing was served.
   "route_unavailable",
   "content_policy_violation",
+  // Failures before the send (nothing reached a provider).
+  "request_unbuildable",
+  "payload_unreadable",
+  "payload_missing",
 ]);
+
+/** Claims that may fail to read a job's payload before the job fails: about ten minutes. */
+const MAX_PAYLOAD_READ_RETRIES = 10;
 
 /**
  * A route's configured numeric limit, or `null` when the route declares none.
@@ -10199,7 +10206,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
           !isInvalidReply && !isRequestDefect &&
           (result.failure_class === "upstream_capacity" || result.failure_class === "gateway_limit" ||
             isUpstreamCapacityFailure || isRouteUnavailable || status === 429 || status === 402);
-        const turnKind = isResponseTimeout ? "timeout"
+        // A request this route cannot take never reaches the provider, but it is still the
+        // route's one try: another route, with another request shape, may take the job.
+        const turnKind = result.failure_class === "request_unbuildable" ? "defect"
+          : isResponseTimeout ? "timeout"
           : isRouteExcluded ? "size"
           : !reachedProvider || isProviderWait || isQuotaRejection ? null
           : isInvalidReply ? "invalid"
@@ -10235,6 +10245,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
         // route, a transport failure): nothing to move on from, so they keep a bounded budget.
         const isUpstreamCapacity = result.failure_class === "upstream_capacity";
         const shouldRetryUnsent =
+          (result.failure_class === "payload_unreadable" &&
+            (job.transient_retry_count || 0) < MAX_PAYLOAD_READ_RETRIES) ||
           (isUpstreamClass &&
             job.transient_retry_count < _retryCeiling(this._maxUpstreamCapacityRetries())) ||
           (isTransientRouteFailure &&
@@ -10358,6 +10370,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
             // Job-local exclusions have a finite route bound, and a capacity refusal is the
             // provider's, not the job's: both preserve the transient budget.
             isRouteExcluded || isQuotaRejection || isResponseTimeout || isUpstreamCapacity ||
+              (isRouteUnavailable && uncountedAttempt) ||
               turnKind === "invalid" || turnKind === "defect"
               ? (job.transient_retry_count || 0) : nextTransientRetryCount,
             JSON.stringify(queueModels),
