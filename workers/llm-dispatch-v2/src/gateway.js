@@ -438,8 +438,14 @@ export async function callAiGateway({
   try {
     upstreamPayload = shape.buildRequest(payload, route, shaping);
   } catch (err) {
-    // Names a route and the missing field, never payload text; the caller logs it.
-    err.buildProblem = String(err.message).slice(0, 200);
+    // Nothing is sent, so no gateway or attempt log would say why the call failed. A builder's
+    // message names the route and the missing field, never payload text.
+    console.warn(JSON.stringify({
+      event: "dispatch_prepare_failed",
+      job_id: metadata?.job_id ?? null,
+      route_id: route.route_id ?? null,
+      error: String(err?.message).slice(0, 200),
+    }));
     throw err;
   }
 

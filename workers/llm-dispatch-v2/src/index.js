@@ -1487,16 +1487,6 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
       logGemmaAttempt({
         job, route, attemptId, actualStartAt, actualEndAt: Date.now(), failureClass,
       });
-    } else {
-      // Nothing was sent, so no gateway log or attempt log says why. Only the request builder's
-      // own message is logged; a missing secret or route config has its own health finding.
-      console.warn(JSON.stringify({
-        event: "dispatch_prepare_failed",
-        job_id: job.id ?? null,
-        route_id: route.route_id ?? null,
-        purpose: job.purpose ?? null,
-        error: err?.buildProblem ?? "failed_before_send",
-      }));
     }
     if (err?.b2WriteFailed) {
       return {
