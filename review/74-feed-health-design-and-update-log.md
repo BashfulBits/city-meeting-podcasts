@@ -505,12 +505,28 @@ in that day's entry below.
 | Added | Follow-on | How to check | Done when |
 |---|---|---|---|
 | 2026-12-30 | Confirm #3836 records the absent archive files as `missing`: 12 San Antonio (source `9a896aa4d045`) and 8 Fort Worth (`6540eef2dc2e`) recordings | After it merges and an Audio run finishes, read `audio` and `media_availability` for those records, and search the run log for `source media probe` | All 20 are `missing`; delete the row. A `verdict=unknown` line shows which route still hides the answer |
-| 2026-12-28 | Find why classification jobs stall. #3760 only stops two stalls from using up the remedy run | Run 52015876224 had two 10-minute `InteractiveTimeout`s. No later remedy run had a label to classify (checked 2026-12-30) | The cause is found, or later classify runs show no timeouts |
 | 2026-12-30 | Confirm the Actions cache stays under its cap once #3837 merges | A day after the merge, `gh api repos/BashfulBits/city-meeting-podcasts/actions/cache/usage`, and check that scheduled `prune-state-cache.yml` runs succeed | Usage is under 10 GB |
 
 **Decided 2026-12-29: no report goes to Austin** about its 37 broken 2008–09 video pages (ids
 45360–45396 on `austintx.new.swagit.com`). Instead #3817 adds an on-demand record of what is
 missing anywhere (§6, `availability-report.yml`).
+
+### 2026-12-30, after the merges: classification stalls closed
+
+"Stalls" were slow jobs, not lost ones. Classification sorts unmatched provider labels into feeds with
+a queued model call per batch of 12, and the run has about 30 minutes for all of them. In the two
+failed runs of 12-26, a job took from about 1.5 to more than 10 minutes, one after another. All five
+batches the next run repeated (including the three that had timed out) returned their stored result
+at once, so those had finished. Why one call takes minutes longer than another is not known: the run
+log holds no per-job timing from the Worker.
+
+Both effects are covered, neither yet seen on a live run: #3760 waits on 4 jobs at once, and
+`remedy-interactive-recovery.yml` (added 12-29) publishes a result that arrives after the wait.
+
+**Rule for any feed-health fix:** it is done when a production run log or the stored records show
+the new behaviour. Until then it stays in "Open follow-ons". A weekly Paseo schedule
+(`citypods-feed-health-followups`, Mondays) runs those checks; the daily `citypods-feed-health`
+schedule triages open tickets.
 
 ### 2026-12-30 (no open ticket; follow-on check)
 
