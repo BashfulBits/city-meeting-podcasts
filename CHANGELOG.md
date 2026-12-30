@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Karpo shadow sample ended (review/59).** `judging.shadow_anchors` is now empty, so judge runs no
+  longer queue packets for Karpo and Cloud Run starts it only for explicitly queued work. Waiting
+  shadow packets, which held `judge:anchor` outstanding room, are dropped on later judge passes.
+  Stored judgments are kept; nothing is re-run. review/59 records the spend and Backblaze B2 review.
+- **Karpo launches once a day.** Each model may start one Cloud Run execution per UTC day
+  (was four). A queue above 256 packets now clears over several days.
+
 - **Diarization version 4, tuned on human labels (review/76 §3).** The clustering threshold drops
   from 1.05 to 0.9: on 31 labeled clips, speech credited to the wrong speaker fell from 13.5% to
   5.0%. `speakers.diarize_work_enabled` is on, so every hosted episode in every city is queued for
