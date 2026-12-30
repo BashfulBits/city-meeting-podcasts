@@ -662,7 +662,7 @@ job. A row with no `kind` is an outcome row.
 
 No IDs, titles or reply text beyond the fields above.
 
-### 10.4 PR 2: the report
+### 10.4 PR 2: the report (built)
 
 `scripts/llm_packing_report.py --day YYYY-MM-DD --days 7 --out DIR`: yesterday (UTC) beside the
 7 days ending then. It de-duplicates by `job_id`, reads route refusals with the budget monitor's
@@ -678,6 +678,11 @@ attempts wasted.
 | **Cannot tell** | The lane has one route, or under 20 jobs on the routes being compared. | Read gateway logs before acting. |
 
 Comparisons need 20 jobs on each side. The thresholds are constants in the script.
+
+As built: a group with more than 10% of its jobs uncounted shows no valid-item figures, and loss
+shares are taken over every item sent, so missing counts cannot read as total loss. The period
+average covers the days a lane ran and was counted. The small-packet rule applies only to the judge
+lanes, which fill packets from a queue; a `/v2/stats` refusal is listed from 5 a day.
 
 | File | Change |
 |---|---|

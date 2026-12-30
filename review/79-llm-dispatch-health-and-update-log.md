@@ -15,7 +15,7 @@ A re-run or a cleared marker without a fix is not a result.
 | Worker health report | What is stuck **now**, and why can it not move? | `GET /v2/stats?health=1`, `scripts/llm_worker_health.py`, issue "LLM dispatch Worker health" (daily 06:17 UTC) | Snapshot only |
 | Budget monitor | Which budgets and request shapes waste calls **over a day**? | `/v2/stats?detail=1&utc_day=…`, `scripts/llm_budget_monitor.py`, issue #3280 | The gateway and Worker counts differ where the Worker aborts a call |
 | AI Gateway logs | What happened on **one call**? | gateway `citypods-dispatch` | Job id and purpose only after #3531 deploys (`cf-aig-metadata`); omits calls the Worker aborts on some providers |
-| Packet outcome record | Did **the work** get done, at what size and cost? | `llm_packing/<utc day>/` in the bucket | No report yet; no valid-item counts yet |
+| Packet outcome record | Did **the work** get done, at what size and cost? | `llm_packing/<utc day>/` in the bucket | `scripts/llm_packing_report.py`; tags are not checked per chapter |
 
 Read them in that order: stuck now, then the day's waste, then single calls. Do not add a fifth
 report or another rolling issue; extend the source that owns the question.
@@ -42,7 +42,10 @@ Worker job id (health, gateway, record), route id (all four), lane, named `purpo
 A Paseo schedule, `citypods-llm-dispatch`, runs at 07:00 America/Chicago, after the health report.
 
 1. Read this log, then the open health and budget issues, live `/v2/stats`, and open PRs.
-2. Rank causes by answers lost per day. Separate code, config, provider and owner-action causes.
+2. Run `/usr/local/bin/citypods-env python3 scripts/llm_packing_report.py` (review/78 §10.4). Work
+   its two lists separately: route health (operational; ask before quota, pause or route changes)
+   and our own prompt, processing and flow. Read gateway logs before acting on "cannot tell".
+   Then rank causes by answers lost per day, separating code, config, provider and owner-action.
 3. Fix the largest ones at the root, with tests, one PR per cause.
 4. Check that earlier fixes worked, with numbers. Reopen any that did not.
    For judge lanes, take the answered share from the outcome record (`answered_items` over `items`,
