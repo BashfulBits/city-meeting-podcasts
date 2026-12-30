@@ -1096,6 +1096,7 @@ def _answer(status, body=b""):
         (_answer(403, b"<title>403 Forbidden</title>"), "unknown"),
         (_answer(206), "ok"),
         (_answer(502), "unknown"),
+        (_answer(404), "unknown"),  # the Worker's own "not found", not the archive's
     ],
 )
 def test_archive_403_is_asked_again_through_the_worker(monkeypatch, relayed, verdict):
@@ -1134,3 +1135,11 @@ def test_other_hosts_are_never_relayed(monkeypatch):
 
     assert probe_source_media("https://other.example/a.mp4", session=session) == "unknown"
     assert session.get.call_count == 1
+
+
+def test_an_archive_url_that_names_no_file_is_gone_without_a_request():
+    session = MagicMock()
+    url = "https://archive-video.granicus.com/fortworthgov/"
+
+    assert probe_source_media(url, session=session) == "gone"
+    session.get.assert_not_called()
