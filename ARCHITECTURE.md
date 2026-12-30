@@ -2108,12 +2108,15 @@ billing export, no safety multiplier). An optional `derived_fp8` manifest path i
 with GCS generation/size preflight and per-tensor SHA-256 verification before GPU copy. The
 `image` job in `decision-batch.yml` rebuilds and redeploys both jobs when the dependency lock or
 worker files change (`scripts/karpo_image.py`), rewriting the deployment pin each job carries. Each
-model may start four executions a UTC day, one at a time, of up to 5,000 questions each. Both
+model may start one execution a UTC day, of up to 5,000 questions and 256 packets. Both
 `us-east4` Karpo L4 jobs run this path with `DECISION_BATCH_KARPO_LIVE_ENABLED=true`.
 The judge stage's `judging.shadow_anchors` (site_config) adds a bounded shadow canary: each judge
 run may send up to N first-tier "supported" tag packets per Karpo model (12 runs a day), re-asking
 what the lane's anchor already judges. Shadow packets record under the Karpo model identity and are
 not in `judge:anchor` models, so they never feed calibration, display or escalation.
+The sample has been empty (`{}`) since 2026-12-30: Karpo runs only when something else queues
+decisions for it. Shadow packets share `judge:anchor`'s outstanding limit, so remove a model's
+entry (not set it to 0) to release the room its waiting packets hold.
 The Worker's retired-lane-model sweep skips these jobs, and a packet blocked by its failure marker
 does not hold a shadow slot. For diagnosis, `decision-batch.yml` action `karpo-inspect` lists one
 model's jobs by state without payloads. The GLiDE pilot, probe and evaluation cloud resources were

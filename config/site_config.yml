@@ -501,13 +501,14 @@ judging:
     # reads thresholds in shadow mode.
     summary: {mode: shadow}
     decision: {mode: shadow}
-  # Karpo shadow canary (review/59, #2995): most packets per judge run sent to each model. The
-  # judge workflow runs 12 times a day, so 2 means at most 24 packets (32 first-tier "supported"
-  # tag items each) a day per model. They re-ask what the lane's anchor already judges, are recorded
-  # under the Karpo model's own identity, and never feed calibration, display or escalation. Remove
-  # a model (or set 0) to stop; queued packets still collect.
-  # Re-enabled 2026-12-06 after the Worker secret DECISION_BATCH_KARPO_LIVE_ENABLED was set.
-  shadow_anchors: {"karpo-9b-fp8": 2, "karpo-12b-fp8": 2}
+  # Karpo shadow canary (review/59, #2995): most packets per judge run sent to each model, e.g.
+  # {"karpo-9b-fp8": 2}. Such packets re-ask what the lane's anchor already judges, are recorded
+  # under the Karpo model's own identity, and never feed calibration, display or escalation. They do
+  # share the anchor lane's max_outstanding_packets, so while Karpo cloud runs are off they pile up
+  # and crowd out the real anchor. Ended 2026-12-30 (review/59 "Shadow sample ended"). To stop it,
+  # remove a model's entry: a model listed with 0 still counts as current and its waiting packets
+  # keep their room.
+  shadow_anchors: {}
   # review/78 §11 (GH#3769): sibling packets at three item limits side by side, to learn which size
   # gives the most valid answers. A meeting keeps its arm. Off until the review/78 Phase 1 check and
   # the judge re-measure have passed; CITYPODS_ADAPTIVE_PACKING=0 also turns it off.

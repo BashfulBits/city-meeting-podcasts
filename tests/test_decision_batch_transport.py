@@ -1292,7 +1292,7 @@ def test_admission_stops_at_the_daily_launch_limit_without_claiming(monkeypatch)
     state = json.loads(store.get("dispatch/admission.json")[0])
     today = datetime.now(UTC).date().isoformat()
     state["last_launch_utc_day"][model] = today
-    state["launch_count_by_model"] = {model: {"utc_day": today, "count": 4}}
+    state["launch_count_by_model"] = {model: {"utc_day": today, "count": 1}}
     store.put(
         "dispatch/admission.json",
         json.dumps(state).encode(),

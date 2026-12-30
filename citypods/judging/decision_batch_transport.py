@@ -222,8 +222,9 @@ def migrate_admission_v2(store: ObjectStore) -> None:
     store.put(key, _bytes(state), generation)
 
 
-# Launches each Karpo model may make in one UTC day, one at a time; the monthly cap still binds.
-KARPO_MAX_LAUNCHES_PER_DAY = 4
+# Launches each Karpo model may make in one UTC day; the monthly cap still binds. One a day since
+# 2026-12-30 (review/59): each launch pays 1.5 to 2 minutes of startup and weight loading.
+KARPO_MAX_LAUNCHES_PER_DAY = 1
 
 
 def karpo_launches_on(state: Mapping[str, Any], model: str, day: str) -> int:
