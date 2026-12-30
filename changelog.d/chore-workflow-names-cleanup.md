@@ -5,4 +5,4 @@
 
 ### Removed
 
-- The finished one-off work-lease audit (GH#706) workflow and its script.
+- **Work-lease audit cleanup.** Removed the finished one-off work-lease audit (GH#706) workflow and its script.
