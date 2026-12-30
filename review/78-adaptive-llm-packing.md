@@ -1,6 +1,6 @@
 # review/78 — Adaptive LLM packing
 
-**Status: Phase 1 is built (§8). Phase 2 is L3 (development-ready, §9), designed 2026-12-26 from measured replies. Phases 3 to 6 are L2.** Related: [`review/58`](58-llm-pipeline-throughput-balance.md)
+**Status: Phase 1 is built (§8). Phase 2 is L3 (development-ready, §9), designed 2026-12-26 from measured replies. Phase 3 is L3 (§10), designed 2026-12-29. Phases 4 to 6 are L2.** Related: [`review/58`](58-llm-pipeline-throughput-balance.md)
 (slot time and deadlines), [`review/65`](65-locator-split-packet-design.md) and
 [`review/68`](68-moments-split-packet-design.md) (split and merge), [`review/55`](55-adaptive-input-token-admission.md)
 (input-size learning), [`review/79`](79-llm-dispatch-health-and-update-log.md)
@@ -598,3 +598,114 @@ model, and treats a drop of more than 10 points as a finding.
 
 Packing sizes, verdict thresholds, prompts beyond naming the reply's arrays, the anchor's decision
 format, and the ledger's existing judgments.
+
+## 10. L3 plan: Phase 3 (report, #3768)
+
+Goal: the most valid items from the free daily limits. The report says where items and requests
+are lost, and whether the fix is operational or in our own prompts and code. It changes no packing
+size, route or retry rule.
+
+### 10.1 What the record shows today (2026-12-26 to 12-29, 17,756 rows)
+
+- `judge:anchor`, `judge:sibling`, moments and the locator are the four largest lanes by rows.
+- Only judge rows have `answered_items`, and `judge:anchor` has none. No lane records how many
+  items passed its own validation.
+- 71% of `judge:sibling` packets have exactly 25 items and the rest are leftovers, so this data
+  cannot compare sizes. That needs Phase 4.
+- A row names only the last route. Refusals on other routes are in `/v2/stats`, not the record.
+- `topic-tags` had no rows.
+
+### 10.2 Measures
+
+A **valid item** is one the producer accepted and kept. Grouped by lane, route and size bucket
+(1, 2-5, 6-15, 16-25, 26-50, 51+):
+
+| Measure | Definition |
+|---|---|
+| Valid items per day | Sum of valid items. |
+| Valid items per attempt | Valid items over the Worker's `attempts`, failed jobs included. The main measure: free limits are mostly request limits. |
+| Valid share | Valid items over `items`, completed jobs only. |
+| Completion | Completed over completed, invalid and failed. |
+| Cost | Median and 90th percentile busy time; input and output tokens per valid item. |
+
+Gateway logs stay the authority on provider calls; `attempts` is the Worker's count.
+
+| Lane | Valid items come from |
+|---|---|
+| Judge sibling and adjudicator | Judgments recorded by `judging/runner.py` `_collect`. `answered_items` stays as the answered count. |
+| `judge:anchor` | The same function. |
+| Chapter titles (agenda and transcript) | `accepted` from `finalize_titles` and `finalize_transcript_titles`. Abstentions are counted separately. |
+| Chapter locator | Anchors in the artifact from `finalize_locator_job`; 0 when it raises. |
+| Tags | **Not checked per chapter.** A chapter may rightly get no tag, so a completed packet counts all its items and the report marks the lane "assumed". |
+| Moments, agenda extraction, audit remedy | One item: completed counts 1. |
+
+### 10.3 PR 1: record valid items
+
+The poll cannot know what a producer will accept, so the producer writes a second kind of row to
+the same prefix:
+
+```json
+{"kind": "valid", "at": "...", "recipe_hash": "...", "parts": {"<part>": 3}, "abstained": 0}
+```
+
+`part` is the question id for a judge and the episode uid for a bundled title job, so a recipe
+collected over several passes adds up and a replay does not count twice. Readers take the union of
+`parts` per `recipe_hash` (the later value wins) and attach it to that recipe's latest completed
+job. A row with no `kind` is an outcome row.
+
+| File | Change |
+|---|---|
+| `citypods/compute/llm_packing.py` | `valid_row(...)`; written with the existing `write_rows`. |
+| `citypods/judging/runner.py` `_collect` | Collect accepted `(recipe_hash, qid)` pairs; write one object per pass. |
+| `citypods/stages.py` chapter-title and locator finalize loops | Collect counts, including 0 for a rejected reply; write one object per pass. A transient failure writes nothing. |
+| `tests/` | Each lane: accepted, partly rejected, fully rejected, replayed, and a storage write that fails without failing the run. |
+
+No IDs, titles or reply text beyond the fields above.
+
+### 10.4 PR 2: the report
+
+`scripts/llm_packing_report.py --day YYYY-MM-DD --days 7 --out DIR`: yesterday (UTC) beside the
+7 days ending then. It de-duplicates by `job_id`, reads route refusals with the budget monitor's
+`fetch_stats`, and writes `report.md` and `report.json`. A lane with no rows is listed as such.
+
+Findings are split by who has to act. Both lists are ranked by valid items lost per day, then by
+attempts wasted.
+
+| Section | A finding goes here when | Typical action |
+|---|---|---|
+| **Route health** (operational) | One route is 20 points or more below the other routes of the same lane and size bucket in completion or valid share; or one route holds over half the lane's timeouts; or `/v2/stats` shows `own_tpm`, `provider_response_timeout` or `job_unroutable` for it. | Quota or rate setting, pause, another route (maintainer approval per review/79 §3). |
+| **Prompt, processing and flow** (our code) | The loss is within 20 points across every route of the lane (two or more); or invalid and unanswered items, oversize or cut-off replies, more than 1.5 attempts per completed job, or packets mostly under half the lane's usual size. | Prompt, schema, parser, split or packing change. |
+| **Cannot tell** | The lane has one route, or under 20 jobs on the routes being compared. | Read gateway logs before acting. |
+
+Comparisons need 20 jobs on each side. The thresholds are constants in the script.
+
+| File | Change |
+|---|---|
+| `scripts/llm_packing_report.py` | New, as above. Read-only. |
+| `scripts/llm_budget_monitor.py` | Appends a short section: the top three findings of each list. They count toward `has_findings`. If the record cannot be read, the section says so and the rest of the report is unchanged. |
+| `.github/workflows/llm-reports.yml` | B2 credentials for the `budget` job only. |
+| `review/79` §2 and §3 | The daily session runs the script (with `citypods-env`) in step 2 and works the two lists separately. No new report or issue. |
+| `tests/` | Each rule on built rows, including one-route and small-sample cases, duplicates and an empty day. |
+
+### 10.5 PR 3: delete records after 30 days
+
+A B2 lifecycle rule for this prefix would overlap the bucket-wide retention rule, which B2
+rejects. Instead `scripts/llm_packing_prune.py` (dry run unless `--apply`) deletes objects whose
+`llm_packing/<day>/` is more than 30 days old and refuses any other key. It runs as a step in
+`.github/workflows/audio-gc.yml`. Deleted versions stay recoverable for the bucket's usual
+window (30 days).
+
+### 10.6 Acceptance
+
+- After one week live, at least 95% of completed jobs in the judge, title and locator lanes have a
+  valid row.
+- The report's job totals match the record for the day, and every finding names its lane, size of
+  loss and section.
+- The budget issue shows the section; a storage failure leaves the budget report intact.
+- No object older than 31 days remains under `llm_packing/`.
+
+### 10.7 Do not modify
+
+Packing sizes, routes, quotas, retry and requeue rules, the Worker, prompts, and lane validation
+rules: Phase 3 only counts what they already decide.
+
