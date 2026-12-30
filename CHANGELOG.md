@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Budget issue packed-work section.** The daily report job now installs the storage library
+  it needs to read the packet record (#3768).
+
 - **Packet records are kept 30 days.** The weekly storage-reclaim job deletes older ones
   (review/78 §10.5, #3768).
 
