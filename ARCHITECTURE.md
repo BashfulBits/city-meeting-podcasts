@@ -2108,7 +2108,7 @@ billing export, no safety multiplier). An optional `derived_fp8` manifest path i
 with GCS generation/size preflight and per-tensor SHA-256 verification before GPU copy. The
 `image` job in `decision-batch.yml` rebuilds and redeploys both jobs when the dependency lock or
 worker files change (`scripts/karpo_image.py`), rewriting the deployment pin each job carries. Each
-model may start four executions a UTC day, one at a time, of up to 5,000 questions each. Both
+model may start one execution a UTC day, of up to 5,000 questions and 256 packets. Both
 `us-east4` Karpo L4 jobs run this path with `DECISION_BATCH_KARPO_LIVE_ENABLED=true`.
 The judge stage's `judging.shadow_anchors` (site_config) adds a bounded shadow canary: each judge
 run may send up to N first-tier "supported" tag packets per Karpo model (12 runs a day), re-asking

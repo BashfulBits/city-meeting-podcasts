@@ -1749,3 +1749,10 @@ porting the Cloud Storage transport and ledger. Kaggle's T4s lack the FP8 E4M3 s
 requires.
 
 **Not checked:** the Worker's queue counts and live-enable secret, and the billing export.
+
+**Daily limit lowered (maintainer, 2026-12-30).** `KARPO_MAX_LAUNCHES_PER_DAY` went from 4 back to
+1 per model. This replaces the four a day set on 2026-12-23. `karpo-tick` still runs every two hours
+so finished executions settle promptly; an extra tick starts nothing. One claim holds at most 256
+packets, so a larger queue now takes one day per 256 packets for each model.
+`DECISION_BATCH_CLOUD_ENABLED`
+is to be set back to `true` once this change is on `main`.
