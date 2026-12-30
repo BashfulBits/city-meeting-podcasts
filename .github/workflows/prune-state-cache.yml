@@ -1,8 +1,10 @@
-name: "Maintenance: prune build-state caches"
+name: "Maintenance: prune superseded Actions caches"
 
 # deploy.yml and search.yml save a ~1.7 GB `build-state-*` entry each six-hour window. Only the
 # newest is ever restored, and the older ones pushed the repository past its 10 GB cache cap,
 # which evicts the small caches other workflows need. The bucket stays the source of truth.
+# CodeQL default setup also saves a ~150 MB overlay database per language on every push to
+# main (4 GB in a busy day), and only the newest per language is restored.
 
 on:
   schedule:
@@ -38,5 +40,19 @@ jobs:
             --sort created_at --order desc --limit 100 --json id --jq '.[1:][].id')
           for id in $ids; do
             # Another run or GitHub's own eviction may have removed it first.
+            gh cache delete "$id" || echo "::warning::could not delete cache $id"
+          done
+
+      - name: Delete all but the newest CodeQL overlay database per language
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Keys end "<language>-<CodeQL version>-<commit>-<run id>-<attempt>".
+          ids=$(gh cache list --key codeql-overlay-base-database- --ref refs/heads/main \
+            --limit 100 --json id,key,createdAt --jq '
+              group_by(.key | sub("-[0-9]+\\.[0-9]+\\.[0-9]+-.*$"; ""))
+              | map(sort_by(.createdAt) | reverse | .[1:][]) | .[].id')
+          for id in $ids; do
             gh cache delete "$id" || echo "::warning::could not delete cache $id"
           done
