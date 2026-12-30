@@ -15,10 +15,11 @@
 #   * if the runner's resolver cannot see archive.ubuntu.com / security.ubuntu.com, look them
 #     up on a public resolver and pin them in /etc/hosts for this job (apt still verifies
 #     package signatures);
-#   * bound apt with retries and timeouts, and print resolver state if it still fails.
+#   * bound apt with retries and timeouts, retry a failed update once without the Azure mirror,
+#     and print resolver state if it still fails.
 #
 # Usage: scripts/ci/install_ffmpeg_libs.sh <apt-package> [...]
-# Callers must set a step `timeout-minutes` (worst case here is about 6 minutes).
+# Callers must set a step `timeout-minutes` (worst case here is about 7 minutes).
 #
 # Test hooks (used by tests/test_ci_install_ffmpeg_libs.py, never set in workflows):
 #   APT_PIN_FILE                pinned-package manifest (default constraints/ubuntu-noble-apt.txt)
@@ -70,13 +71,22 @@ if [[ -d "${APT_SOURCES_DIR}" ]]; then
   done
 fi
 
+drop_azure_mirror() {
+  [[ -f "${MIRRORS_FILE}" ]] || return 0
+  local trimmed
+  trimmed="$(mktemp)"
+  grep -v 'azure\.archive\.ubuntu\.com' "${MIRRORS_FILE}" >"${trimmed}" || true
+  # Never leave apt with an empty mirror list.
+  if [[ -s "${trimmed}" ]]; then
+    sudo cp "${trimmed}" "${MIRRORS_FILE}"
+  fi
+  rm -f "${trimmed}"
+}
+
 # Rewrite the mirror list when the Azure mirror does not resolve.
 if ! getent hosts azure.archive.ubuntu.com >/dev/null 2>&1; then
   echo "::warning::azure.archive.ubuntu.com does not resolve; using the fallback apt mirrors"
-  trimmed="$(mktemp)"
-  grep -v 'azure\.archive\.ubuntu\.com' "${MIRRORS_FILE}" >"${trimmed}" || true
-  sudo cp "${trimmed}" "${MIRRORS_FILE}"
-  rm -f "${trimmed}"
+  drop_azure_mirror
 fi
 
 # If the runner's resolver cannot see the Ubuntu archive at all, pin public-resolver answers.
@@ -102,6 +112,13 @@ diagnose() {
   exit 1
 }
 
-timeout 90 sudo apt-get "${apt_opts[@]}" update || diagnose
+# A slow mirror can spend the whole update bound (the Azure mirror did on 2026-12-30), so try
+# once more without it before failing the run.
+update() { timeout 90 sudo apt-get "${apt_opts[@]}" update; }
+if ! update; then
+  echo "::warning::apt-get update failed or timed out; retrying without the Azure mirror"
+  drop_azure_mirror
+  update || diagnose
+fi
 timeout 150 sudo apt-get "${apt_opts[@]}" install -y -qq --no-install-recommends \
   "${missing_specs[@]}" || diagnose

@@ -199,6 +199,20 @@ def test_apt_failure_prints_diagnostics_and_fails(env):
     assert "http://archive.ubuntu.com/ubuntu/" in result.stdout
 
 
+def test_a_failed_update_is_retried_once_without_the_azure_mirror(env):
+    first = env["bin"].parent / "updated-once"
+    _stub(
+        env["bin"] / "apt-get",
+        f'echo "apt-get $*" >> "{env["log"]}"\n'
+        f'if [[ "${{@: -1}}" == update && ! -e "{first}" ]]; then touch "{first}"; exit 124; fi\n',
+    )
+    result = _run(env, "poppler-utils")
+    assert result.returncode == 0, result.stderr
+    calls = env["log"].read_text().splitlines()
+    assert [("install" in call) for call in calls] == [False, False, True]
+    assert env["mirrors"].read_text() == "http://archive.ubuntu.com/ubuntu/\n"
+
+
 def test_apt_pinned_helper_resolves_manifest_and_fails_closed():
     helper = ROOT / "scripts" / "ci" / "apt_pinned.sh"
     pins = _pins()
