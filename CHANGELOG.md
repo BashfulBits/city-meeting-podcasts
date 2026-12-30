@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Actions sidebar grouping.** Feed workflows now share the `Feeds:` prefix and dependency
+  workflows `Dependencies:`; file names are unchanged.
+
+
+- **Work-lease audit cleanup.** Removed the finished one-off work-lease audit (GH#706)
+  workflow and its script.
+
 - **CI install flakes.** A timed-out `apt-get update` is retried once without the Azure mirror, and
   a failed Renovate validator install is retried once.
 
