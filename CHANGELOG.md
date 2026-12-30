@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **A failure before the send no longer ends an LLM job at once.** An unreadable payload is retried
+  up to ten times, a route with a missing key or setting stands down while the job waits, a request
+  a route cannot take uses only that route's turn, and only a missing payload fails immediately.
+
 - **Record Granicus clips with no file as missing.** `DownloadFile.php` redirects such a clip to the
   tenant's folder, which was retried as `rate_limited`. The Worker's own 404 no longer counts as
   proof a file is gone. Stored audio failures are retried once (`AUDIO_HANDLING_REVISION` 8).
