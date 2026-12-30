@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **CI install flakes.** A timed-out `apt-get update` is retried once without the Azure mirror, and
+  a failed Renovate validator install is retried once.
+
+- **Workflow health follows renamed workflows.** Rows are grouped by workflow file, so a rename no
+  longer leaves a row "active" under the old name. Failures on deleted branches are excluded, and
+  recovered rows are listed apart from the ones still failing.
+
 - **Cache trimmed source records during external-worker candidate selection.**
   `ExternalTranscribeWorker._selection_episode_for` now parses each source's `episodes.json` once
   per run (keeping a shallow copy without large unused fields like `judging` and
