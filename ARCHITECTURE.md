@@ -2114,6 +2114,9 @@ The judge stage's `judging.shadow_anchors` (site_config) adds a bounded shadow c
 run may send up to N first-tier "supported" tag packets per Karpo model (12 runs a day), re-asking
 what the lane's anchor already judges. Shadow packets record under the Karpo model identity and are
 not in `judge:anchor` models, so they never feed calibration, display or escalation.
+The sample has been empty (`{}`) since 2026-12-30: Karpo runs only when something else queues
+decisions for it. Shadow packets share `judge:anchor`'s outstanding limit, so remove a model's
+entry (not set it to 0) to release the room its waiting packets hold.
 The Worker's retired-lane-model sweep skips these jobs, and a packet blocked by its failure marker
 does not hold a shadow slot. For diagnosis, `decision-batch.yml` action `karpo-inspect` lists one
 model's jobs by state without payloads. The GLiDE pilot, probe and evaluation cloud resources were

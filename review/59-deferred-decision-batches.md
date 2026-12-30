@@ -11,17 +11,18 @@ The original L2 qualification pilot is preserved below. This is a follow-up to
 It adds a way for GitHub Actions to produce typed decisions for offline GPU inference. Promotion into
 the judge stack and use as a tag prefilter each require separate evidence and a maintainer decision.
 
-## Status and outcome (updated 2026-12-10)
+## Status and outcome (updated 2026-12-30)
 
-**Karpo (current work).** Karpo 9B and 12B FP8 are live as `us-east4` L4 Delayed Jobs
-(`DECISION_BATCH_KARPO_LIVE_ENABLED=true` since 2026-12-06), loading verified FP8 shards through
-Run:ai Model Streamer. Their only traffic is the bounded judge shadow sample; they publish and
-decide nothing. A stall that began on 2026-12-07 is fixed (see
-[§ Shadow canary, incident and test date](#shadow-canary-incident-and-test-date-2026-12-10)).
+**Karpo (current work).** Karpo 9B and 12B FP8 are deployed as `us-east4` L4 Delayed Jobs, loading
+verified FP8 shards through Run:ai Model Streamer. The judge shadow sample, their only regular
+traffic, ended on 2026-12-30 (see
+[§ Shadow sample ended and cost review](#shadow-sample-ended-and-cost-review-2026-12-30)). They
+publish and decide nothing.
 
-The first post-fix executions succeeded and settled on 2026-12-10. **Open:** judge Karpo against
-human labels on **2026-12-17**. Promotion into the judge stack, publication
-authority and use as a tag prefilter stay maintainer decisions. See
+The human-label evaluation has scored both models
+([#3246](https://github.com/BashfulBits/city-meeting-podcasts/issues/3246), 2026-12-24).
+**Open:** promotion into the judge stack, publication authority and use as a tag prefilter stay
+maintainer decisions. See
 [§ Karpo Cloud Run staging and failover](#karpo-cloud-run-staging-and-failover-l3-2026-12-03).
 The GLiDE pilot, probe and review/60 evaluation cloud resources were removed on 2026-12-10; the
 rest of this header and the GLiDE sections are the historical record.
@@ -1692,3 +1693,59 @@ Karpo now also takes the moment `usefulness` grade (`score`), one question per r
 yes/no ones. It is collected as the expected level with its distribution. Grouping several questions
 about one passage into one request is not done yet; grouped answers would need their own
 calibration.
+
+## Shadow sample ended and cost review (2026-12-30)
+
+**Why it ran.** The sample sent real first-tier "supported" tag items to both models through the
+production judge, Worker bridge and `karpo-tick`, to prove that path and to have answers to compare
+with the anchor before any promotion.
+
+**Why it ended.** From 2026-12-06 to 2026-12-30, 70 finished live executions (some carrying
+evaluation packets) covered about 1,200 packets and 28,000 questions, so the path is proven. Quality
+is measured separately on the frozen labelled cohort (#3246), which more shadow traffic does not
+extend. No write-up comparing the stored shadow answers with the anchor's was found; that comparison
+needs no new GPU runs. The sample also kept Karpo busy: every judge run queued work, so Cloud Run
+started up to four times per model per day.
+
+**Queue hazard.** Shadow packets count against `judge:anchor`'s `max_outstanding_packets` (160).
+With `DECISION_BATCH_CLOUD_ENABLED=false` (set 2026-12-30 to save credit) the judge kept adding up
+to 48 a day that nothing collected, which would have filled the limit in about 3.3 days at most.
+With the entries removed, the next judge passes drop those markers. A model left in the map with 0
+does not release them.
+
+**Spend, list price.** Compute was $2.40 for 2026-12-24 to 2026-12-30 (about $11 a month), from the
+admission ledger's Monitoring-based costs. A live execution bills about 130 s plus 0.42 s a question
+on 9B and 85 s plus 0.53 s on 12B (linear fit). Waiting for a GPU is not billed. Storage is about
+$1.70 a month: 21.4 GiB of weights in Cloud Storage and 12.5 GiB of images in Artifact Registry.
+A tick with an empty queue starts nothing on Google.
+
+| Same sample, 30 days | Compute |
+|---|---|
+| As run (about 3.5 executions per model per day) | $11 |
+| One execution per model per day | $7 |
+| One execution per model per week (needs more than the 5,000-question ceiling) | $6 |
+| 9B only, one a day | $3.5 |
+| No sample | $0 |
+
+**Moving weights to Backblaze B2: not recommended.** Only the weights can move (Cloud Run does not
+deploy from B2), saving about $0.27 a month ($0.43-0.49 in Cloud Storage against $0.16 at
+$6.95/TB). The jobs send all traffic into a VPC with no Cloud NAT, so they would need NAT (about
+$0.045/GiB) or looser egress. Slower loading costs GPU time: at 100 MB/s, about 77 s and $0.02 more
+per execution (the speed is assumed, not measured). B2 egress is free only up to three times the
+stored average, and Google Cloud is not a free-egress partner. `karpo_stream.py` pins Cloud Storage
+generations, so B2 would need a new manifest format and preflight. Copying B2 to Cloud Storage
+before each run is worse, because the bucket's seven-day soft delete bills deleted copies.
+
+**Kept as is (maintainer: delete nothing).** Later options: remove old image versions (about $0.90 a
+month), or publish the image to `ghcr.io`, which Cloud Run accepts for public images (about $1.20;
+pull behaviour for jobs unverified).
+
+**FP8 shards are hard to replace.** No script in the repository or its history produces the
+`derived/` shards, and the BF16 weights are no longer in the bucket. The loader can quantize BF16 on
+the fly from the pinned revisions, but that needs a new download, manifests and deployment pins.
+
+**Free tiers.** Modal's $30 monthly credit would cover daily batches (L4 about $0.000222/s) after
+porting the Cloud Storage transport and ledger. Kaggle's T4s lack the FP8 E4M3 support this path
+requires.
+
+**Not checked:** the Worker's queue counts and live-enable secret, and the billing export.
