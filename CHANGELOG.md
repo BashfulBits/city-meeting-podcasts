@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+### Documentation
+
+- review/78 §10: development-ready plan for the packing report (#3768): count valid items,
+  report route health apart from our own flow problems, delete records after 30 days.
+
 - **Judge reply lists have a minimum length.** Nemotron often left out every `gate` question; each
   list must now hold the items answered in it (#3767).
 
