@@ -32,7 +32,7 @@ from citypods.judging.families import (
     sibling_candidates,
     sibling_for,
 )
-from citypods.judging.packing import pack
+from citypods.judging.packing import pack, pack_arms
 from citypods.judging.subjects import (
     decision_subject_id,
     episode_summary_subject_id,
@@ -4221,3 +4221,71 @@ def test_collecting_answers_records_the_accepted_count_per_packet():
     runner.run([ep], ctx)
     assert sum(sum(row["parts"].values()) for row in taken) == 4
     assert {row["recipe_hash"] for row in taken} <= set(dispatch.records)
+
+
+def _arm_units(meetings: int, per_meeting: int = 10):
+    base = _numbered_packet().items[1]
+    units = []
+    for meeting in range(meetings):
+        subject = dataclasses.replace(base.subjects[0], episode_uid=f"ep-{meeting}")
+        units.append(
+            [
+                dataclasses.replace(
+                    base,
+                    subjects=(dataclasses.replace(subject, subject_id=f"s{meeting}-{n}"),),
+                )
+                for n in range(per_meeting)
+            ]
+        )
+    return units
+
+
+def _arm_packets(units, arms, **kwargs):
+    backend = ChatJudgeBackend(max_total_tokens=1_000_000, max_items=25)
+    return pack_arms(
+        units, backend, arms, purpose="judge:sibling", role="sibling", judge_model="m", **kwargs
+    ).packets
+
+
+ARMS = {"small": 0.72, "base": 1.0, "large": 1.4}
+
+
+def test_each_size_arm_packs_to_its_own_item_limit_and_keeps_its_meetings():
+    units = _arm_units(600, per_meeting=1)
+    packets = _arm_packets(units, ARMS)
+    largest = {}
+    for packet in packets:
+        largest[packet.rung] = max(largest.get(packet.rung, 0), len(packet.items))
+    assert largest == {"small": 18, "base": 25, "large": 35}
+    assert sum(len(packet.items) for packet in packets) == 600  # nothing lost
+    # A meeting planned again on its own keeps the arm it had among the others.
+    for unit in units[:10]:
+        [alone, *_] = _arm_packets([unit], ARMS)
+        among = {p.rung for p in packets if any(i is item for i in p.items for item in unit)}
+        assert among == {alone.rung}
+
+
+def test_arm_packets_keep_planned_order_and_the_arm_is_not_part_of_the_recipe():
+    units = _arm_units(600, per_meeting=1)
+    order = {id(item): n for n, item in enumerate(i for unit in units for i in unit)}
+    packets = _arm_packets(units, ARMS)
+    firsts = [min(order[id(item)] for item in packet.items) for packet in packets]
+    assert firsts == sorted(firsts)
+    packet = packets[0]
+    assert dataclasses.replace(packet, rung="").recipe_hash == packet.recipe_hash
+    ensure_contract()
+    built = ChatJudgeBackend(max_total_tokens=1_000_000, max_items=35).build(packet)
+    assert built.inputs["packet"]["rung"] == packet.rung
+
+
+def test_size_arms_are_off_unless_enabled_and_valid(monkeypatch):
+    from citypods.stages import _sibling_size_arms
+
+    monkeypatch.delenv("CITYPODS_ADAPTIVE_PACKING", raising=False)
+    block = {"enabled": True, "scales": ARMS}
+    assert _sibling_size_arms({"sibling_size_arms": block}) == ARMS
+    assert _sibling_size_arms({}) == {}
+    assert _sibling_size_arms({"sibling_size_arms": {**block, "enabled": False}}) == {}
+    assert _sibling_size_arms({"sibling_size_arms": {**block, "scales": {"a": -1}}}) == {}
+    monkeypatch.setenv("CITYPODS_ADAPTIVE_PACKING", "0")
+    assert _sibling_size_arms({"sibling_size_arms": block}) == {}

@@ -122,6 +122,7 @@ def jobs_from_rows(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
             {
                 "day": str(row.get("at"))[:10],
                 "lane": lane,
+                "rung": row.get("rung"),
                 "route": str(row.get("route_id") or "(none)"),
                 "bucket": bucket_of(items),
                 "items": size,
@@ -402,9 +403,27 @@ def build_report(
         "day": day.isoformat(),
         "days": days,
         "lanes": summary,
+        "arms": arm_measures(window),
         "detail": detail,
         "findings": findings,
     }
+
+
+def arm_measures(jobs: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The measures of each size arm over the whole period (review/78 §11)."""
+    groups: dict[tuple[str, str], list] = defaultdict(list)
+    for job in jobs:
+        if job["rung"]:
+            groups[(job["lane"], job["rung"])].append(job)
+    return [
+        {
+            "lane": lane,
+            "arm": arm,
+            "items_per_packet": _ratio(sum(job["items"] for job in group), len(group)),
+            **measure(group),
+        }
+        for (lane, arm), group in sorted(groups.items())
+    ]
 
 
 def _lines(findings: Sequence[Mapping[str, Any]]) -> list[str]:
@@ -459,6 +478,21 @@ def render(report: Mapping[str, Any]) -> str:
     uncounted = sum(row["uncounted"] for row in report["lanes"])
     if uncounted:
         lines += ["", f"{uncounted} completed jobs have no valid-item count and are left out."]
+    if report["arms"]:
+        lines += [
+            "",
+            f"## Size arms, the {days} days",
+            "",
+            "| Lane | Arm | Jobs | Items per packet | Valid per attempt | Valid share "
+            "| Completion | Busy s, p50 |",
+            "|---|---|---|---|---|---|---|---|",
+        ]
+        lines += [
+            f"| `{r['lane']}` | {r['arm']} | {r['jobs']} | {r['items_per_packet']} "
+            f"| {_shown(r['valid_per_attempt'])} | {_pct(r['valid_share'])} "
+            f"| {_pct(r['completion'])} | {_shown(r['busy_p50_s'])} |"
+            for r in report["arms"]
+        ]
     if report["detail"]:
         lines += [
             "",

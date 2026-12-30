@@ -1186,6 +1186,24 @@ def judge_episode_dirty(
     )
 
 
+def _sibling_size_arms(config: Mapping[str, Any]) -> dict[str, float]:
+    """``judging.sibling_size_arms`` (review/78 §11): off unless enabled, and off on any bad value
+    or with ``CITYPODS_ADAPTIVE_PACKING=0``."""
+    block = config.get("sibling_size_arms")
+    if not isinstance(block, Mapping) or block.get("enabled") is not True:
+        return {}
+    scales = block.get("scales")
+    if os.environ.get("CITYPODS_ADAPTIVE_PACKING") == "0" or not isinstance(scales, Mapping):
+        return {}
+    if not all(
+        isinstance(scale, int | float) and not isinstance(scale, bool) and 0 < scale <= 2
+        for scale in scales.values()
+    ):
+        print("[judge] sibling_size_arms has an invalid scale; packing at the usual sizes")
+        return {}
+    return {str(name): float(scale) for name, scale in scales.items()}
+
+
 def _adjudication_enabled(config: Mapping[str, Any]) -> bool:
     """The judging config's adjudication switch (review/53 PR5), off unless set."""
     block = config.get("adjudication")
@@ -2838,6 +2856,7 @@ class JudgeStage(LLMProducerStage):
             needs_split=lambda recipe: needs_split(storage, recipe),
             content_refused=lambda recipe: content_refused(storage, recipe),
             record_valid=lambda valid: valid.write(storage),
+            sibling_size_arms=_sibling_size_arms(config),
             all_tiers_sample_rate=float(config.get("all_tiers_sample_rate", 0.05)),
             stop=ctx.stop,
             run_caps=ctx.judge_run_caps,

@@ -1,6 +1,6 @@
 # review/78 — Adaptive LLM packing
 
-**Status: Phase 1 is built (§8). Phase 2 is L3 (development-ready, §9), designed 2026-12-26 from measured replies. Phase 3 is L3 (§10), designed 2026-12-29. Phases 4 to 6 are L2.** Related: [`review/58`](58-llm-pipeline-throughput-balance.md)
+**Status: Phase 1 is built (§8). Phase 2 is L3 (development-ready, §9), designed 2026-12-26 from measured replies. Phase 3 is L3 (§10), designed 2026-12-29. Phase 4 is L3 (§11), built and switched off. Phases 5 and 6 are L2.** Related: [`review/58`](58-llm-pipeline-throughput-balance.md)
 (slot time and deadlines), [`review/65`](65-locator-split-packet-design.md) and
 [`review/68`](68-moments-split-packet-design.md) (split and merge), [`review/55`](55-adaptive-input-token-admission.md)
 (input-size learning), [`review/79`](79-llm-dispatch-health-and-update-log.md)
@@ -713,4 +713,46 @@ window (30 days). The workflow is weekly, so a record can reach 37 days before i
 
 Packing sizes, routes, quotas, retry and requeue rules, the Worker, prompts, and lane validation
 rules: Phase 3 only counts what they already decide.
+
+## 11. L3 plan: Phase 4 (controlled sizes on `judge:sibling`, #3769)
+
+Question: do smaller or larger sibling packets give more valid items per attempt than today's 25?
+No automatic moves.
+
+### 11.1 Arms
+
+| Arm | Item limit (usual 25) | Token limit |
+|---|---|---|
+| `small` | 0.72 (18) | usual |
+| `base` | 1.0 (25) | usual |
+| `large` | 1.4 (35) | up to 1.4 times, never above the Worker's safe pack ceiling |
+
+Items are what bind today (71% of packets hold exactly 25), so the arms scale the item limit. A
+small arm keeps the token limit: cutting it would turn a large single item into an oversize one.
+
+A work unit's arm is a hash of the judge model and the meeting, so a later pass or a retry gets the
+same one. Each arm takes a third, not §4.5's 80/10/10: nothing is chosen yet, and equal arms answer
+sooner. Packets are sent in order of their first item, so no arm is sent ahead as a block; under a
+tight run cap a packet's older items can still go before another arm's newer one. A rung change
+submits nothing twice: waiting and judged questions are never re-planned, whatever their packet's size.
+
+Cost: each arm packs on its own, so a pass can end with up to two more part-filled packets per
+model than today.
+
+### 11.2 Built
+
+`judging/packing.py` `pack_arms`; `Packet.rung`, sent as `packet.rung` and kept in the packet
+record; `judging.sibling_size_arms` in `config/site_config.yml`, **off**; a "Size arms" table in
+`scripts/llm_packing_report.py`. `CITYPODS_ADAPTIVE_PACKING=0` or a bad value packs as before.
+
+### 11.3 Turning it on
+
+Set `enabled: true` after the Phase 1 one-week check (§8.4) and the judge re-measure (§9) pass,
+and once the report shows valid items for `judge:sibling`.
+
+### 11.4 Reading the result
+
+After at least 100 packets per arm: an arm wins if its valid items per attempt are 10% or more
+above `base` and its completion is no worse by more than 2 points. Otherwise 25 stays. Compare
+items per packet too: an arm that did not fill to its limit has not been tested.
 

@@ -110,6 +110,8 @@ class Packet:
     role: str  # anchor | sibling | adjudicator
     judge_model: str
     items: tuple[Item, ...] = field(default=())
+    # The size arm it was packed in (review/78 §11), for the packet record. Not part of the recipe.
+    rung: str = field(default="", compare=False)
 
     @property
     def recipe_hash(self) -> str:
@@ -968,7 +970,11 @@ class ChatJudgeBackend:
                 "structured_output": JUDGE_REQUEST_CONTRACT,
                 "schema_min_items": _list_minimums(packet.items),
                 "llm_policy": _policy(packet.purpose, packet.judge_model),
-                "packet": {"items": len(packet.items), "splittable": len(packet.items) > 1},
+                "packet": {
+                    "items": len(packet.items),
+                    "splittable": len(packet.items) > 1,
+                    **({"rung": packet.rung} if packet.rung else {}),
+                },
                 "max_tokens": self.output_reservation,
                 "max_tokens_mode": "route_max",
             },

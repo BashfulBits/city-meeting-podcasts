@@ -66,7 +66,7 @@ from citypods.judging.families import (
     family_of,
     sibling_candidates,
 )
-from citypods.judging.packing import item_size, pack
+from citypods.judging.packing import item_size, pack, pack_arms
 from citypods.judging.probes import (
     Probe,
     is_probe_subject,
@@ -138,6 +138,9 @@ class JudgingContext:
     needs_split: Callable[[str], bool] = lambda _recipe: False
     # True when the provider's content filter refused a packet's job.
     content_refused: Callable[[str], bool] = lambda _recipe: False
+    # Sibling size arms run side by side, name -> scale of the usual item limit (review/78 §11).
+    # Empty: every packet is packed at the usual limits.
+    sibling_size_arms: Mapping[str, float] = field(default_factory=dict)
     # Takes a pass's accepted-answer counts for the packet record (review/78 §10.3).
     record_valid: Callable[[ValidItems], None] = lambda _valid: None
     all_tiers_sample_rate: float = 0.05
@@ -1691,7 +1694,22 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
         later_anchor = role == "anchor" and model != primary_anchor and not shadow
         backend = _backend_for(role, model, ctx)
         judge_units = [[_capped(item, model) for item in unit] for unit in judge_units]
-        result = pack(judge_units, backend, purpose=purpose, role=role, judge_model=model)
+        if role == "sibling" and ctx.sibling_size_arms:
+            worker = ctx.sibling_pack_ceilings.get(model)
+            result = pack_arms(
+                judge_units,
+                backend,
+                ctx.sibling_size_arms,
+                purpose=purpose,
+                role=role,
+                judge_model=model,
+                # A counted model's limit is in its own tokens: leave it as it is.
+                token_cap=int(worker * PACK_CEILING_SAFETY)
+                if worker and not backend.counting_model
+                else None,
+            )
+        else:
+            result = pack(judge_units, backend, purpose=purpose, role=role, judge_model=model)
         stats.counts["payload_too_large"] += result.payload_too_large
         for qid, size in result.oversize:
             record_oversize(
