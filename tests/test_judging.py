@@ -838,6 +838,32 @@ def test_chat_judge_numbers_its_items_and_reads_the_reply_by_number():
     assert reordered.recipe_hash != packet.recipe_hash
 
 
+def test_each_reply_list_must_hold_the_items_answered_in_it():
+    """Without a minimum, Nemotron often left out every gate question and stopped."""
+    from citypods.compute.llm import LiteLLMBackend, LLMBackendConfig
+    from citypods.compute.structured import response_model
+
+    ensure_contract()
+    packet = _numbered_packet()
+    job = ChatJudgeBackend(max_total_tokens=10_000, max_items=25).build(packet)
+    assert job.inputs["schema_min_items"] == {"checks": 2, "grades": 1, "picks": 0}
+
+    backend = LiteLLMBackend(LLMBackendConfig(model="google/gemma-4-31b-it"))
+    model = response_model("judge-answers-v5")
+    payload = backend._payload(job, model, resolved_model="m", schema_only=True)
+    properties = payload["structured_output"]["schema"]["properties"]
+    assert {name: entry["minItems"] for name, entry in properties.items()} == {
+        "checks": 2,
+        "grades": 1,
+        "picks": 0,
+    }
+    # The registered contract is untouched, and a reply that falls short keeps its answers.
+    assert "minItems" not in model.model_json_schema()["properties"]["checks"]
+    assert _parsed(packet, checks=[{"id": "q1", "reason": "e", "verdict": True}]) == [
+        ("supported", True)
+    ]
+
+
 def test_a_collected_answer_is_read_by_the_number_it_was_asked_with():
     ensure_contract()
     packet = _numbered_packet()
@@ -2991,14 +3017,18 @@ def test_sibling_packets_track_the_workers_packing_ceiling():
 
 
 def test_chat_packet_size_matches_enqueue_estimate_and_boundary():
-    from citypods.compute.llm import contract_tokens
+    from citypods.compute.llm import _job_schema, contract_payload, structured_output_tokens
     from citypods.compute.llm_policy import estimate_tokens as estimate_messages
+    from citypods.compute.structured import response_model
 
     backend = ChatJudgeBackend(max_total_tokens=10_000, max_items=25)
     items = (_item("size-a", 400), _item("size-b", 400))
     packet = Packet("judge:sibling", "sibling", "google/gemma-4-31b-it", items)
     job = backend.build(packet)
-    estimate = estimate_messages(job.inputs["messages"]) + contract_tokens("judge-answers-v5")
+    # The job's minimum list lengths are part of what is sent, so they are part of the size.
+    sent = contract_payload("judge-answers-v5")
+    sent["schema"] = _job_schema(job, response_model("judge-answers-v5"))
+    estimate = estimate_messages(job.inputs["messages"]) + structured_output_tokens(sent)
     assert backend.packet_input_estimate(items) == estimate
     backend.max_total_tokens = estimate
     result = pack(

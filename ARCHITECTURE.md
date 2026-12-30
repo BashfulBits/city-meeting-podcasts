@@ -2007,7 +2007,10 @@ typed `judge-answers-v5` reply contract: one list per value field (`checks`, `gr
 each entry requiring its field, over items numbered `q1`, `q2` in the packet's order, with grade levels sent with their numbers. A union of per-kind objects left Nemotron unable to answer `choose`,
 and one flat object with optional fields had it writing `verdict` for `grade` and `choose`
 (review/78 §9.1). An entry that fails its list's rules, or an id answered two ways, is dropped and
-asked again; the rest of the reply is kept. Historical v1 to v4 replies remain readable, and there
+asked again; the rest of the reply is kept. The schema sent for a packet also gives each list a
+minimum length, the number of its items answered there (`inputs["schema_min_items"]`); only the
+decoder sees it, so a reply that falls short keeps its answers.
+Historical v1 to v4 replies remain readable, and there
 a shortened item id counts when only one question in the packet can be meant. The list names sort in
 this order on purpose: the request is serialized with sorted keys, a guided decoder writes lists in
 schema order, and the free-text list must not come first. Chat packet

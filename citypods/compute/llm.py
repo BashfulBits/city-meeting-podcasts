@@ -1079,6 +1079,27 @@ def _messages_with_schema(
     return messages_with_schema(messages, model.model_json_schema())
 
 
+def with_min_items(schema: Mapping[str, Any], minimums: Mapping[str, int] | None) -> dict[str, Any]:
+    """``schema`` with a minimum length on each named list property.
+
+    A job's ``inputs["schema_min_items"]`` says how many entries it expects in each list. This only
+    tells the decoder what to write; replies are validated by the contract, so a short reply keeps
+    the answers it has.
+    """
+    if not minimums:
+        return dict(schema)
+    properties = dict(schema["properties"])
+    for name, least in minimums.items():
+        if name in properties:
+            properties[name] = {**properties[name], "minItems": least}
+    return {**schema, "properties": properties}
+
+
+def _job_schema(job: InferenceJob, model: ResponseModel) -> dict[str, Any]:
+    """The schema sent for ``job``: the contract's, with the job's minimum list lengths."""
+    return with_min_items(model.model_json_schema(), job.inputs.get("schema_min_items"))
+
+
 class LiteLLMBackend(Backend):
     """Run an :class:`InferenceJob` through LiteLLM or the R10 async Worker."""
 
@@ -1384,14 +1405,14 @@ class LiteLLMBackend(Backend):
                 payload["max_tokens_mode"] = "route_max"
             payload["structured_output"] = {
                 "name": model.__name__,
-                "schema": model.model_json_schema(),
+                "schema": _job_schema(job, model),
             }
         elif model is not None:
             selected_route = self._route_for_resolved_model(resolved_model, route)
             messages, response_format = shape_for_route(
                 _messages(job),
                 name=model.__name__,
-                schema=model.model_json_schema(),
+                schema=_job_schema(job, model),
                 route=selected_route,
             )
             payload = {"model": resolved_model, "messages": messages, "stream": False}

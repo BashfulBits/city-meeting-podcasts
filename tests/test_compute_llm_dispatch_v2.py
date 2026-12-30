@@ -3073,7 +3073,8 @@ def test_enqueue_batch_marks_tokenizer_counts_source_when_counted(monkeypatch):
 
 def test_chat_judge_enqueue_sends_counts_with_the_resolved_contract(monkeypatch):
     from citypods.compute import token_count
-    from citypods.compute.llm import contract_payload
+    from citypods.compute.llm import _job_schema, contract_payload
+    from citypods.compute.structured import response_model
     from citypods.judging.backends import ChatJudgeBackend, Item, Packet
     from citypods.judging.tasks import QuestionSpec, Subject, make_evidence
 
@@ -3095,6 +3096,10 @@ def test_chat_judge_enqueue_sends_counts_with_the_resolved_contract(monkeypatch)
     packet = Packet("judge:sibling", "sibling", qwen, (item,))
     job = ChatJudgeBackend(max_total_tokens=10_000, max_items=10).build(packet)
 
+    def _job_schema_payload(job):
+        payload = contract_payload("judge-answers-v5")
+        return {**payload, "schema": _job_schema(job, response_model("judge-answers-v5"))}
+
     submitted: dict = {}
 
     def _capture(url, json=None, headers=None, timeout=None):
@@ -3115,7 +3120,8 @@ def test_chat_judge_enqueue_sends_counts_with_the_resolved_contract(monkeypatch)
     expected = token_count.count_input_tokens(
         qwen,
         job.inputs["messages"],
-        contract_payload("judge-answers-v5"),
+        # The job's minimum list lengths are part of the request, so they are counted.
+        _job_schema_payload(job),
     )
     assert expected is not None
     assert policy["input_tokens_by_model"] == {qwen: expected}
