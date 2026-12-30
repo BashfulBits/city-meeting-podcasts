@@ -980,7 +980,7 @@ routes:
     output_context_limit: 65536
     account_id: primary
     rpm: 30
-    rpd: 1000
+    rpd: 100
     tpm: 8000
     hard_input_ceiling: 7684
     free: true
@@ -1003,7 +1003,7 @@ routes:
     output_context_limit: 16384
     account_id: primary
     rpm: 30
-    rpd: 1000
+    rpd: 100
     # Observed 2026-10-04: the organization also enforces 200k tokens/day.
     tpd: 200000
     # Same correction as qwen3.6-27b above: "input tokens per minute (ITPM): Limit 7000"
