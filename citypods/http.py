@@ -726,15 +726,26 @@ def probe_source_media(
     GitHub runners can be answered by the archive's CDN rather than its storage, which hides that
     ``AccessDenied``. A 403 that says neither is therefore asked again through the Granicus Worker,
     when one is configured. ``log`` receives what each route answered.
+
+    An archive URL that names no file (``/<tenant>/``) is ``gone`` without a request: Granicus's
+    ``DownloadFile.php`` redirects there for a clip it holds no file for.
     """
+    parts = urlsplit(url)
+    archive = parts.hostname == _ARCHIVE_HOST
+    if archive and parts.path.endswith("/"):
+        if log is not None:
+            log("source media probe verdict=gone: the archive URL names no file")
+        return "gone"
     sess = session or make_session()
-    archive = urlsplit(url).hostname == _ARCHIVE_HOST
     verdict, status = _probe_once(sess, url, archive=archive)
     relayed: int | None = None
     if archive and verdict == "unknown" and status == 403:
         worker = _archive_worker(url)
         if worker is not None:
             verdict, relayed = _probe_once(sess, worker[0], archive=True, headers=worker[1])
+            # The Worker answers 404 itself for a tenant or path it does not relay.
+            if relayed in _GONE_STATUS:
+                verdict = "unknown"
     if log is not None:
         log(f"source media probe verdict={verdict} direct={status} worker={relayed}")
     return verdict
