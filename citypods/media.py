@@ -1101,7 +1101,9 @@ def _download_audio(
                 if direct_rate_limit_status == "HTTP 403":
                     if stop is not None and stop():
                         raise StopRequested("stopped before checking whether the source exists")
-                    gone = source_media_is_gone(url)
+                    gone = source_media_is_gone(
+                        url, log=lambda line: _log_ffmpeg_event(log, f"[enrich] {line}")
+                    )
                 if not gone:
                     raise RateLimitedMediaFetchError(
                         f"ffmpeg source-cache hit provider throttle ({direct_rate_limit_status})"

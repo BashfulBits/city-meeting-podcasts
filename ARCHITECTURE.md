@@ -2437,7 +2437,9 @@ Hard-won facts that bite anyone adding/debugging providers:
   rather than turning an already-handled 403 into a shard-aborting error. The bearer header is never
   logged, the Worker endpoint that ffmpeg echoes in stderr on error is scrubbed before any log line,
   and exceptions expose only the original direct command. Official episode URLs and audio artifact
-  identity remain unchanged.
+  identity remain unchanged. The "is this file gone?" probe (`http.probe_source_media`) takes the
+  same second route: a runner's 403 that does not show the archive's `AccessDenied` is asked again
+  through the Worker, so a missing file is not retried as throttling.
 - **Every scheduled Audio run produces one H16 acceptance artifact after the matrix joins.** Each
   shard records per-tenant direct Granicus success/403 and truncation telemetry alongside the
   Worker-fallback counters, scans its own log for credential-shaped material, and uploads

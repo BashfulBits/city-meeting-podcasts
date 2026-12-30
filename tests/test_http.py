@@ -17,6 +17,7 @@ from citypods.http import (
     StopRequested,
     _ClampedRetry,
     preflight_media_size,
+    probe_source_media,
     source_media_is_gone,
 )
 
@@ -1075,3 +1076,61 @@ def test_source_media_is_gone_when_the_public_archive_denies_a_missing_file(url,
     response.headers = {}
     response.iter_content.return_value = iter([body])
     assert source_media_is_gone(url, session=session) is gone
+
+
+_ARCHIVE_URL = "https://archive-video.granicus.com/sanantonio/sanantonio_1.mp4"
+
+
+def _answer(status, body=b""):
+    response = MagicMock()
+    response.status_code = status
+    response.headers = {}
+    response.iter_content.return_value = iter([body])
+    return response
+
+
+@pytest.mark.parametrize(
+    ("relayed", "verdict"),
+    [
+        (_answer(403, b"<Error><Code>AccessDenied</Code></Error>"), "gone"),
+        (_answer(403, b"<title>403 Forbidden</title>"), "unknown"),
+        (_answer(206), "ok"),
+        (_answer(502), "unknown"),
+    ],
+)
+def test_archive_403_is_asked_again_through_the_worker(monkeypatch, relayed, verdict):
+    monkeypatch.setenv("GRANICUS_PROXY_BASE_URL", "https://worker.example")
+    monkeypatch.setenv("GRANICUS_PROXY_TOKEN", "secret")
+    monkeypatch.setattr("citypods.granicus_proxy.validate_source_url", lambda *_a, **_k: None)
+    session = MagicMock()
+    session.get.side_effect = [_answer(403, b"<title>Request blocked</title>"), relayed]
+    lines = []
+
+    assert probe_source_media(_ARCHIVE_URL, session=session, log=lines.append) == verdict
+
+    worker_call = session.get.call_args_list[1]
+    assert worker_call.args[0] == ("https://worker.example/v1/archive/sanantonio/sanantonio_1.mp4")
+    assert worker_call.kwargs["headers"]["Authorization"] == "Bearer secret"
+    assert lines == [
+        f"source media probe verdict={verdict} direct=403 worker={relayed.status_code}"
+    ]
+
+
+def test_archive_403_stays_unknown_without_a_worker(monkeypatch):
+    monkeypatch.delenv("GRANICUS_PROXY_BASE_URL", raising=False)
+    monkeypatch.delenv("GRANICUS_PROXY_TOKEN", raising=False)
+    session = MagicMock()
+    session.get.return_value = _answer(403, b"<title>Request blocked</title>")
+
+    assert probe_source_media(_ARCHIVE_URL, session=session) == "unknown"
+    assert session.get.call_count == 1
+
+
+def test_other_hosts_are_never_relayed(monkeypatch):
+    monkeypatch.setenv("GRANICUS_PROXY_BASE_URL", "https://worker.example")
+    monkeypatch.setenv("GRANICUS_PROXY_TOKEN", "secret")
+    session = MagicMock()
+    session.get.return_value = _answer(403, b"<Code>AccessDenied</Code>")
+
+    assert probe_source_media("https://other.example/a.mp4", session=session) == "unknown"
+    assert session.get.call_count == 1
