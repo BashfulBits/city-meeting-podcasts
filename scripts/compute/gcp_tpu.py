@@ -32,7 +32,27 @@ ACCELERATOR_TYPE = "v5litepod-1"
 # Standard TPU v5e runtime image; confirm availability with
 # `gcloud compute tpus versions list --zone=<zone>` before creating live.
 DEFAULT_RUNTIME_VERSION = "v2-alpha-tpuv5-lite"
-DEFAULT_ZONES = ("us-east1-c", "us-central1-a", "us-west1-c")
+# US-only v5litepod-1 Spot zones (non-US zones excluded to avoid cross-continent egress/latency
+# to B2 us-west and R2). Ordered with untested zones near B2 us-west first (above median),
+# then untested US East zones, with zones showing heavy preemption since 2026-12-29T13:28Z
+# (us-east1-c, us-west1-c) demoted to the bottom.
+DEFAULT_ZONES = (
+    # Untested, closest to B2 us-west (api002/f002)
+    "us-west4-a",
+    "us-west4-b",
+    "us-south1-a",
+    "us-south1-b",
+    "us-central1-a",
+    # Untested, US East
+    "us-east1-b",
+    "us-east4-b",
+    "us-east5-a",
+    "us-east5-b",
+    "us-east5-c",
+    # Demoted: heavy Spot preemption observed 2026-12-29/30 (median ~24-25m)
+    "us-east1-c",
+    "us-west1-c",
+)
 DEFAULT_VM_NAME = "citypods-diarize-v5e"
 DEFAULT_REPO_DIR = "$HOME/city-meeting-podcasts"
 DEFAULT_JAX_CACHE_DIR = "$HOME/jaxcache"
