@@ -494,6 +494,7 @@ const CURRENT_SCHEMA_ADDED_COLUMNS = {
     "purpose",
     "schema_retry_count",
     "transient_retry_count",
+    "payload_read_failures",
     "reservation_rpm_window_start",
     "reservation_rpd_day_key",
     "reservation_tpm_window_start",
@@ -1420,6 +1421,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         attempts                    INTEGER NOT NULL DEFAULT 0,
         schema_retry_count          INTEGER NOT NULL DEFAULT 0,
         transient_retry_count       INTEGER NOT NULL DEFAULT 0,
+        payload_read_failures       INTEGER NOT NULL DEFAULT 0,
         token_reservation           INTEGER NOT NULL DEFAULT 0,
         reservation_rpm_window_start INTEGER NOT NULL DEFAULT 0,
         reservation_rpd_day_key     TEXT NOT NULL DEFAULT '',
@@ -1682,6 +1684,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
     // already-provisioned DO's existing rows get 0, same as a freshly-created job.
     this._ensureColumn("jobs", "schema_retry_count", "INTEGER NOT NULL DEFAULT 0");
     this._ensureColumn("jobs", "transient_retry_count", "INTEGER NOT NULL DEFAULT 0");
+    // Storage read failures are counted apart from provider waits, which have no limit.
+    this._ensureColumn("jobs", "payload_read_failures", "INTEGER NOT NULL DEFAULT 0");
     // The per-attempt journal (2026-10-07): attempt_usage replaces it. Dropping a table bills no
     // rows (measured under workerd), unlike pruning a week of attempts one billed row each.
     this._runSchemaInitStep("drop retired attempts table", () =>
@@ -1926,6 +1930,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       ["upstream_capacity_streak", "INTEGER NOT NULL DEFAULT 0"],
       ["last_failure_class", "TEXT NOT NULL DEFAULT ''"],
       ["transient_retry_count", "INTEGER NOT NULL DEFAULT 0"],
+      ["payload_read_failures", "INTEGER NOT NULL DEFAULT 0"],
       ["schema_retry_count", "INTEGER NOT NULL DEFAULT 0"],
       ["buffer_updated_at", "INTEGER NOT NULL DEFAULT 0"],
       ["token_reservation", "INTEGER NOT NULL DEFAULT 0"],
@@ -3681,7 +3686,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
                  result_key = NULL, terminal_reason = NULL, terminal_catalog_digest = NULL,
                  lease_token = NULL, lease_route_id = NULL,
                  lease_expires_at = NULL, bundle_id = NULL, attempts = 0,
-                 transient_retry_count = 0, queue_models = ?, size_excluded_routes = NULL,
+                 transient_retry_count = 0, payload_read_failures = 0, queue_models = ?, size_excluded_routes = NULL,
                  quota_excluded_routes = NULL,
                  response_timeout_routes = NULL, busy_ms = 0, route_turns = NULL,
                  decision_batch_mode = ?,
@@ -10244,9 +10249,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
         // What is left are calls that never reached a provider (an unreadable payload, an unknown
         // route, a transport failure): nothing to move on from, so they keep a bounded budget.
         const isUpstreamCapacity = result.failure_class === "upstream_capacity";
+        const isUnreadablePayload = result.failure_class === "payload_unreadable";
         const shouldRetryUnsent =
-          (result.failure_class === "payload_unreadable" &&
-            (job.transient_retry_count || 0) < MAX_PAYLOAD_READ_RETRIES) ||
+          (isUnreadablePayload &&
+            (job.payload_read_failures || 0) < MAX_PAYLOAD_READ_RETRIES) ||
           (isUpstreamClass &&
             job.transient_retry_count < _retryCeiling(this._maxUpstreamCapacityRetries())) ||
           (isTransientRouteFailure &&
@@ -10365,12 +10371,13 @@ export class LLMSchedulerDO extends DurableObjectBase {
                              lease_expires_at=NULL, bundle_id=NULL, transient_retry_count=?,
                              queue_models=?, size_excluded_routes=?, quota_excluded_routes=?,
                              response_timeout_routes=?, route_turns=?,
+                             payload_read_failures = payload_read_failures + ?,
                              attempts = MAX(0, attempts - ?), busy_ms = busy_ms + ?, updated_at=?
              WHERE id=?`,
             // Job-local exclusions have a finite route bound, and a capacity refusal is the
             // provider's, not the job's: both preserve the transient budget.
             isRouteExcluded || isQuotaRejection || isResponseTimeout || isUpstreamCapacity ||
-              (isRouteUnavailable && uncountedAttempt) ||
+              (isRouteUnavailable && uncountedAttempt) || isUnreadablePayload ||
               turnKind === "invalid" || turnKind === "defect"
               ? (job.transient_retry_count || 0) : nextTransientRetryCount,
             JSON.stringify(queueModels),
@@ -10378,6 +10385,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
             nextQuotaExcludedRoutes,
             nextResponseTimeoutRoutes,
             nextRouteTurns,
+            isUnreadablePayload ? 1 : 0,
             attemptRefund,
             busyMs,
             now,

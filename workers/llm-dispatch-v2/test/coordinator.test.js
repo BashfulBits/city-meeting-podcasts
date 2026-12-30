@@ -5720,20 +5720,29 @@ test("a provider counting from completion holds its minute from the end of a suc
 });
 
 /** One job on a two-route model, completed over and over with a result that was never sent. */
-async function completeUnsent(results) {
-  const route = (route_id, provider) => ({
-    route_id, model: "zai/glm-5.3-flash", provider, input_context_limit: 500000,
+async function completeUnsent(results, { backup = false } = {}) {
+  const primary = "zai/glm-5.3-flash";
+  const secondModel = backup ? "zai/backup" : primary;
+  const route = (route_id, provider, model) => ({
+    route_id, model, provider, input_context_limit: 500000,
     output_context_limit: 8192, rpm: 100, concurrency: 5, free: true,
   });
   const { coordinator, sql } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: {
-    routes_by_id: { first: route("first", "pa"), second: route("second", "pb") },
-    model_routes_map: { "zai/glm-5.3-flash": ["first", "second"] },
+    routes_by_id: {
+      first: route("first", "pa", primary), second: route("second", "pb", secondModel),
+    },
+    model_routes_map: backup
+      ? { [primary]: ["first"], [secondModel]: ["second"] }
+      : { [primary]: ["first", "second"] },
     model_aliases: {}, route_model_aliases: {},
   } });
   let now = Date.now();
   await coordinator.enqueueBatch([{
     id: "j-unsent", idempotency_key: "idem-unsent", request_digest: "d",
-    policy_json: JSON.stringify({ allowed_models: ["zai/glm-5.3-flash"], allow_paid: false }),
+    policy_json: JSON.stringify({
+      allowed_models: [primary], allow_paid: false,
+      ...(backup ? { backup_models: [secondModel], backup_after_attempts: 3 } : {}),
+    }),
     prompt_family: "judge", input_token_estimate: 100, max_output_token_estimate: 100,
     payload_key: "payloads/j-unsent/request.json",
   }]);
@@ -5768,6 +5777,19 @@ test("an unreadable payload is retried ten times before the job fails", async ()
   const { seen } = await completeUnsent(Array(11).fill(unreadable));
   assert.deepEqual(seen.map((s) => s.state), [...Array(10).fill("queued"), "failed"]);
   assert.equal(seen[10].reason, "provider_payload_unreadable");
+});
+
+test("provider waits do not use up the storage read retries", async () => {
+  const wait = ["retryable_error", "gateway_limit"];
+  const unreadable = ["retryable_error", "payload_unreadable"];
+  const { seen } = await completeUnsent([...Array(10).fill(wait), unreadable]);
+  assert.equal(seen[10].state, "queued");
+});
+
+test("a backup model gets its turn after the primary cannot build the request", async () => {
+  const unbuildable = ["retryable_error", "request_unbuildable"];
+  const { seen } = await completeUnsent([unbuildable, unbuildable], { backup: true });
+  assert.deepEqual(seen.map((s) => [s.route, s.state]), [["first", "queued"], ["second", "failed"]]);
 });
 
 test("a route without its key stands down and the job waits", async () => {
