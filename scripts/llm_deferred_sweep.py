@@ -64,7 +64,7 @@ from citypods.compute.llm_deferred import (
     write_pending_audit_cursor,
     write_v2_terminal_cursor,
 )
-from citypods.compute.llm_policy import ROUTES, DeferredLLMRequest
+from citypods.compute.llm_policy import ROUTES, DeferredLLMRequest, restored_typed_inputs
 from citypods.compute.llm_submission_telemetry import record as record_submission_telemetry
 from citypods.config import load_site_config
 from citypods.storage import make_storage
@@ -176,6 +176,7 @@ def _job_from_deferred_handle(handle: JobHandle) -> InferenceJob:
         "messages": [dict(message) for message in deferred.messages],
         "max_tokens": deferred.output_token_budget,
         "llm_policy": deferred.policy,
+        **restored_typed_inputs(deferred),
     }
     if handle.structured_output:
         inputs["structured_output"] = handle.structured_output

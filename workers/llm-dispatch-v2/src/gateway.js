@@ -434,7 +434,20 @@ export async function callAiGateway({
 }) {
   const creds = resolveProviderCredentials(env, route, dispatchLimits);
   const shape = apiShapeFor(route);
-  const upstreamPayload = shape.buildRequest(payload, route, shaping);
+  let upstreamPayload;
+  try {
+    upstreamPayload = shape.buildRequest(payload, route, shaping);
+  } catch (err) {
+    // Nothing is sent, so no gateway or attempt log would say why the call failed. A builder's
+    // message names the route and the missing field, never payload text.
+    console.warn(JSON.stringify({
+      event: "dispatch_prepare_failed",
+      job_id: metadata?.job_id ?? null,
+      route_id: route.route_id ?? null,
+      error: String(err?.message).slice(0, 200),
+    }));
+    throw err;
+  }
 
   const streaming = creds.streamResponse && (route.api_shape || "chat") === "chat";
   if (streaming) {
