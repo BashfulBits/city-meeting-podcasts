@@ -1,6 +1,7 @@
 name: "Maintenance: storage reclaim"
 
-# Unified storage-reclaim policy (GH#496). One weekly maintenance job, three backstops:
+# Unified storage-reclaim policy (GH#496). One weekly maintenance job, three backstops (it also
+# deletes packet records over 30 days old, review/78 §10.5):
 #
 #   1. LIFECYCLE — idempotently (re)apply the bucket lifecycle rules: expire the validator's R2
 #      scratch prefixes (work-leases/__validate__/, provider-leases/validate-) after 1 day, and keep
@@ -80,6 +81,19 @@ jobs:
           B2_BUCKET: ${{ secrets.B2_BUCKET }}
           B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
         run: python scripts/apply_bucket_lifecycle.py --apply
+
+      # Packet records over 30 days old (review/78 §10.5). Only after the lifecycle step, so a
+      # deleted record's version is known to be recoverable.
+      - name: Delete old packet records
+        if: steps.lifecycle.outcome == 'success' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+        run: python scripts/llm_packing_prune.py --apply
 
       # Never reap while an audio.yml run might be writing fresh objects whose records aren't
       # persisted yet. The --min-age-days floor already protects new objects; this just avoids racing

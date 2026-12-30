@@ -692,13 +692,13 @@ lanes, which fill packets from a queue; a `/v2/stats` refusal is listed from 5 a
 | `review/79` §2 and §3 | The daily session runs the script (with `citypods-env`) in step 2 and works the two lists separately. No new report or issue. |
 | `tests/` | Each rule on built rows, including one-route and small-sample cases, duplicates and an empty day. |
 
-### 10.5 PR 3: delete records after 30 days
+### 10.5 PR 3: delete records after 30 days (built)
 
 A B2 lifecycle rule for this prefix would overlap the bucket-wide retention rule, which B2
 rejects. Instead `scripts/llm_packing_prune.py` (dry run unless `--apply`) deletes objects whose
 `llm_packing/<day>/` is more than 30 days old and refuses any other key. It runs as a step in
 `.github/workflows/audio-gc.yml`. Deleted versions stay recoverable for the bucket's usual
-window (30 days).
+window (30 days). The workflow is weekly, so a record can reach 37 days before it goes.
 
 ### 10.6 Acceptance
 
@@ -707,7 +707,7 @@ window (30 days).
 - The report's job totals match the record for the day, and every finding names its lane, size of
   loss and section.
 - The budget issue shows the section; a storage failure leaves the budget report intact.
-- No object older than 31 days remains under `llm_packing/`.
+- No object older than 37 days remains under `llm_packing/`.
 
 ### 10.7 Do not modify
 
