@@ -1071,7 +1071,7 @@ class ExternalTranscribeWorker:
                 summary.update_resource_peaks(worker_tracker)
             finally:
                 # Clear after settlement so _audio_seconds() cannot repopulate a stale cache.
-                self._selection_records_cache.clear()
+                self._clear_selection_cache()
 
     def _run_with_retry(self, item: WorkItem, tracker: ResourceTracker, *, owner: str) -> bool:
         """Returns True if the item was *adopted* (artifacts already present) rather than
@@ -1673,7 +1673,17 @@ class ExternalTranscribeWorker:
 
     def _save_queued_records(self, source_key: str, records: dict) -> None:
         save_records(self.state_dir, source_key, records)
-        self._selection_records_cache.pop(source_key, None)
+        self._invalidate_selection_cache(source_key)
+
+    def _invalidate_selection_cache(self, source_key: str) -> None:
+        cache = getattr(self, "_selection_records_cache", None)
+        if cache is not None:
+            cache.pop(source_key, None)
+
+    def _clear_selection_cache(self) -> None:
+        cache = getattr(self, "_selection_records_cache", None)
+        if cache is not None:
+            cache.clear()
 
     def _batch_max_items(self) -> int:
         return _TRANSCRIPT_BATCH_MAX_ITEMS
@@ -1698,7 +1708,11 @@ class ExternalTranscribeWorker:
             city, ep, _records = self._episode_for(item)
             return city, ep
         city = self._city_for(item)
-        cached = self._selection_records_cache.get(item.source_key)
+        cache = getattr(self, "_selection_records_cache", None)
+        if cache is None:
+            cache = {}
+            self._selection_records_cache = cache
+        cached = cache.get(item.source_key)
         if cached is None:
             records = self._load_source_records(item.source_key)
             cached = {
@@ -1707,7 +1721,7 @@ class ExternalTranscribeWorker:
                 else rec
                 for uid, rec in records.items()
             }
-            self._selection_records_cache[item.source_key] = cached
+            cache[item.source_key] = cached
         rec = cached.get(item.episode_uid)
         if rec is None:
             raise KeyError(f"missing record {item.source_key}/{item.episode_uid}")
@@ -1962,7 +1976,7 @@ class ExternalTranscribeWorker:
                 raise_on_transient=True,
             )
         finally:
-            self._selection_records_cache.pop(item.source_key, None)
+            self._invalidate_selection_cache(item.source_key)
         if pushed != 1 and unsaved_record_sources(self.state_dir, [item.source_key]):
             raise TransientStateSyncError(
                 f"failed to push owned transcript record for {item.source_key}/{ref_uid}"
@@ -2021,7 +2035,7 @@ class ExternalTranscribeWorker:
             )
         finally:
             for source_key in source_keys:
-                self._selection_records_cache.pop(source_key, None)
+                self._invalidate_selection_cache(source_key)
             elapsed = time.monotonic() - started
             print(
                 f"[{self.config.backend}-worker] transcript-batch-flush "
