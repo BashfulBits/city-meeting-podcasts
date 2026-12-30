@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Keep the Actions cache under its cap.** The six-hourly prune now also deletes superseded CodeQL
+  overlay databases, which reached 4 GB and pushed the cache to 11.2 GB.
+
 - **Recognize missing Granicus recordings from GitHub runners.** A 403 the
   direct check cannot read is asked again through the Granicus Worker, so they are marked missing
   instead of retrying as `rate_limited`. Stored audio failures are retried once
