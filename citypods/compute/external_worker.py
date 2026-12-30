@@ -179,6 +179,17 @@ _INTERNAL_SKIP_ALLOWANCE_FACTOR = 4
 # has ample headroom to survive the wait for the next flush without an extra renew.
 _TRANSCRIPT_BATCH_MAX_ITEMS = 5
 _TRANSCRIPT_BATCH_MAX_SECONDS = 1800.0
+# Large record fields never read when inspecting candidates for admission/duration/backoff.
+_SELECTION_UNUSED_FIELDS = frozenset(
+    {
+        "judging",
+        "generated_agenda_candidates",
+        "llm_tag_candidates",
+        "tags_llm_call_attempts",
+        "tags",
+        "generated_chapters",
+    }
+)
 
 
 def _lease_pipeline_version(work_class: str) -> str:
@@ -740,6 +751,10 @@ class ExternalTranscribeWorker:
         # Claims whose transcript record push has landed, awaiting their `done` settle. Drained
         # after the run's budget settlement (see ``_settle_claims_done``).
         self._pending_lease_settles: list[tuple[str, str]] = []
+        # Read-only per-source cache of trimmed records used during candidate selection/admission
+        # so multi-hundred-MB episodes.json files are not re-parsed on every skipped item. Cleared
+        # on save and at the end of run(); never returned to writers.
+        self._selection_records_cache: dict[str, dict[str, dict]] = {}
 
     def _budget_policy(self, work_class: str | None = None):
         return backend_policy(
@@ -762,7 +777,7 @@ class ExternalTranscribeWorker:
             hours = item.duration_hours
         if not isinstance(hours, (int, float)) or hours <= 0:
             try:
-                _city, ep, _records = self._episode_for(item)
+                _city, ep = self._selection_episode_for(item)
             except KeyError:
                 return 0.0
             hours, _source = episode_duration_hours(ep)
@@ -1004,6 +1019,7 @@ class ExternalTranscribeWorker:
                     f"flush failed: {exc}",
                     flush=True,
                 )
+            self._selection_records_cache.clear()
             if settled_claims:
                 run_finished_at = datetime.now(UTC)
                 run_elapsed_seconds = max(0.0, time.monotonic() - run_started)
@@ -1654,6 +1670,7 @@ class ExternalTranscribeWorker:
 
     def _save_queued_records(self, source_key: str, records: dict) -> None:
         save_records(self.state_dir, source_key, records)
+        self._selection_records_cache.pop(source_key, None)
 
     def _batch_max_items(self) -> int:
         return _TRANSCRIPT_BATCH_MAX_ITEMS
@@ -1665,6 +1682,33 @@ class ExternalTranscribeWorker:
         if rec is None:
             raise KeyError(f"missing record {item.source_key}/{item.episode_uid}")
         return city, record_to_episode(rec), records
+
+    def _selection_episode_for(self, item: WorkItem) -> tuple[City, Episode]:
+        """Read-only episode lookup backed by a per-source trimmed record cache.
+
+        Respects subclasses or test instances that override ``_episode_for``.
+        """
+        if (
+            "_episode_for" in self.__dict__
+            or type(self)._episode_for is not ExternalTranscribeWorker._episode_for
+        ):
+            city, ep, _records = self._episode_for(item)
+            return city, ep
+        city = self._city_for(item)
+        cached = self._selection_records_cache.get(item.source_key)
+        if cached is None:
+            records = self._load_source_records(item.source_key)
+            cached = {
+                uid: {k: v for k, v in rec.items() if k not in _SELECTION_UNUSED_FIELDS}
+                if isinstance(rec, dict)
+                else rec
+                for uid, rec in records.items()
+            }
+            self._selection_records_cache[item.source_key] = cached
+        rec = cached.get(item.episode_uid)
+        if rec is None:
+            raise KeyError(f"missing record {item.source_key}/{item.episode_uid}")
+        return city, record_to_episode(rec)
 
     def _estimate_gpu_seconds(self, item: WorkItem) -> float:
         estimated_dollars, _estimated_runtime_seconds = self._estimate_reservation_dollars(item)
@@ -1771,7 +1815,7 @@ class ExternalTranscribeWorker:
 
     def _telemetry_metadata(self, item: WorkItem) -> dict[str, Any]:
         try:
-            city, ep, _records = self._episode_for(item)
+            city, ep = self._selection_episode_for(item)
         except KeyError:
             return {
                 "duration_hours": float(item.duration_hours or 0.0),
