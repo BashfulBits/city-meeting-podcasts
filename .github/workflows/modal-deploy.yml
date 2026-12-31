@@ -7,6 +7,9 @@ on:
     paths:
       - "citypods/compute/**"
       - "citypods/ops/work_leases.py"
+      - "citypods/record_updates.py" # how the worker reads and saves records
+      - "citypods/records.py"
+      - "citypods/statesync.py"
       - "citypods/asr.py" # image bakes the pinned model by importing this at build
       - "citypods/transcript_versions.py" # the recipe version the worker stamps and hashes
       - "config/site_config.yml"

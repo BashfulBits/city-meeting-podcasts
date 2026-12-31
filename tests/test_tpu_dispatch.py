@@ -427,7 +427,7 @@ def test_agent_retry_wait_stops_at_the_deadline():
     assert slept == [pytest.approx(20)]
 
 
-@pytest.mark.parametrize(("given", "expected"), [(None, "128"), ("4", "4")])
+@pytest.mark.parametrize(("given", "expected"), [(None, "512"), ("4", "4")])
 def test_agent_claims_more_per_run_unless_capped(monkeypatch, tmp_path, given, expected):
     monkeypatch.setattr(tpu_vm_agent.os, "environ", {"CITYPODS_TPU_RUN_ID": "r1"})
     if given:
@@ -518,4 +518,4 @@ def test_agent_runs_the_class_its_vm_was_created_for(monkeypatch, tmp_path):
     tpu_vm_agent.load_environment()
     assert env["CITYPODS_WORKER_WORK_CLASS"] == "transcript-diarize"
     assert env["CITYPODS_DIARIZE_ENGINE"] == "tpu-jax" and "CITYPODS_ASR_ENGINE" not in env
-    assert env["CITYPODS_WORKER_MAX_CLAIMS"] == "1000"
+    assert env["CITYPODS_WORKER_MAX_CLAIMS"] == "3000"

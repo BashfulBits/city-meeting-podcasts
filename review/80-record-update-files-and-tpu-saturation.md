@@ -1,7 +1,7 @@
 # review/80: Record update files, and a TPU worker that keeps the chip busy
 
-**Status:** built 2026-12-31, dry run passed (§5), record updates switched **off**
-(`statesync.RECORD_UPDATES_ENABLED`).
+**Status:** built 2026-12-31, dry run passed (§5), record updates switched **on**
+the same day (`statesync.RECORD_UPDATES_ENABLED`, §2.1).
 **Follows:** [review/72](72-tpu-whisper-spot-transcription-plan.md) §14 and §16,
 [review/18](18-work-distribution-and-sharding.md), [review/76](76-diarization-sidecar-and-recut.md).
 
