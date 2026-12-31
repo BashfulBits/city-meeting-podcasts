@@ -24,6 +24,7 @@ FLAC, then applies final linear EBU R128 normalization in a bounded-memory secon
 from __future__ import annotations
 
 import collections
+import functools
 import hashlib
 import json
 import os
@@ -1012,9 +1013,17 @@ def _download_audio(
         if succeeded and not max_seconds:
             # An HLS copy that skipped segments keeps their timestamps, so only decoding it shows
             # the loss. ffmpeg exits 0 either way.
-            measure = _decoded_audio_secs if _granicus_stream_url(url) else _probe_duration_secs
+            streamed = _granicus_stream_url(url)
+            if streamed:
+                measure = functools.partial(
+                    _decoded_audio_secs, memory_floor_bytes=memory_floor_bytes, stop=stop
+                )
+            else:
+                measure = _probe_duration_secs
             actual_duration = measure(dest, ffmpeg_binary)
-            if expected_duration and (
+            if streamed and actual_duration is None:
+                succeeded = False  # nothing shows the stream copy is whole
+            elif expected_duration and (
                 actual_duration is None
                 or actual_duration < _TRUNCATION_MIN_RATIO * expected_duration
             ):
@@ -1146,33 +1155,44 @@ def _granicus_stream_url(url: str) -> bool:
     return urlsplit(url).hostname == GRANICUS_STREAM_HOST
 
 
-def _decoded_audio_secs(path: Path, ffmpeg_binary: str = "ffmpeg") -> float | None:
+def _decoded_audio_secs(
+    path: Path,
+    ffmpeg_binary: str = "ffmpeg",
+    *,
+    memory_floor_bytes: int | None = None,
+    stop: Callable[[], bool] | None = None,
+) -> float | None:
     """How much audio ``path`` really decodes to, counting samples rather than timestamps."""
     from citypods.silence import _parse_ffmpeg_decoded_end
 
+    cmd = [
+        ffmpeg_binary,
+        "-nostdin",
+        # Few progress lines: the guarded runner reads the pipe only once ffmpeg exits.
+        "-stats_period",
+        "60",
+        "-i",
+        str(path),
+        "-vn",
+        "-af",
+        "asetpts=N/SR/TB",
+        "-f",
+        "null",
+        "-",
+    ]
     try:
-        result = subprocess.run(
-            [
-                ffmpeg_binary,
-                "-nostdin",
-                "-i",
-                str(path),
-                "-vn",
-                "-af",
-                "asetpts=N/SR/TB",
-                "-f",
-                "null",
-                "-",
-            ],
-            check=True,
-            capture_output=True,
-            text=True,
-            errors="replace",
+        _, stderr = _run_ffmpeg_guarded(
+            cmd,
+            phase="stream-check",
             timeout=_STREAM_DECODE_TIMEOUT_S,
+            memory_floor_bytes=memory_floor_bytes,
+            stop=stop,
+            allow_worker_fallback=False,
+            raise_rate_limited=False,
         )
     except (subprocess.TimeoutExpired, subprocess.CalledProcessError, OSError):
         return None
-    return _parse_ffmpeg_decoded_end(result.stderr)
+    return _parse_ffmpeg_decoded_end(stderr.decode("utf-8", errors="replace"))
 
 
 def _probe_remote_audio_secs(url: str, ffmpeg_binary: str) -> float | None:
@@ -4071,6 +4091,12 @@ def materialize_audio(
                         result="hit" if local is not None else "miss",
                         seconds=f"{time.perf_counter() - cache_started:.1f}",
                     )
+                    if local is None and _granicus_stream_url(source_url):
+                        # ffmpeg drops failed HLS segments and exits 0, so only the checked
+                        # copy may be encoded.
+                        raise TruncatedAudioError(
+                            "player stream copy failed its check; backing off"
+                        )
                     by_id = _sources_by_id(ep, str(local) if local is not None else source_url)
                 elif source_cache is not None and ep.uid and multi_source:
                     cache_started = time.perf_counter()

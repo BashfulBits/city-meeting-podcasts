@@ -4440,7 +4440,7 @@ def test_a_player_stream_copy_is_measured_by_decoding_it(monkeypatch, tmp_path, 
     monkeypatch.setattr(
         media, "_run_ffmpeg_guarded", lambda cmd, **_k: Path(cmd[-1]).write_bytes(b"audio")
     )
-    monkeypatch.setattr(media, "_decoded_audio_secs", lambda *_a: next(reads))
+    monkeypatch.setattr(media, "_decoded_audio_secs", lambda *_a, **_k: next(reads))
     monkeypatch.setattr(media, "_probe_remote_audio_secs", lambda *_a: 1000.0)
     source = (
         "https://archive-stream.granicus.com/OnDemand/_definst_/swagitVideo/"
@@ -4448,3 +4448,41 @@ def test_a_player_stream_copy_is_measured_by_decoding_it(monkeypatch, tmp_path, 
     )
 
     assert media._download_audio(source, tmp_path / "source.mka") is kept
+
+
+def test_a_stream_copy_that_cannot_be_decoded_is_rejected(monkeypatch, tmp_path):
+    import citypods.media as media
+
+    monkeypatch.setattr(
+        media, "_run_ffmpeg_guarded", lambda cmd, **_k: Path(cmd[-1]).write_bytes(b"audio")
+    )
+    monkeypatch.setattr(media, "_decoded_audio_secs", lambda *_a, **_k: None)
+    source = "https://archive-stream.granicus.com/OnDemand/x.mp4/playlist.m3u8"
+
+    assert media._download_audio(source, tmp_path / "source.mka") is False
+    assert not (tmp_path / "source.mka").exists()
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
+def test_decoded_audio_secs_counts_samples(tmp_path):
+    import citypods.media as media
+
+    path = tmp_path / "tone.mka"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=duration=3",
+            "-c:a",
+            "aac",
+            str(path),
+        ],
+        check=True,
+    )
+
+    assert media._decoded_audio_secs(path) == pytest.approx(3.0, abs=0.2)
