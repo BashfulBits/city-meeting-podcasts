@@ -107,6 +107,7 @@ measurements.
 | 36 | 2026-12-30: a failure before the call is sent ends the job at once | A payload that cannot be read from B2, a missing payload, or a request that cannot be built gives a result with no status and no `actual_start_at`. It uses no route turn and matches none of the retry classes, so the job fails on the first one, whatever routes are left (breaks the every-route rule; the code comment says these keep a bounded budget). **12-30:** maintainer chose handling by cause (review/78 §4.1); built. Check after merge: `request_unbuildable` and `payload_unreadable` in `route_failures` **Verified 12-31:** no job has failed with 0 attempts since the deploy. |
 | 37 | 2026-12-31: the daily budget report was cancelled at its 10-minute limit on 12-30, so #3280 stopped updating | Its packet section read about 4,400 record objects a day one at a time. Fix in #3865: ten at a time (7 days in 3.5 minutes from a laptop), limit 20 minutes. Check: the next run of "LLM: daily reports" updates #3280. Still grows with the work; merging a day's objects into one would end that. **Verified 12-31** from the branch: the `budget` job took 4 minutes and updated #3280 |
 | 38 | 2026-12-31: BeatAPI GLM 524 at 125 s, streamed | 29 of 579 calls since 12-30: BeatAPI sends no first byte in time. 21 of 26 jobs then completed on OrcaRouter. The run of them put both BeatAPI GLM routes on the timeout ladder. Not acted on; watch |
+| 39 | 2026-12-31: judge items answered but never recorded as accepted | Outcome records of 12-30, completed jobs: no valid record for 922 of 13,275 adjudicator items (6.9%), 1,444 of 19,221 sibling (7.5%) and 3,242 of 33,202 anchor (9.8%), though `answered_items` is near 99%. Mostly parts of packets. Possibly the largest loss left; cause not known (not `quote_check_deferred`, 0 in the run read). Next: follow one packet's missing questions in the judgment ledger, to tell a counting gap from discarded answers |
 
 ## 5. Log
 
@@ -333,6 +334,7 @@ measurements.
     halves are asked again.
   - Verified: rows 16, 32, 33 and 36, and #3809/#3787 (2 invalid moments jobs on 12-30, 30 on
     12-29).
+  - Not explained: 7 to 10% of judge items have no accepted record (row 39). Look at this first.
   - Considered and dropped: sending a producer-rejected reply back to the Worker for another route
     (row 34's numbers).
   - Phase 1 (§8.4, due 01-02), early look at 12-30 and 31: every failed job is a content block
