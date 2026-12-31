@@ -141,7 +141,7 @@ export async function handleRequest(request, env, fetchImpl = fetch) {
   if (!(await authorized(request, env))) {
     return plain(401, "unauthorized", { "www-authenticate": "Bearer" });
   }
-  const stream = parseStreamPath(request.url, env);
+  const stream = parseStreamPath(request.url);
   if (stream) {
     if (request.method !== "GET") return plain(405, "method not allowed", { allow: "GET" });
     return handleStream(stream, env, fetchImpl);

@@ -6,7 +6,6 @@ import { paceDelaySeconds, resetUsageCache } from "../src/stream.js";
 
 const FILE = `sanantonio_${"a".repeat(32)}.mp4`;
 const ENV = {
-  STREAM_TENANTS: "sanantonio",
   PROXY_TOKEN: "test-secret",
   ANALYTICS_API_TOKEN: "analytics",
   ACCOUNT_ID: "account",
@@ -61,9 +60,17 @@ test("a missing first segment answers its status", async () => {
   assert.equal(response.status, 404);
 });
 
-test("refuses other tenants, files and ranges without fetching", async () => {
+test("relays any city's migrated recording", async () => {
+  const other = base.replaceAll("sanantonio", "denton-tx");
+  const { fetched, fetchImpl } = upstream({ segments: { "chunklist.m3u8": "#EXTM3U" } });
+  const response = await get(`${other}/chunklist`, ENV, fetchImpl);
+  assert.equal(response.status, 200);
+  assert.match(fetched.at(-1), /swagitVideo\/denton-tx\/denton-tx_/);
+});
+
+test("refuses mismatched files and ranges without fetching", async () => {
   const urls = [
-    base.replace("/sanantonio/", "/denton-tx/") + "/chunklist",
+    base.replace("/sanantonio/", "/denton-tx/") + "/chunklist", // file of another tenant
     base.replace(FILE, "sanantonio_nothex.mp4") + "/chunklist",
     `${base}/segments?from=0&count=31`,
     `${base}/segments?from=-1&count=1`,

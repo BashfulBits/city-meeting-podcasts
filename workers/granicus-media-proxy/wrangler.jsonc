@@ -6,7 +6,6 @@
   "workers_dev": true,
   "vars": {
     "ALLOWED_TENANTS": "arlingtontx,pflugerville,fortworthgov,dentoncounty,sanantonio,denton-tx",
-    "STREAM_TENANTS": "sanantonio",
     "DAILY_REQUEST_LIMIT": "100000"
   },
   "observability": {

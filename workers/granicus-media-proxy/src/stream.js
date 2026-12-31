@@ -37,14 +37,15 @@ function plain(status, message, headers = {}) {
   });
 }
 
-export function parseStreamPath(requestUrl, env) {
+export function parseStreamPath(requestUrl) {
   const url = new URL(requestUrl);
   if (url.hash || url.pathname.includes("%")) return null;
   const match = url.pathname.match(/^\/v1\/stream\/([a-z0-9-]+)\/([^/]+)\/(chunklist|segments)$/);
   if (!match) return null;
   const [, tenant, file, kind] = match;
-  const tenants = String(env.STREAM_TENANTS || "").split(",").map((value) => value.trim());
-  if (!tenants.includes(tenant) || FILE_PATTERN.exec(file)?.[1] !== tenant) return null;
+  // No tenant list: the fixed host, path and filename shape already confine this route, so a city
+  // whose streams start refusing runners needs no setup.
+  if (FILE_PATTERN.exec(file)?.[1] !== tenant) return null;
   const base = `${STREAM_ROOT}/${tenant}/${file}`;
   if (kind === "chunklist") return url.search ? null : { kind, base };
   const keys = [...url.searchParams.keys()].sort().join(",");
