@@ -1,7 +1,7 @@
 """Set up, build and submit the ``gcp-batch`` transcription campaign (review/67).
 
-SUPERSEDED 2026-12-22 by the Google TPU worker (review/72, GH#3334). This campaign never ran.
-Do not submit it; this module is removed at the cutover.
+SUPERSEDED 2026-12-22 by the Google TPU worker (review/72, GH#3334). Do not submit it; this module
+is removed at the cutover. A job submitted before that date ran until 2026-12-28 (review/67).
 
     python scripts/compute/gcp_batch.py job                 # print the Batch job JSON
     python scripts/compute/gcp_batch.py setup  [--yes]      # APIs, repository, service account

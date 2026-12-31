@@ -1,10 +1,10 @@
 # review/76 — Diarization engine artifact, sidecar, and the re-cut operation
 
-**Status: L2 — shared CPU stages, sidecar, engine artifact, snapping, the re-cut command, the private
-storage helper and the stage's adopt-or-compute path are built and tested; the producer (§6.2) is not.** `DIARIZE_PIPELINE_VERSION` is `"4"` with the threshold
-tuned to 0.9 (§3.1).
-The producer that fills the private store (§6.2, a design that replaces the reserved `transcript-diarize`
-work class) is designed here and not built. The private bucket now exists and is verified (§6.0). Evidence for every number quoted below is in
+**Status: L3 — running on the TPU (2026-12-31).** The sidecar, engine artifact, snapping, re-cut command,
+private store, the stage's adopt path and the `transcript-diarize` pull worker (§6.2) are built.
+`DIARIZE_PIPELINE_VERSION` is `"4"` with the threshold tuned to 0.9 (§3.1). The CPU stage cannot write
+the sidecar and is set not to compute (`speakers.stage_compute_enabled: false`), so only the TPU worker
+produces results; parity for CPU, Kaggle and Modal is GH#3894. Evidence for the numbers quoted below is in
 [review/72](72-tpu-whisper-spot-transcription-plan.md) §11–§13.
 
 Related: review/31 (diarization and speaker identity), review/18 (work distribution and leases),
@@ -109,6 +109,10 @@ the step.
 
 **Not settled:** the clips were clustered on their own, while a real meeting is clustered whole, which can
 move the best threshold; only one long clip was labeled (12.0% at 0.9, 18.7% at 1.05).
+
+**First production pass (2026-12-30):** of 45 recordings over an hour, the median had 45 speaker
+clusters, 12 covering 95% of speech and 28 under 10 seconds each; the largest had 101. Nobody has yet
+listened to check whether that is over-splitting (GH#3895).
 
 ## 4. The transcript join and snapping
 
