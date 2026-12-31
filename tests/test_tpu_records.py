@@ -239,3 +239,22 @@ def test_settled_spending_reaches_the_run_log(worker, monkeypatch):
     assert tpu_runs.load_runs(worker.storage)[0]["r1"].running_dollars == 0.5
     monkeypatch.setenv("CITYPODS_TPU_RUN_ID", "someone-else")
     worker._report_charged(0.25)
+
+
+def test_a_busy_ledger_is_not_a_refusal(worker, monkeypatch):
+    from citypods.compute import budget
+    from citypods.storage import CASConflict
+
+    monkeypatch.setattr(budget.time, "sleep", lambda _s: None)
+    lost = [CASConflict("x")] * 20
+    put = worker.storage.put_cas
+
+    def contended(*args, **kwargs):
+        if lost:
+            raise lost.pop()
+        return put(*args, **kwargs)
+
+    worker.storage.put_cas = contended
+    request = {"est": 1.0, "cap": 10.0, "max_inflight": 5, "sleep": lambda _s: None}
+    assert worker._reserve_budget("a", **request)
+    assert not worker._reserve_budget("b", **{**request, "cap": 0.5})

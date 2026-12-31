@@ -43,6 +43,7 @@ COMMIT_SECONDS = 20 * 60.0
 WHOLE_FILE_COMMIT_RECORDS = 1024
 WHOLE_FILE_COMMIT_SECONDS = 3 * 3600.0
 _SETTLE_THREADS = 16
+_RESERVE_ATTEMPTS = 60
 DEADLINE_ENV = "CITYPODS_TPU_DEADLINE"
 DEADLINE_MARGIN = timedelta(minutes=10)
 # Below this the records are parsed in this process: starting another one would take longer.
@@ -348,6 +349,11 @@ class BackgroundRecords:
             self._release_leases(leases)
 
         self._submit_background(settle)
+
+    def _reserve_budget(self, owner: str, **request: Any) -> bool:
+        # A refusal ends the run. Running out of attempts reads as one too, and eight are too few
+        # while another VM settles a hundred claims one at a time. The chip has work meanwhile.
+        return super()._reserve_budget(owner, max_attempts=_RESERVE_ATTEMPTS, **request)
 
     def _report_charged(self, dollars: float) -> None:
         """Tell the dispatcher's run log what the ledger now holds for this run, so that a
