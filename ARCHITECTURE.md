@@ -688,7 +688,8 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   successful silent fetches — a transport failure never confirms — and re-evaluation (detector version / source fingerprint / detect profile / operator
   override) is decoupled from `AUDIO_PIPELINE_VERSION`, so re-classifying never re-encodes (H16 PR3).
   A **confirmed-dead** verdict (`confirmed_empty`/`missing`/`invalid`) polls on a flat 30-day cadence
-  (`records.confirmed_dead_recheck_due`) rather than the exponential #120 backoff, and the audit
+  (`records.confirmed_dead_recheck_due`; daily for a `missing`/`invalid` meeting under 14 days old,
+  whose video may not be up yet) rather than the exponential #120 backoff, and the audit
   treats withheld media as terminal for timeline-audio repair — no `rendered-duration-mismatch`
   finding for a quarantined episode. A `timeline-replan` repair flag bypasses the exponential backoff
   for transient/broken-EDL episodes, but the flat confirmed-dead cadence takes precedence (the

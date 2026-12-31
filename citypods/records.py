@@ -36,6 +36,8 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from citypods.availability import (
+    INVALID,
+    MISSING,
     SUSPECTED_EMPTY,
     SUSPECTED_PARTIAL,
     WITHHELD_STATES,
@@ -121,6 +123,10 @@ MINUTES_TEXT_BACKOFF_MAX = timedelta(days=14)
 # full interval without escalating a cooldown or filing new findings (GH#795). ``suspected_empty``
 # stays on the exponential backoff so it can reach its second silent confirmation quickly.
 CONFIRMED_DEAD_RECHECK_INTERVAL = timedelta(days=30)
+# A meeting this new is often listed before its video is ready, so a ``missing`` or ``invalid``
+# verdict on it is rechecked daily (decided 2026-12-31). ``confirmed_empty`` keeps the flat cadence:
+# two independent decodes found its file silent.
+NEW_RECORDING_AGE = timedelta(days=14)
 
 # Audio shard planning uses recording seconds as its common cost proxy. A withheld recording still
 # reaches TimelineStage so it can recover, but it does not enter AudioStage; give that cheap recheck
@@ -325,7 +331,15 @@ def confirmed_dead_recheck_due(ep: Episode, now: datetime) -> bool:
     last = _parse_iso_utc(av.last_check if av is not None else None)
     if last is None:
         return True
-    return now >= last + CONFIRMED_DEAD_RECHECK_INTERVAL
+    interval = CONFIRMED_DEAD_RECHECK_INTERVAL
+    if (
+        av is not None
+        and av.effective_state() in {MISSING, INVALID}
+        and ep.published is not None
+        and now - ep.published < NEW_RECORDING_AGE
+    ):
+        interval = BACKOFF_BASE
+    return now >= last + interval
 
 
 def availability_recheck_due(ep: Episode, now: datetime) -> bool:
