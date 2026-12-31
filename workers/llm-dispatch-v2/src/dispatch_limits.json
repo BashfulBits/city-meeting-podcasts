@@ -1,7 +1,7 @@
 {
   "_metadata": {
     "source": "config/provider_limits.yml",
-    "routes_count": 60,
+    "routes_count": 61,
     "providers_count": 14,
     "token_estimate_buffer": 0.9,
     "split_cap_multiplier": 1.0
@@ -3950,6 +3950,61 @@
       "request_params": null,
       "reasoning_controls": null,
       "reasoning_input_ceilings": null
+    },
+    "kilo_particle_ai_particle_1_free": {
+      "route_id": "kilo_particle_ai_particle_1_free",
+      "stream_response": null,
+      "ai_gateway_max_attempts": null,
+      "model": "particle-ai/particle-1",
+      "provider": "kilo",
+      "upstream_model": "particle-ai/particle-1:free",
+      "input_context_limit": 1048576,
+      "output_context_limit": 943718,
+      "hard_input_ceiling": 967844,
+      "hard_input_ceiling_tolerance": null,
+      "admits_on_estimate": null,
+      "response_timeout_seconds": 720,
+      "max_jobs_per_bundle": null,
+      "input_token_ratio": null,
+      "account_id": "primary",
+      "rpm": 1,
+      "rpd": null,
+      "tpd": null,
+      "tpm": null,
+      "burst_tokens": null,
+      "quota_accounting": "refill",
+      "concurrency": 1,
+      "request_start_margin_seconds": null,
+      "rpm_counted_from": null,
+      "tpm_window_margin_seconds": null,
+      "free": true,
+      "input_per_token": null,
+      "output_per_token": null,
+      "pricing": null,
+      "reset_timezone": "UTC",
+      "observed_on": null,
+      "observed_rpm": null,
+      "observed_burst": null,
+      "observed_input_ceiling": null,
+      "observed_recovery_seconds": null,
+      "retry_after_trustworthy": null,
+      "upstream_429_default": null,
+      "tier": null,
+      "api_shape": null,
+      "dispatch_mode": null,
+      "request_path": null,
+      "api_base": null,
+      "ai_gateway_slug": null,
+      "ai_gateway_chat_path": null,
+      "chat_path": null,
+      "yields_to": null,
+      "structured_output_method": "json_schema",
+      "structured_output_response_format": "json_schema",
+      "structured_output_include_schema_in_prompt": false,
+      "structured_output_schema_strip_keys": [],
+      "request_params": null,
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     }
   },
   "model_routes_map": {
@@ -4034,7 +4089,8 @@
       "openrouter_baidu_ernie_5_5_flash_preview_free"
     ],
     "particle-ai/particle-1": [
-      "openrouter_particle_ai_particle_1_free"
+      "openrouter_particle_ai_particle_1_free",
+      "kilo_particle_ai_particle_1_free"
     ],
     "hy4.1-flash": [
       "beatapi_hy4_1_flash_free",
@@ -4195,7 +4251,8 @@
     "gemini/gemini-4-helium": "gemini/gemini-4-helium",
     "kimi-k3.2-flash-free": "kimi-k3.2-flash",
     "beatapi/kimi-k3.2-flash-free": "kimi-k3.2-flash",
-    "beatapi_secondary/kimi-k3.2-flash-free": "kimi-k3.2-flash"
+    "beatapi_secondary/kimi-k3.2-flash-free": "kimi-k3.2-flash",
+    "kilo/particle-ai/particle-1:free": "particle-ai/particle-1"
   },
   "model_routing": {}
 }
