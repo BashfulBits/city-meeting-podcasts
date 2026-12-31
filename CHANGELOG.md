@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Judge answers in two lists are kept.** An answer written into two reply lists is now read from
+  the list its question asks for, instead of being dropped. Nemotron copied `grade` answers into
+  `checks` to reach a list's minimum length (review/78 §9.2).
+
 - **A meeting whose video the publisher replaced is planned again.** When the stored cuts reach
   past the end of the source, the audio step now records `source-changed` and the next run replans
   the meeting, instead of encoding an empty file on every retry.
