@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **The TPU dispatcher also runs diarization.** One Spot VM works on `transcript-diarize` next to
+  the two for transcription, which are offered capacity and budget first. A preempted VM's
+  spending is no longer counted twice (review/72 §16).
+- **A busy budget ledger no longer ends a TPU run.** A claim that lost eight write races in a row
+  was read as a spent budget.
+
 - **TPU VMs still set up when Google's Ubuntu mirrors are down.** Setup falls back to Ubuntu's main
   archive.
 
