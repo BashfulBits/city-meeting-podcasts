@@ -119,12 +119,14 @@ async function paced(env, fetchImpl, now) {
 }
 
 async function segment(url, fetchImpl) {
+  // Uncompressed, so Content-Length counts the bytes that are framed.
   const response = await fetchImpl(url, {
-    headers: { "user-agent": USER_AGENT },
+    headers: { "accept-encoding": "identity", "user-agent": USER_AGENT },
     redirect: "manual",
   });
   const length = Number(response.headers.get("content-length"));
-  if (response.status !== 200 || !Number.isInteger(length) || length < 1) {
+  const encoding = response.headers.get("content-encoding") || "identity";
+  if (response.status !== 200 || encoding !== "identity" || !(length >= 1)) {
     await response.body?.cancel();
     const error = new Error("segment unavailable");
     error.status = response.status === 200 ? 502 : response.status;

@@ -161,8 +161,18 @@ def test_a_stream_over_the_size_cap_is_its_own_error(monkeypatch, tmp_path):
         relay.download_stream(WORKER, STREAM, tmp_path / "s.ts", max_bytes=3)
 
 
-@pytest.mark.parametrize(("decoded", "short"), [(1800.0, True), (7200.0, False)])
-def test_source_cache_takes_a_refused_stream_from_the_relay(monkeypatch, tmp_path, decoded, short):
+@pytest.mark.parametrize(
+    ("playlist", "decoded", "taken", "short"),
+    [
+        (1800.0, 1800.0, True, True),  # the whole playlist, short of the declared meeting
+        (7200.0, 7200.0, True, False),
+        (7200.0, 3599.0, False, False),  # segments that do not decode
+        (7200.0, None, False, False),
+    ],
+)
+def test_source_cache_takes_a_refused_stream_from_the_relay(
+    monkeypatch, tmp_path, playlist, decoded, taken, short
+):
     import citypods.media as media
 
     monkeypatch.setenv("GRANICUS_PROXY_BASE_URL", "https://proxy.example.com")
@@ -176,14 +186,15 @@ def test_source_cache_takes_a_refused_stream_from_the_relay(monkeypatch, tmp_pat
 
     def _download(_fallback, _url, raw, **_kwargs):
         raw.write_bytes(b"ts")
-        return decoded
+        return playlist
 
     monkeypatch.setattr(media, "_run_ffmpeg_guarded", _ffmpeg)
     monkeypatch.setattr(media, "download_stream", _download)
     monkeypatch.setattr(media, "_decoded_audio_secs", lambda *_a, **_k: decoded)
 
     with media.SourceCache() as cache:
-        assert cache.get_or_fetch("uid", STREAM, expected_duration=7200.0) is not None
-        assert cache.is_verified_whole("uid")
+        local = cache.get_or_fetch("uid", STREAM, expected_duration=7200.0)
+        assert (local is not None) is taken
+        assert cache.is_verified_whole("uid") is taken
         assert cache.is_verified_short("uid") is short
         assert not list(Path(cache._tmpdir.name).glob("*.ts"))
