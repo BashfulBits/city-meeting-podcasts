@@ -1,3 +1,5 @@
+import { handleStream, parseStreamPath } from "./stream.js";
+
 const UPSTREAM_ORIGIN = "https://archive-video.granicus.com";
 const DEFAULT_USER_AGENT =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 " +
@@ -138,6 +140,11 @@ export async function handleRequest(request, env, fetchImpl = fetch) {
   }
   if (!(await authorized(request, env))) {
     return plain(401, "unauthorized", { "www-authenticate": "Bearer" });
+  }
+  const stream = parseStreamPath(request.url, env);
+  if (stream) {
+    if (request.method !== "GET") return plain(405, "method not allowed", { allow: "GET" });
+    return handleStream(stream, env, fetchImpl);
   }
   const archive = parseArchivePath(request.url, env);
   const provider = archive ? null : parseGranicusPath(request.url, env);

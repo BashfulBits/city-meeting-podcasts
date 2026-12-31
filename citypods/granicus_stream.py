@@ -1,0 +1,144 @@
+"""Download a Granicus HLS player stream through the Worker relay.
+
+GitHub runners are refused ``archive-stream.granicus.com``; Cloudflare is not. The Worker joins up
+to 30 segments per response, each prefixed with its length, so a cut-off response is never taken for
+a whole one (review/74).
+"""
+
+from __future__ import annotations
+
+import re
+import time
+from collections.abc import Callable
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import requests
+
+from citypods.granicus_proxy import GranicusWorkerFallback
+from citypods.http import DEFAULT_TIMEOUT, StopRequested, make_session
+
+_STREAM_PATH_RE = re.compile(
+    r"/OnDemand/_definst_/swagitVideo/(?P<tenant>[a-z0-9-]+)/(?P<file>[a-z0-9_-]+\.mp4)"
+    r"/playlist\.m3u8"
+)
+_BATCH_SEGMENTS = 30
+_MAX_SEGMENTS = 20_000  # about 35 hours of six-second segments
+_MAX_SEGMENT_BYTES = 8 * 1024 * 1024
+_ATTEMPTS = 3
+# A longer wait than this leaves the download for a later run.
+_MAX_PACE_WAIT_S = 600
+
+
+class StreamRelayError(RuntimeError):
+    """The relay could not supply a whole copy of the stream."""
+
+
+def _wait(seconds: float, stop: Callable[[], bool] | None) -> None:
+    end = time.monotonic() + seconds
+    while (left := end - time.monotonic()) > 0:
+        if stop is not None and stop():
+            raise StopRequested("stopped while waiting on the stream relay")
+        time.sleep(min(1.0, left))
+
+
+def _get(
+    session: requests.Session,
+    url: str,
+    headers: dict[str, str],
+    stop: Callable[[], bool] | None,
+    read: Callable[[requests.Response], bytes],
+) -> bytes:
+    """GET and ``read`` one relay response, waiting out pacing and retrying a broken one."""
+    failures = 0
+    while True:
+        if stop is not None and stop():
+            raise StopRequested("stopped during a stream relay download")
+        try:
+            with session.get(url, headers=headers, timeout=DEFAULT_TIMEOUT, stream=True) as resp:
+                if resp.status_code == 429:
+                    delay = int(resp.headers.get("retry-after") or 60)
+                    if delay > _MAX_PACE_WAIT_S:
+                        # Deferred, not failed: the request allowance is shared and busy.
+                        raise StopRequested(f"stream relay paced for {delay}s")
+                    _wait(max(delay, 5), stop)
+                    continue
+                if resp.status_code != 200:
+                    raise StreamRelayError(f"stream relay answered {resp.status_code}")
+                return read(resp)
+        except (requests.RequestException, StreamRelayError) as exc:
+            failures += 1
+            if failures >= _ATTEMPTS:
+                raise StreamRelayError(str(exc) or type(exc).__name__) from exc
+            _wait(2**failures, stop)
+
+
+def _playlist_segments(text: str) -> tuple[int, float]:
+    """The segment count and total seconds of a finished chunklist with sequential names."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    names = [line for line in lines if not line.startswith("#")]
+    seconds = [float(line[8:].split(",")[0]) for line in lines if line.startswith("#EXTINF:")]
+    if (
+        "#EXT-X-ENDLIST" not in lines
+        or not 0 < len(names) <= _MAX_SEGMENTS
+        or len(seconds) != len(names)
+        or names != [f"media_{index}.ts" for index in range(len(names))]
+    ):
+        raise StreamRelayError("unexpected chunklist")
+    return len(names), sum(seconds)
+
+
+def _frames(resp: requests.Response, count: int) -> bytes:
+    """The bytes of exactly ``count`` length-prefixed segments."""
+    body = bytearray()
+    for chunk in resp.iter_content(chunk_size=1024 * 1024):
+        body += chunk
+        if len(body) > count * (_MAX_SEGMENT_BYTES + 4):
+            raise StreamRelayError("stream relay sent too much")
+    joined = bytearray()
+    offset = 0
+    for _ in range(count):
+        length = int.from_bytes(body[offset : offset + 4], "big")
+        segment = body[offset + 4 : offset + 4 + length]
+        if not length or len(segment) != length:
+            raise StreamRelayError("stream relay response was cut off")
+        joined += segment
+        offset += 4 + length
+    if offset != len(body):
+        raise StreamRelayError("stream relay sent extra bytes")
+    return bytes(joined)
+
+
+def download_stream(
+    fallback: GranicusWorkerFallback,
+    stream_url: str,
+    dest: Path,
+    *,
+    max_bytes: int | None = None,
+    stop: Callable[[], bool] | None = None,
+) -> float:
+    """Write every segment of ``stream_url`` to ``dest``; return the playlist's total seconds."""
+    match = _STREAM_PATH_RE.fullmatch(urlsplit(stream_url).path)
+    if match is None:
+        raise StreamRelayError("not a relayable stream")
+    base = f"{fallback.base_url}/v1/stream/{match['tenant']}/{match['file']}"
+    headers = fallback.headers()
+    with make_session() as session:
+        text = _get(session, f"{base}/chunklist", headers, stop, lambda resp: resp.content)
+        count, seconds = _playlist_segments(text.decode("utf-8", errors="replace"))
+        written = 0
+        with dest.open("wb") as out:
+            for start in range(0, count, _BATCH_SEGMENTS):
+                size = min(_BATCH_SEGMENTS, count - start)
+                batch = _get(
+                    session,
+                    f"{base}/segments?from={start}&count={size}",
+                    headers,
+                    stop,
+                    lambda resp, size=size: _frames(resp, size),
+                )
+                written += len(batch)
+                if max_bytes and written > max_bytes:
+                    raise StreamRelayError("stream exceeds the media size cap")
+                out.write(batch)
+    return seconds

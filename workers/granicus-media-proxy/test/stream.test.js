@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { handleRequest } from "../src/index.js";
+import { paceDelaySeconds, resetUsageCache } from "../src/stream.js";
+
+const FILE = `sanantonio_${"a".repeat(32)}.mp4`;
+const ENV = {
+  STREAM_TENANTS: "sanantonio",
+  PROXY_TOKEN: "test-secret",
+  ANALYTICS_API_TOKEN: "analytics",
+  ACCOUNT_ID: "account",
+};
+const base = `https://proxy.example/v1/stream/sanantonio/${FILE}`;
+
+function get(url, env = ENV, fetchImpl) {
+  resetUsageCache();
+  return handleRequest(
+    new Request(url, { headers: { authorization: "Bearer test-secret" } }),
+    env,
+    fetchImpl,
+  );
+}
+
+function upstream({ requests = 0, segments = {} } = {}) {
+  const fetched = [];
+  const fetchImpl = async (url) => {
+    fetched.push(url);
+    if (url.includes("graphql")) {
+      const rows = [{ sum: { requests } }];
+      return Response.json({
+        data: { viewer: { accounts: [{ workersInvocationsAdaptive: rows }] } },
+      });
+    }
+    const name = url.split("/").pop();
+    if (!(name in segments)) return new Response("", { status: 404 });
+    const body = segments[name];
+    return new Response(body, { headers: { "content-length": String(body.length) } });
+  };
+  return { fetched, fetchImpl };
+}
+
+test("joins segments, each prefixed with its length", async () => {
+  const { fetchImpl } = upstream({ segments: { "media_3.ts": "abc", "media_4.ts": "de" } });
+  const response = await get(`${base}/segments?from=3&count=2`, ENV, fetchImpl);
+  assert.equal(response.status, 200);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  assert.deepEqual([...bytes], [0, 0, 0, 3, 97, 98, 99, 0, 0, 0, 2, 100, 101]);
+});
+
+test("a missing later segment breaks the response instead of shortening it", async () => {
+  const { fetchImpl } = upstream({ segments: { "media_0.ts": "abc" } });
+  const response = await get(`${base}/segments?from=0&count=2`, ENV, fetchImpl);
+  await assert.rejects(response.arrayBuffer());
+});
+
+test("a missing first segment answers its status", async () => {
+  const { fetchImpl } = upstream();
+  const response = await get(`${base}/segments?from=0&count=1`, ENV, fetchImpl);
+  assert.equal(response.status, 404);
+});
+
+test("refuses other tenants, files and ranges without fetching", async () => {
+  const urls = [
+    base.replace("/sanantonio/", "/denton-tx/") + "/chunklist",
+    base.replace(FILE, "sanantonio_nothex.mp4") + "/chunklist",
+    `${base}/segments?from=0&count=31`,
+    `${base}/segments?from=-1&count=1`,
+    `${base}/segments?from=0&count=1&url=x`,
+    `${base}/chunklist?x=1`,
+  ];
+  for (const url of urls) {
+    const { fetched, fetchImpl } = upstream();
+    const response = await get(url, ENV, fetchImpl);
+    assert.equal(response.status, 404, url);
+    assert.deepEqual(fetched, [], url);
+  }
+});
+
+test("stays shut when usage cannot be read", async () => {
+  const { fetched, fetchImpl } = upstream();
+  const response = await get(`${base}/chunklist`, { ...ENV, ANALYTICS_API_TOKEN: "" }, fetchImpl);
+  assert.equal(response.status, 503);
+  assert.deepEqual(fetched, []);
+  const failing = await get(`${base}/chunklist`, ENV, async () =>
+    Response.json({ errors: [{ message: "no" }] }),
+  );
+  assert.equal(failing.status, 503);
+});
+
+test("backs off above 90% of the straight-line pace", async () => {
+  const { fetched, fetchImpl } = upstream({ requests: 95_000 });
+  const response = await get(`${base}/chunklist`, ENV, fetchImpl);
+  assert.equal(response.status, 429);
+  assert.ok(Number(response.headers.get("retry-after")) >= 0);
+  assert.equal(fetched.length, 1);
+
+  const noon = 12 * 3600 * 1000;
+  assert.equal(paceDelaySeconds(45_000, 100_000, noon), 0);
+  assert.equal(paceDelaySeconds(54_000, 100_000, noon), 2.4 * 3600);
+  assert.equal(paceDelaySeconds(99_000, 100_000, noon), 12 * 3600);
+});
