@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **A blocked publisher now files a ticket.** The daily audit flags a feed with many never-hosted
+  recordings that its publisher keeps refusing.
+
 - **Stream-only recordings can be fetched from runners.** The Granicus Worker relays a player
   stream that refuses GitHub runners, and backs off when the daily request allowance runs hot.
 
