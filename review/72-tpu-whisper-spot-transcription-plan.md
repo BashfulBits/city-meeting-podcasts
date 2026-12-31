@@ -1,17 +1,17 @@
 # review/72 — Whisper on Spot TPU (v5e / v6e): evaluation and rollout plan
 
-**Status: L2. Adopted 2026-12-22 as the Google Cloud path; not running yet.** The `gcp-tpu`
-worker takes over the Google Cloud transcription and diarization work from the `gcp-batch` Spot L4
-campaign ([review/67](67-gcp-credit-asr-diarization-backfill.md)), which never ran. The TPU is
-cheaper per audio-hour (§13, compute only: $1.75 per 1,000 audio-hours for transcription with
-diarization, against $4.33 for the L4 transcription path alone).
+**Status: running (2026-12-31).** The `gcp-tpu` worker does the Google Cloud transcription and
+diarization work in place of the `gcp-batch` Spot L4 campaign
+([review/67](67-gcp-credit-asr-diarization-backfill.md)). The TPU is cheaper per audio-hour (§13,
+compute only: $1.75 per 1,000 audio-hours for transcription with diarization, against $4.33 for the L4
+transcription path alone).
 
-| Item | State on 2026-12-22 |
+| Item | State on 2026-12-31 |
 |---|---|
-| Step 1, `transcript-diarize` (§14.1) | Built and benchmarked; pushed on `feat/review-73-diarize-tpu-worker`, not yet merged |
-| Step 2, `transcript-asr` (§14.1) | Not built |
-| `gcp-tpu` code, config and `scripts/tpu/` | Pushed on `feat/review-73-diarize-tpu-worker`, not yet on `main` |
-| Cutover and `gcp-batch` removal (§15) | Tracked in GH#3334; not started |
+| Step 1, `transcript-diarize` (§14.1) | On `main`; threshold 0.9, pipeline version 4, every city queued; the dispatcher runs it on its own VM |
+| Step 2, `transcript-asr` (§14.1) | On `main`; run by the dispatcher |
+| After the credit ends | No other worker computes diarization yet (GH#3894) |
+| Cutover and `gcp-batch` removal (§15) | Tracked in GH#3334 |
 | `gcp-batch` code and config on `main` | Still present; **do not submit it** |
 
 The Google Cloud credit expires 2027-01-06 ($234 remained on 2026-12-24). Earlier text that says
@@ -1307,7 +1307,7 @@ still caps claims.
 **Two VMs (2026-12-25).** Untranscribed recordings (about 16,000 h) and older-version transcripts
 (about 20,500 h) together need about 290 VM-hours, more than the time left allows one VM. Claims are
 leased and record commits merge, so two can run side by side. `gcp-tpu`'s cap is $160 (taken from
-`gcp-batch`, which never ran). A new VM's deadline leaves room for what a running one may still spend.
+`gcp-batch`; a pre-cutover Batch job had also spent credit, review/67). A new VM's deadline leaves room for what a running one may still spend.
 
 **Zone order (2026-12-31).** A tick tries `DEFAULT_ZONES` in order, but zones that took a VM away in
 the last 6 h go last. That day us-west4-a and us-south1-a each took a new VM back 8 to 10 minutes

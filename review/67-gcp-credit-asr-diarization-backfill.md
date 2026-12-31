@@ -1,10 +1,15 @@
 # review/67 — GCP credit-backed transcription + diarization backfill (Dec 2026–Jan 2027)
 
 **Status: Superseded 2026-12-22 by the Google TPU worker
-([review/72](72-tpu-whisper-spot-transcription-plan.md) §14–§15, GH#3334). The `gcp-batch`
-campaign never ran: no Cloud Batch job was submitted.** Do not follow §7 or run
+([review/72](72-tpu-whisper-spot-transcription-plan.md) §14–§15, GH#3334).** Do not follow §7 or run
 `scripts/compute/gcp_batch.py submit`. The `gcp-batch` code and config stay in the tree until the
 GH#3334 cutover removes them.
+
+**Correction (2026-12-31):** earlier text here said no Cloud Batch job was ever submitted. That was
+wrong. Job `citypods-asr-1218-1210` (Spot `g2-standard-4` with an L4, `us-east4`, submitted 2026-12-18)
+ran one VM at a time until it ended `FAILED` on 2026-12-28: about 250 VM-hours, 87 of 100 tasks
+succeeded. It was found in the GCP audit logs on 2026-12-30. The `gcp-batch` spend ledger did not show
+it, so check `gcloud batch jobs list` and the VM audit logs, not only the ledger, before spending.
 
 **Still in force, because later code and documents rely on them:** the production decode recipe and
 its evidence (§5.9–§5.12), the stored-transcript audit and low-confidence flagging (§5.13–§5.14),
