@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Record saves upload only what changed.** `statesync.RECORD_UPDATES_ENABLED` is now on
+  (review/80): a save stores a small update file, not the whole `episodes.json` (up to 440 MB).
+
+- **TPU dispatcher avoids zones that just reclaimed a VM.** For 6 hours after Google takes a Spot VM
+  away, its zone is tried only after the others.
+
 - **The TPU dispatcher also runs diarization.** One Spot VM works on `transcript-diarize` next to
   the two for transcription, which are offered capacity and budget first. A preempted VM's
   spending is no longer counted twice (review/72 §16).
