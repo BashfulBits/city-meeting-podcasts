@@ -352,3 +352,7 @@ measurements.
   requests alike. #3866 narrowed to Nemotron. NVIDIA GLM currently answers nothing; its route health
   blocks it between probes, and `judge:adjudicator`, moments and titles have other GLM routes.
 
+- **2026-12-31 (21:40 UTC, after deploy)** — #3865 and #3866 merged; Worker deployed 21:29. The
+  first 7 Nemotron calls on NVIDIA were streamed, returned 200 in up to 158 s, and were stored as
+  `.sse` results that assemble to valid JSON with all 25 questions answered. None ran past 340 s
+  yet. Next session: successes longer than 340 s, no 520 at that time, and Worker CPU.
