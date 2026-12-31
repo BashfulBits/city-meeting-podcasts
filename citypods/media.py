@@ -4205,8 +4205,6 @@ def materialize_audio(
                             source_url,
                             ffmpeg_binary,
                             whole=is_whole(ep.uid),
-                                ep.uid
-                            ),
                             stop=stop,
                         )
                     by_id = _sources_by_id(ep, str(local) if local is not None else source_url)
