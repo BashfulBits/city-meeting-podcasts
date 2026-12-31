@@ -527,14 +527,18 @@ def _guard_against_replaced_source(
     source_url: str,
     ffmpeg_binary: str,
     *,
+    whole: bool = False,
     stop: Callable[[], bool] | None = None,
 ) -> None:
     """Raise :class:`SourceChangedError` when the single-source plan reaches past the file as the
     publisher now serves it.
 
     A cut-off download is also short, but its source still declares the full length, so the
-    source's own header has to agree with the copy. Only for an episode with nothing hosted: hosted
-    audio is never replaced by a shorter source without a person looking.
+    source's own header has to agree with the copy. ``whole`` says every byte of the file is known
+    to have arrived, which settles that without the header (GitHub runners are refused it).
+
+    Only for an episode with nothing hosted: hosted audio is never replaced by a shorter source
+    without a person looking.
     """
     if ep.hosted_audio_url or ep.timeline is None or len(ep.sources or ()) != 1:
         return
@@ -545,21 +549,35 @@ def _guard_against_replaced_source(
     actual = _probe_duration_secs(local, ffmpeg_binary)
     if actual is None or planned_end <= actual + _EDL_SHORTFALL_TOLERANCE_S:
         return
-    with (
-        HOST_LIMITER.slots((source_url,), stop=stop),
-        DISTRIBUTED_PROVIDER_LEASES.slots((source_url,), stop=stop),
-    ):
-        declared = _probe_remote_audio_secs(source_url, ffmpeg_binary)
-    if (
-        declared is None
-        or planned_end <= declared + _EDL_SHORTFALL_TOLERANCE_S
-        or actual < declared - _EDL_SHORTFALL_TOLERANCE_S
+    if not whole and not _source_declares_copy_length(
+        source_url, ffmpeg_binary, planned_end=planned_end, actual=actual, stop=stop
     ):
         return  # not shown to have changed; the render's truncation checks decide
     raise SourceChangedError(
         f"the plan cuts up to {planned_end:.1f}s but the source now holds {actual:.1f}s",
         probed_seconds=actual,
         declared_seconds=planned_end,
+    )
+
+
+def _source_declares_copy_length(
+    source_url: str,
+    ffmpeg_binary: str,
+    *,
+    planned_end: float,
+    actual: float,
+    stop: Callable[[], bool] | None,
+) -> bool:
+    """Whether the source's own header says it ends before the plan and no later than the copy."""
+    with (
+        HOST_LIMITER.slots((source_url,), stop=stop),
+        DISTRIBUTED_PROVIDER_LEASES.slots((source_url,), stop=stop),
+    ):
+        declared = _probe_remote_audio_secs(source_url, ffmpeg_binary)
+    return (
+        declared is not None
+        and planned_end > declared + _EDL_SHORTFALL_TOLERANCE_S
+        and actual >= declared - _EDL_SHORTFALL_TOLERANCE_S
     )
 
 
@@ -991,6 +1009,7 @@ def _download_audio(
     max_media_bytes: int | None = None,
     expected_duration: float | None = None,
     on_verified_short: Callable[[], None] | None = None,
+    on_verified_whole: Callable[[], None] | None = None,
 ) -> bool:
     """Copy the source audio stream from *url* to *dest* without re-encoding.
 
@@ -1134,6 +1153,7 @@ def _download_audio(
                     stop=stop,
                     log=log,
                     on_verified_short=on_verified_short,
+                    on_verified_whole=on_verified_whole,
                 )
     except StopRequested:
         # A follow-up check can run out of budget after the copy was written. Nothing has
@@ -1162,6 +1182,7 @@ def _download_audio(
                 log=log,
                 max_seconds=max_seconds,
                 on_verified_short=on_verified_short,
+                on_verified_whole=on_verified_whole,
                 full_length_floor=full_length_floor,
             )
             if worker_result:
@@ -1378,19 +1399,28 @@ def _is_partial_length(actual: float, expected: float) -> bool:
 def _replace_with_verified_copy(url: str, dest: Path, **options) -> None:
     """Swap ``dest`` for a size-verified Worker copy, leaving it alone if none can be had."""
     on_verified_short = options.pop("on_verified_short")
+    on_verified_whole = options.pop("on_verified_whole", None)
     verified_short: list[bool] = []
+    verified_whole: list[bool] = []
+
+    def swap() -> None:
+        candidate.replace(dest)
+        if verified_whole and on_verified_whole is not None:
+            on_verified_whole()
+
     candidate = dest.with_name(f"{dest.stem}.verify{dest.suffix}")
     try:
         ok = _download_granicus_audio_fallback(
             url,
             candidate,
             on_verified_short=lambda: verified_short.append(True),
+            on_verified_whole=lambda: verified_whole.append(True),
             **options,
         )
         if not ok:
             return
         if verified_short:
-            candidate.replace(dest)
+            swap()
             on_verified_short()
             return
         # Without size proof the copy wins only by being longer: the direct read was cut off.
@@ -1398,7 +1428,7 @@ def _replace_with_verified_copy(url: str, dest: Path, **options) -> None:
         longer = _probe_duration_secs(candidate, ffmpeg_binary)
         direct = _probe_duration_secs(dest, ffmpeg_binary)
         if longer is not None and direct is not None and longer > direct:
-            candidate.replace(dest)
+            swap()
     finally:
         candidate.unlink(missing_ok=True)
 
@@ -1419,6 +1449,7 @@ def _download_granicus_audio_fallback(
     max_seconds: int | None = None,
     on_verified_short: Callable[[], None] | None = None,
     full_length_floor: float | None = None,
+    on_verified_whole: Callable[[], None] | None = None,
 ) -> bool | None:
     """Fetch only failed Granicus archive audio through the Worker, with exact byte checks.
 
@@ -1592,6 +1623,8 @@ def _download_granicus_audio_fallback(
         if worker_ok and full_length_floor and not size_verified:
             refetched = _probe_duration_secs(dest, ffmpeg_binary)
             worker_ok = refetched is not None and refetched >= full_length_floor
+        if worker_ok and size_verified and not max_seconds and on_verified_whole is not None:
+            on_verified_whole()
         resolved = True
         return worker_ok
     except StopRequested:
@@ -1808,6 +1841,7 @@ class SourceCache:
         self._tmpdir = tempfile.TemporaryDirectory(prefix="citypods_src_")
         self._paths: dict[str, Path] = {}
         self._verified_short: set[str] = set()
+        self._verified_whole: set[str] = set()
         self._locks: dict[str, threading.Lock] = collections.defaultdict(threading.Lock)
         self._guard = threading.Lock()
         self.ffmpeg_binary = ffmpeg_binary
@@ -1856,6 +1890,11 @@ class SourceCache:
         """Whether *uid*'s whole file arrived and still holds less audio than declared."""
         with self._guard:
             return uid in self._verified_short
+
+    def is_verified_whole(self, uid: str) -> bool:
+        """Whether every byte of *uid*'s file is known to have arrived."""
+        with self._guard:
+            return uid in self._verified_whole
 
     def release(self, uid: str) -> None:
         """Release all temporary source files owned by *uid*.
@@ -1912,6 +1951,7 @@ class SourceCache:
                 max_media_bytes=self.max_media_bytes,
                 expected_duration=expected_duration,
                 on_verified_short=lambda: self._verified_short.add(uid),
+                on_verified_whole=lambda: self._verified_whole.add(uid),
             ):
                 with self._guard:
                     self._paths[uid] = dest
@@ -4158,8 +4198,14 @@ def materialize_audio(
                         # copy may be encoded.
                         raise TruncatedAudioError("player stream copy failed its check")
                     if local is not None:
+                        is_whole = getattr(source_cache, "is_verified_whole", lambda _uid: False)
                         _guard_against_replaced_source(
-                            ep, local, source_url, ffmpeg_binary, stop=stop
+                            ep,
+                            local,
+                            source_url,
+                            ffmpeg_binary,
+                            whole=is_whole(ep.uid),
+                            stop=stop,
                         )
                     by_id = _sources_by_id(ep, str(local) if local is not None else source_url)
                 elif source_cache is not None and ep.uid and multi_source:

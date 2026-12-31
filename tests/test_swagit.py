@@ -463,6 +463,9 @@ def test_resolve_missing_migrated_object_uses_granicus_archive(monkeypatch, key,
         (403, 403, "stream"),
         (403, 404, "archive"),
         (200, 200, "archive"),
+        # An archive that does not answer now may answer "gone" later; do not rest on it.
+        (429, 403, "stream"),
+        (429, 404, "archive"),
     ],
 )
 def test_resolve_falls_back_to_the_player_stream(
