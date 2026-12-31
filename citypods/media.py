@@ -1163,14 +1163,17 @@ def _decoded_audio_secs(
     stop: Callable[[], bool] | None = None,
 ) -> float | None:
     """How much audio ``path`` really decodes to, counting samples rather than timestamps."""
-    from citypods.silence import _parse_ffmpeg_decoded_end
-
+    progress = path.with_name(f"{path.name}.progress")
     cmd = [
         ffmpeg_binary,
         "-nostdin",
-        # Few progress lines: the guarded runner reads the pipe only once ffmpeg exits.
-        "-stats_period",
-        "60",
+        # Nothing on the pipes: the guarded runner reads them only once ffmpeg exits, so a noisy
+        # decode would fill one and hang.
+        "-loglevel",
+        "quiet",
+        "-nostats",
+        "-progress",
+        str(progress),
         "-i",
         str(path),
         "-vn",
@@ -1181,7 +1184,7 @@ def _decoded_audio_secs(
         "-",
     ]
     try:
-        _, stderr = _run_ffmpeg_guarded(
+        _run_ffmpeg_guarded(
             cmd,
             phase="stream-check",
             timeout=_STREAM_DECODE_TIMEOUT_S,
@@ -1190,9 +1193,13 @@ def _decoded_audio_secs(
             allow_worker_fallback=False,
             raise_rate_limited=False,
         )
+        report = progress.read_text(errors="replace")
     except (subprocess.TimeoutExpired, subprocess.CalledProcessError, OSError):
         return None
-    return _parse_ffmpeg_decoded_end(stderr.decode("utf-8", errors="replace"))
+    finally:
+        progress.unlink(missing_ok=True)
+    ends = [int(us) for us in re.findall(r"^out_time_us=(\d+)$", report, re.MULTILINE)]
+    return max(ends) / 1_000_000 if ends and max(ends) > 0 else None
 
 
 def _probe_remote_audio_secs(url: str, ffmpeg_binary: str) -> float | None:

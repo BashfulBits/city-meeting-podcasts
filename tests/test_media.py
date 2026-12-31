@@ -4486,3 +4486,32 @@ def test_decoded_audio_secs_counts_samples(tmp_path):
     )
 
     assert media._decoded_audio_secs(path) == pytest.approx(3.0, abs=0.2)
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
+def test_decoded_audio_secs_ignores_timestamp_gaps_under_the_memory_guard(tmp_path):
+    """The guarded runner path, on a file whose timestamps claim more audio than it holds."""
+    import citypods.media as media
+
+    path = tmp_path / "gap.mka"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=duration=4",
+            "-af",
+            "asetpts='if(gt(T,2),PTS+5/TB,PTS)'",
+            "-c:a",
+            "aac",
+            str(path),
+        ],
+        check=True,
+    )
+
+    assert media._decoded_audio_secs(path, memory_floor_bytes=1) == pytest.approx(4.0, abs=0.3)
+    assert list(tmp_path.iterdir()) == [path]
