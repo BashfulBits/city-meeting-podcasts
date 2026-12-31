@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **TPU transcription overlap measured.** The chip was busy 91-96% of the time on two VMs, up from
+  89% before.
+
 - **Judge answers in two lists are kept.** An answer written into two reply lists is now read from
   the list its question asks for, instead of being dropped. Nemotron copied `grade` answers into
   `checks` to reach a list's minimum length (review/78 §9.2).
