@@ -17,9 +17,9 @@ import json
 import math
 import os
 import sys
-import tempfile
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -48,6 +48,8 @@ MIN_TIMEOUTS = 5
 # `/v2/stats` refusals of one class on one route in a day that are worth listing.
 MIN_REFUSALS = 5
 MAX_ATTEMPTS_PER_COMPLETED = 1.5
+# boto3 keeps 10 connections to the bucket; more workers would only open and drop extra ones.
+READ_WORKERS = 10
 # Refusals in /v2/stats that mean the route, not the request, needs attention.
 ROUTE_CLASSES = ("own_tpm", "provider_response_timeout", "job_unroutable")
 # Lanes whose producer records how many items it accepted.
@@ -67,17 +69,32 @@ SECTIONS = (
 
 
 def read_rows(storage: Any, first: date, last: date) -> list[dict[str, Any]]:
-    """Every row written in the day folders ``first`` to ``last``."""
-    wanted = {(first + timedelta(days=n)).isoformat() for n in range((last - first).days + 1)}
-    rows: list[dict[str, Any]] = []
-    with tempfile.TemporaryDirectory() as tmp:
-        target = Path(tmp) / "rows.jsonl"
-        for key, _modified in storage.list_objects(PREFIX):
-            if key[len(PREFIX) :].split("/", 1)[0] not in wanted:
-                continue
-            storage.get_file(key, target)
-            rows += [json.loads(line) for line in target.read_text().splitlines() if line.strip()]
-    return rows
+    """Every row written in the day folders ``first`` to ``last``.
+
+    A day holds thousands of small objects, so they are read ``READ_WORKERS`` at a time: one at a
+    time took the daily report past its job's time limit (2026-12-30).
+    """
+    keys = [
+        key
+        for n in range((last - first).days + 1)
+        for key, _modified in storage.list_objects(
+            f"{PREFIX}{(first + timedelta(days=n)).isoformat()}/"
+        )
+    ]
+
+    def read(key: str) -> bytes:
+        found = storage.get_bytes(key)
+        if found is None:
+            raise FileNotFoundError(key)
+        return found[0]
+
+    with ThreadPoolExecutor(max_workers=READ_WORKERS) as pool:
+        return [
+            json.loads(line)
+            for body in pool.map(read, keys)
+            for line in body.decode("utf-8").splitlines()
+            if line.strip()
+        ]
 
 
 def bucket_of(items: Any) -> str:
