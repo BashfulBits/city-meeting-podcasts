@@ -2169,16 +2169,19 @@ def test_a_failure_counts_as_backlog_only_from_its_third_try():
         ({"url": "https://media.example/a.m4a"}, 10, False),
         ({"error": "timeout"}, 10, False),
         ({"error": "source-http-403"}, 10, True),
+        # A suppressed aggregate copy: ``integrity`` is set beside ``audio`` below.
+        ({"suppressed": True}, 10, False),
     ],
 )
 def test_publisher_refused_names_a_feed_whose_recordings_stay_blocked(overrides, count, filed):
-    from citypods.audit import check_publisher_refused
+    from citypods.audit import check_publisher_refused, is_stored_data_check
 
     records = {
         f"u{index}": {
             "published": "2010-01-01T00:00:00+00:00",
             "links": {"canonical_video": f"https://x.swagit.com/videos/{index}"},
             "audio": {"error": "rate_limited", "attempts": 3, **overrides},
+            "integrity": {"aggregate_suppressed": overrides.get("suppressed", False)},
         }
         for index in range(count)
     }
@@ -2189,3 +2192,4 @@ def test_publisher_refused_names_a_feed_whose_recordings_stay_blocked(overrides,
     if filed:
         assert (finding.check, finding.slug) == ("publisher-refused", "x-tx")
         assert "source=https://x.swagit.com/videos/0;" in finding.message
+    assert is_stored_data_check("publisher-refused")

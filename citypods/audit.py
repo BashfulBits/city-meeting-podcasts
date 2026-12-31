@@ -988,6 +988,8 @@ def check_publisher_refused(
         uid
         for uid, rec in records.items()
         if open_audio_failure(rec) in _REFUSAL_CODES
+        # A suppressed aggregate copy keeps the failure its canonical record has moved past.
+        and not (rec.get("integrity") or {}).get("aggregate_suppressed")
         and int((rec.get("audio") or {}).get("attempts") or 0) >= PUBLISHER_ARCHIVE_ATTEMPTS
         and not (rec.get("audio") or {}).get("url")
     )
@@ -2622,9 +2624,8 @@ def is_stored_data_check(check: str) -> bool:
     """
     if check == "timeline-audio-probe-divergence":
         return False
-    return check in {"agenda-quality", "roster-quality", "embedded-chapter-sync"} or (
-        check.startswith("timeline-")
-    )
+    stored = {"agenda-quality", "roster-quality", "embedded-chapter-sync", "publisher-refused"}
+    return check in stored or check.startswith("timeline-")
 
 
 def _check_stored_documents(city: City, records: dict) -> list[Finding]:
