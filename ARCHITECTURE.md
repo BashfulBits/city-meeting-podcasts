@@ -2313,6 +2313,10 @@ Hard-won facts that bite anyone adding/debugging providers:
   segments scraped from the `/videos/{id}` page JSON (multi-segment meetings go through the #122 concat
   planner). Newer meetings return a proper keyed object and are fine. Details in `swagit.py`'s module
   docstring.
+- **A publisher can replace or trim a video after it is planned.** When an unhosted single-source
+  plan cuts past the end of the fetched file, the audio step records `source-changed` and the
+  timeline stage plans the meeting again, ignoring its backoff. Hosted audio is never replaced by a
+  shorter source this way.
 - **Swagit's `/play/{id}/{t}` deep-link is a client-side SPA route** — the server `404`s it on a direct
   `HEAD`/`GET` (even the real chapter-anchor timestamps the watch page links), though it works in a
   browser. It's the correct user-facing format (the watch page's own anchors use it); just don't expect

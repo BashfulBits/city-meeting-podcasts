@@ -4420,3 +4420,52 @@ def test_a_many_cut_filter_is_accepted_by_ffmpeg(tmp_path, cuts):
         check=True,
         capture_output=True,
     )
+
+
+@pytest.mark.parametrize(
+    ("actual", "hosted", "raises"),
+    [
+        (103.0, None, True),
+        (327.0, None, False),
+        (326.0, None, False),
+        (103.0, "https://x/a", False),
+    ],
+)
+def test_a_plan_past_the_end_of_the_source_is_a_changed_source(
+    monkeypatch, tmp_path, actual, hosted, raises
+):
+    import citypods.media as media
+    from citypods.timeline import Segment, SourceMedia, Timeline
+
+    monkeypatch.setattr(media, "_probe_duration_secs", lambda *_a: actual)
+    ep = Episode(
+        guid="g",
+        title="Meeting",
+        published=datetime(2026, 12, 1, tzinfo=UTC),
+        video_url="https://example.com/v.mp4",
+    )
+    ep.hosted_audio_url = hosted
+    ep.sources = [
+        SourceMedia(
+            id="s0", provider="g", ref="u", media_kind="direct", duration=362.0, watch_url=None
+        )
+    ]
+    ep.timeline = Timeline(
+        version="v",
+        segments=(
+            Segment(
+                served_start=0,
+                served_end=45.7,
+                kind="source",
+                source_id="s0",
+                source_start=281.5,
+                source_end=327.2,
+            ),
+        ),
+    )
+
+    if raises:
+        with pytest.raises(media.SourceChangedError):
+            media._guard_against_replaced_source(ep, tmp_path / "s.mka", "ffmpeg")
+    else:
+        media._guard_against_replaced_source(ep, tmp_path / "s.mka", "ffmpeg")

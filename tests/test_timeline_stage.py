@@ -1160,3 +1160,59 @@ class TestTimelineStageSkipAndStop:
         )
         assert ep.timeline is None  # not planned this run
         assert stats.skipped == 1 and stats.ran == 0
+
+
+class TestSourceChanged:
+    """A publisher that replaces a file leaves a plan that cuts past its end."""
+
+    @staticmethod
+    def _ep() -> Episode:
+        ep = _ep()
+        ep.materialize_attempts = 8
+        ep.materialize_last_attempt = datetime.now(UTC).isoformat()
+        ep.materialize_error = "source-changed"
+        ep.timeline = Timeline(
+            version=_SilencePlanner.name + ":" + _SilencePlanner.version,
+            segments=(
+                Segment(
+                    served_start=0,
+                    served_end=90,
+                    kind="source",
+                    source_id="s0",
+                    source_start=200,
+                    source_end=290,
+                ),
+            ),
+        )
+        return ep
+
+    def test_it_is_planned_again_at_once_and_the_failure_cleared(self, tmp_path):
+        ep = self._ep()
+
+        TimelineStage(planners=[_SilencePlanner()]).process(
+            FakeProvider(), _city(), [ep], _ctx(tmp_path)
+        )
+
+        assert ep.timeline.segments[-1].source_end == 3600
+        assert ep.materialize_error is None
+        assert ep.materialize_attempts == 0
+
+    def test_the_old_plan_is_dropped_when_nothing_needs_cutting(self, tmp_path):
+        ep = self._ep()
+
+        TimelineStage(planners=[_NoOpPlanner()]).process(
+            FakeProvider(), _city(), [ep], _ctx(tmp_path)
+        )
+
+        assert ep.timeline is None
+        assert ep.materialize_error is None
+
+    def test_a_deferred_replan_keeps_the_failure(self, tmp_path):
+        ep = self._ep()
+
+        TimelineStage(planners=[_DeferredPlanner()]).process(
+            FakeProvider(), _city(), [ep], _ctx(tmp_path)
+        )
+
+        assert ep.materialize_error == "source-changed"
+        assert ep.timeline is not None
