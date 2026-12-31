@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Recordings the publisher still streams are no longer marked removed.** A migrated Swagit
+  recording missing from both the download bucket and Granicus's file archive is now fetched from
+  the HLS stream its video page plays. The copy is decoded to check for skipped segments.
+
 - **TPU transcription claims and uploads while the chip works.** The next recording waits decoded
   and claimed when the chip becomes free, as in diarization; both workers share the code for it.
 
