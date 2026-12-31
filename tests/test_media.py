@@ -4420,3 +4420,31 @@ def test_a_many_cut_filter_is_accepted_by_ffmpeg(tmp_path, cuts):
         check=True,
         capture_output=True,
     )
+
+
+@pytest.mark.parametrize(
+    ("decoded", "kept"),
+    [
+        # Skipped segments keep their timestamps; the two reads disagree.
+        ((900.0, 940.0), False),
+        ((900.0, 1000.0), True),
+        # Two reads that agree show that is all the stream holds.
+        ((900.0, 900.0), True),
+        ((999.0,), True),
+    ],
+)
+def test_a_player_stream_copy_is_measured_by_decoding_it(monkeypatch, tmp_path, decoded, kept):
+    import citypods.media as media
+
+    reads = iter(decoded)
+    monkeypatch.setattr(
+        media, "_run_ffmpeg_guarded", lambda cmd, **_k: Path(cmd[-1]).write_bytes(b"audio")
+    )
+    monkeypatch.setattr(media, "_decoded_audio_secs", lambda *_a: next(reads))
+    monkeypatch.setattr(media, "_probe_remote_audio_secs", lambda *_a: 1000.0)
+    source = (
+        "https://archive-stream.granicus.com/OnDemand/_definst_/swagitVideo/"
+        "sanantonio/x.mp4/playlist.m3u8"
+    )
+
+    assert media._download_audio(source, tmp_path / "source.mka") is kept

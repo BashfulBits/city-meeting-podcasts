@@ -26,7 +26,9 @@ are concatenated into a single M4A by :class:`~citypods.concat.SwagitConcatPlann
 
 Some recordings migrated from Granicus (San Antonio and Denton) get a keyed redirect to an object
 that is missing or is an error page, while the file is still on Granicus's archive host under the
-same name. Those resolve to ``archive-video.granicus.com``.
+same name. Those resolve to ``archive-video.granicus.com``. Where that host lacks it too, the
+video page's own player streams it from ``archive-stream.granicus.com`` (HLS), so that stream is the
+last resort before a recording can be called removed.
 
 List pages come in two table layouts that both parse into the same :class:`Episode` shape: the
 current archive puts the date in a ``nowrap`` cell, while the legacy ``v3.swagit.com`` tables put
@@ -44,7 +46,13 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 import requests
 
-from citypods.http import DEFAULT_TIMEOUT, make_session, source_media_is_gone
+from citypods.http import (
+    DEFAULT_TIMEOUT,
+    GRANICUS_STREAM_HOST,
+    make_session,
+    probe_source_media,
+    source_media_is_gone,
+)
 from citypods.models import ChangeToken, Episode
 from citypods.providers.base import MEDIA_DEAD, MEDIA_DEFERRED, MediaUnavailable, ProviderError
 from citypods.security import validate_source_url
@@ -173,6 +181,17 @@ def _granicus_archive_copy(location: str) -> str | None:
     if match is None:
         return None
     return f"https://archive-video.granicus.com/{match['tenant']}/{match['file']}"
+
+
+def _granicus_stream_copy(location: str) -> str | None:
+    """The HLS stream the video page's player uses for a migrated recording, or ``None``."""
+    match = _MIGRATED_KEY_RE.fullmatch(urlsplit(location).path)
+    if match is None:
+        return None
+    return (
+        f"https://{GRANICUS_STREAM_HOST}/OnDemand/_definst_/swagitVideo/"
+        f"{match['tenant']}/{match['file']}/playlist.m3u8"
+    )
 
 
 _REDIRECT_STATUSES = (301, 302, 303, 307, 308)
@@ -469,6 +488,16 @@ class SwagitProvider:
                 archive = _granicus_archive_copy(loc)
                 if archive and source_media_is_gone(loc, session=session):
                     validate_source_url(archive, resolve=True)
+                    stream = _granicus_stream_copy(loc)
+                    # A stream that cannot be told either way is still returned: fetching it then
+                    # fails as a retryable error, never as a removed recording.
+                    if (
+                        stream
+                        and source_media_is_gone(archive, session=session)
+                        and probe_source_media(stream, session=session) != "gone"
+                    ):
+                        validate_source_url(stream, resolve=True)
+                        return stream
                     return archive
                 return loc
             if not is_redirect and resp.status_code < 400:

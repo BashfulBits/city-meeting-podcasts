@@ -39,12 +39,14 @@ from datetime import UTC, datetime
 from fractions import Fraction
 from pathlib import Path
 from typing import Protocol
+from urllib.parse import urlsplit
 
 from citypods.chapters import episode_served_chapters
 from citypods.durations import episode_source_duration_seconds, set_served_duration_seconds
 from citypods.granicus_chunked import ChunkedDownloadError, download_verified
 from citypods.granicus_proxy import redact_worker_endpoint, worker_fallback_command
 from citypods.http import (
+    GRANICUS_STREAM_HOST,
     HOST_LIMITER,
     USER_AGENT,
     StopRequested,
@@ -110,6 +112,8 @@ _TRUNCATION_MIN_RATIO = 0.5
 # priming packets and header rounding.
 _CUT_OFF_MIN_SECONDS = 30.0
 _CUT_OFF_MIN_FRACTION = 0.005
+# Decoding a nine-hour meeting's audio takes a few minutes on a runner.
+_STREAM_DECODE_TIMEOUT_S = 1800.0
 # When a single-source timeline was measured on the decoded sample clock, the render is
 # expected to reproduce the planned EDL to within a frame or two, so a larger shortfall means the
 # fetched bytes ran out early. The ratio above cannot see that: a meeting cut 40s short of a 224s
@@ -1006,7 +1010,10 @@ def _download_audio(
         )
         succeeded = dest.exists() and dest.stat().st_size > 0
         if succeeded and not max_seconds:
-            actual_duration = _probe_duration_secs(dest, ffmpeg_binary)
+            # An HLS copy that skipped segments keeps their timestamps, so only decoding it shows
+            # the loss. ffmpeg exits 0 either way.
+            measure = _decoded_audio_secs if _granicus_stream_url(url) else _probe_duration_secs
+            actual_duration = measure(dest, ffmpeg_binary)
             if expected_duration and (
                 actual_duration is None
                 or actual_duration < _TRUNCATION_MIN_RATIO * expected_duration
@@ -1032,6 +1039,7 @@ def _download_audio(
                         dest,
                         actual_duration,
                         floor,
+                        measure=measure,
                         ffmpeg_binary=ffmpeg_binary,
                         log=log,
                         timeout=timeout,
@@ -1134,8 +1142,44 @@ def _granicus_archive_url(url: str) -> bool:
     return proxy_url is not None and proxy_url.startswith(f"{fallback.base_url}/v1/archive/")
 
 
+def _granicus_stream_url(url: str) -> bool:
+    return urlsplit(url).hostname == GRANICUS_STREAM_HOST
+
+
+def _decoded_audio_secs(path: Path, ffmpeg_binary: str = "ffmpeg") -> float | None:
+    """How much audio ``path`` really decodes to, counting samples rather than timestamps."""
+    from citypods.silence import _parse_ffmpeg_decoded_end
+
+    try:
+        result = subprocess.run(
+            [
+                ffmpeg_binary,
+                "-nostdin",
+                "-i",
+                str(path),
+                "-vn",
+                "-af",
+                "asetpts=N/SR/TB",
+                "-f",
+                "null",
+                "-",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=_STREAM_DECODE_TIMEOUT_S,
+        )
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError, OSError):
+        return None
+    return _parse_ffmpeg_decoded_end(result.stderr)
+
+
 def _probe_remote_audio_secs(url: str, ffmpeg_binary: str) -> float | None:
-    """The duration the source's header gives its first audio stream, or ``None``."""
+    """The duration the source's header gives its first audio stream, or ``None``.
+
+    An HLS playlist gives its streams none, so the Granicus stream copy uses the playlist total.
+    """
     ffprobe = "ffprobe".join(ffmpeg_binary.rsplit("ffmpeg", 1))
     try:
         out = subprocess.run(
@@ -1151,7 +1195,7 @@ def _probe_remote_audio_secs(url: str, ffmpeg_binary: str) -> float | None:
                 "-select_streams",
                 "a:0",
                 "-show_entries",
-                "stream=duration",
+                "format=duration" if _granicus_stream_url(url) else "stream=duration",
                 "-of",
                 "default=nw=1:nk=1",
                 url,
@@ -1206,6 +1250,7 @@ def _retry_cut_off_copy(
     actual: float,
     floor: float,
     *,
+    measure: Callable[[Path, str], float | None],
     ffmpeg_binary: str,
     log: Callable[[str], None] | None,
     **run_options,
@@ -1225,7 +1270,7 @@ def _retry_cut_off_copy(
             raise_rate_limited=False,
             **run_options,
         )
-        again = _probe_duration_secs(candidate, ffmpeg_binary)
+        again = measure(candidate, ffmpeg_binary)
         if again is None:
             return False
         keep = again >= floor or abs(again - actual) <= 1.0
