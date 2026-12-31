@@ -111,6 +111,14 @@ def test_a_long_pace_delay_defers_and_a_short_one_is_waited_out(monkeypatch, tmp
         relay.download_stream(WORKER, STREAM, tmp_path / "s.ts")
 
 
+def test_short_pace_delays_do_not_add_up_without_limit(monkeypatch, tmp_path):
+    short = _Response(status=429, headers={"retry-after": "250"})
+    _session(monkeypatch, short, short, short)
+
+    with pytest.raises(StopRequested):
+        relay.download_stream(WORKER, STREAM, tmp_path / "s.ts")
+
+
 def test_repeated_errors_give_up(monkeypatch, tmp_path):
     _session(monkeypatch, *[_Response(status=503)] * 3)
 

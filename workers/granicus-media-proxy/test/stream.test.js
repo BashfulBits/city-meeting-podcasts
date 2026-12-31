@@ -22,14 +22,14 @@ function get(url, env = ENV, fetchImpl) {
   );
 }
 
-function upstream({ requests = 0, segments = {} } = {}) {
+function upstream({ requests = 0, pages = 0, segments = {} } = {}) {
   const fetched = [];
   const fetchImpl = async (url) => {
     fetched.push(url);
     if (url.includes("graphql")) {
       const account = {
-        workersInvocationsAdaptive: [{ sum: { requests: requests - 1 } }],
-        pagesFunctionsInvocationsAdaptiveGroups: [{ sum: { requests: 1 } }],
+        workersInvocationsAdaptive: [{ sum: { requests } }],
+        pagesFunctionsInvocationsAdaptiveGroups: [{ sum: { requests: pages } }],
       };
       return Response.json({ data: { viewer: { accounts: [account] } } });
     }
@@ -87,6 +87,13 @@ test("stays shut when usage cannot be read", async () => {
     Response.json({ errors: [{ message: "no" }] }),
   );
   assert.equal(failing.status, 503);
+});
+
+test("counts Pages Functions against the same allowance", async () => {
+  // 90,000 is the most the pace ever allows, so this refuses at any time of day.
+  const { fetchImpl } = upstream({ requests: 1_000, pages: 90_000 });
+  const response = await get(`${base}/chunklist`, ENV, fetchImpl);
+  assert.equal(response.status, 429);
 });
 
 test("backs off above 90% of the straight-line pace", async () => {

@@ -57,6 +57,7 @@ def _get(
 ) -> bytes:
     """GET and ``read`` one relay response, waiting out pacing and retrying a broken one."""
     failures = 0
+    paced = 0
     while True:
         if stop is not None and stop():
             raise StopRequested("stopped during a stream relay download")
@@ -64,10 +65,12 @@ def _get(
             with session.get(url, headers=headers, timeout=DEFAULT_TIMEOUT, stream=True) as resp:
                 if resp.status_code == 429:
                     delay = int(resp.headers.get("retry-after") or 60)
-                    if delay > _MAX_PACE_WAIT_S:
+                    delay = max(delay, 5)
+                    paced += delay
+                    if paced > _MAX_PACE_WAIT_S:
                         # Deferred, not failed: the request allowance is shared and busy.
-                        raise StopRequested(f"stream relay paced for {delay}s")
-                    _wait(max(delay, 5), stop)
+                        raise StopRequested(f"stream relay paced for {paced}s")
+                    _wait(delay, stop)
                     continue
                 if resp.status_code != 200:
                     raise StreamRelayError(f"stream relay answered {resp.status_code}")
