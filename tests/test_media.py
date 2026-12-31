@@ -4364,6 +4364,7 @@ def test_granicus_short_recording_is_kept_only_when_its_size_was_verified(
         local = cache.get_or_fetch("uid", source, expected_duration=14460.0)
         assert (local is not None) is size_verified
         assert cache.is_verified_short("uid") is size_verified
+        assert cache.is_verified_whole("uid") is size_verified
 
 
 def test_publisher_5xx_is_named_in_the_stored_error_code():
@@ -4518,20 +4519,24 @@ def test_decoded_audio_secs_ignores_timestamp_gaps_under_the_memory_guard(tmp_pa
 
 
 @pytest.mark.parametrize(
-    ("actual", "declared", "hosted", "raises"),
+    ("actual", "declared", "hosted", "raises", "whole"),
     [
-        (103.0, 103.0, None, True),
-        (327.0, 327.0, None, False),
-        (326.0, 326.0, None, False),
+        (103.0, 103.0, None, True, False),
+        (327.0, 327.0, None, False, False),
+        (326.0, 326.0, None, False, False),
         # A cut-off download: the source still declares the full length.
-        (103.0, 362.0, None, False),
-        (103.0, None, None, False),
-        (103.0, 200.0, None, False),
-        (103.0, 103.0, "https://x/a", False),
+        (103.0, 362.0, None, False, False),
+        (103.0, None, None, False, False),
+        (103.0, 200.0, None, False, False),
+        (103.0, 103.0, "https://x/a", False, False),
+        # Every byte arrived: the header, which runners are refused, is not needed.
+        (103.0, None, None, True, True),
+        (327.0, None, None, False, True),
+        (103.0, None, "https://x/a", False, True),
     ],
 )
 def test_a_plan_past_the_end_of_the_source_is_a_changed_source(
-    monkeypatch, tmp_path, actual, declared, hosted, raises
+    monkeypatch, tmp_path, actual, declared, hosted, raises, whole
 ):
     import citypods.media as media
     from citypods.timeline import Segment, SourceMedia, Timeline
@@ -4562,6 +4567,6 @@ def test_a_plan_past_the_end_of_the_source_is_a_changed_source(
 
     if raises:
         with pytest.raises(media.SourceChangedError):
-            media._guard_against_replaced_source(*args)
+            media._guard_against_replaced_source(*args, whole=whole)
     else:
-        media._guard_against_replaced_source(*args)
+        media._guard_against_replaced_source(*args, whole=whole)

@@ -489,11 +489,12 @@ class SwagitProvider:
                 if archive and source_media_is_gone(loc, session=session):
                     validate_source_url(archive, resolve=True)
                     stream = _granicus_stream_copy(loc)
-                    # A stream that cannot be told either way is still returned: fetching it then
-                    # fails as a retryable error, never as a removed recording.
+                    # The stream is used unless the archive is known to be there: its answer varies
+                    # from one GitHub runner request to the next, and a stream that cannot be told
+                    # either way fails as a retryable error, never as a removed recording.
                     if (
                         stream
-                        and source_media_is_gone(archive, session=session)
+                        and probe_source_media(archive, session=session) != "ok"
                         and probe_source_media(stream, session=session) != "gone"
                     ):
                         validate_source_url(stream, resolve=True)
