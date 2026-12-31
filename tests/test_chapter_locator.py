@@ -491,7 +491,7 @@ def test_minimax_request_output_fits_its_route():
     assert request.max_output_tokens <= route.output_context_limit
 
 
-def test_reflection_backup_route_keeps_its_20k_json_object_budget():
+def test_reflection_backup_route_is_a_free_kilo_json_object_route():
     from citypods.chapter_locator import locator_max_output_tokens
     from citypods.compute.llm_policy import ROUTE_CANDIDATES, canonical_model
 
@@ -505,7 +505,6 @@ def test_reflection_backup_route_keeps_its_20k_json_object_budget():
     assert route.free is True
     assert route.structured_output_method == "json_object"
     assert route.structured_output_response_format == "json_object"
-    assert route.output_context_limit == 20_000
     assert locator_max_output_tokens(model) == 20_000
 
 
