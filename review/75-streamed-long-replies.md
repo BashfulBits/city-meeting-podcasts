@@ -101,7 +101,9 @@ for external IPv4, plus a machine to patch and monitor).
 12-31 13:00 UTC show Nemotron 3.5 Super failing with 520 at 340 s (78 of 472 calls, all at 340 s).
 The gateway's three attempts hid this until 2026-12-29 (review/79 row 29). The §3 proof, through AI
 Gateway: first byte 0.5 s, 65,536 tokens in 437.9 s, largest gap 2.5 s, 4.6 MB, read by both stream
-parsers. So that route streams.
+parsers. A `json_schema` request with `strict` (900 entries, 332.6 s) assembled by
+`assemble_chat_stream`, the Worker-result and direct-call assembler, matched the schema in every
+entry. So that route streams.
 
 GLM 5.3 Flash and MiniMax M3.1 Flash on NVIDIA do not qualify: their 504 at 302 s came on five-item
 streamed requests too, with no byte sent, so the model was not answering at all.
