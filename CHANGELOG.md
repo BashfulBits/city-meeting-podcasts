@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **A meeting whose video the publisher replaced is planned again.** When the stored cuts reach
+  past the end of the source, the audio step now records `source-changed` and the next run replans
+  the meeting, instead of encoding an empty file on every retry.
+
 - **Recordings the publisher still streams are no longer marked removed.** A migrated Swagit
   recording missing from both the download bucket and Granicus's file archive is now fetched from
   the HLS stream its video page plays. The copy is decoded to check for skipped segments.
