@@ -70,7 +70,7 @@ city, state, and meeting URL atomically in D1, then returns the canonical GitHub
 - The Discord webhook is executed with `wait=true`; its returned message ID is stored in D1. Later
   lifecycle events edit that same `#city-requests` message rather than adding a noisy stream of posts.
 - GitHub Discussions uses the committed `city-requests.yml` category form and
-  `r12-discussions.yml`. Enable Discussions and create a non-poll category named **City requests**
+  `r12-city-requests.yml`. Enable Discussions and create a non-poll category named **City requests**
   (slug `city-requests`). The Action creates a canonical issue with `source:discussion`, replies with
   its URL, and posts later lifecycle transitions back to the originating Discussion.
 - The repository must contain `source:discord` and `source:discussion` labels before those intake paths
