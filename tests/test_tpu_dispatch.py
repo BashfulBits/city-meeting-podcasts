@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -289,6 +290,41 @@ def test_worker_run_streams_output_and_returns_the_summary(monkeypatch, tmp_path
     )
     assert tpu_vm_agent.run_worker_once(60) == (0, {"claimed": 2})
     assert "working" in capsys.readouterr().out
+
+
+def test_a_worker_about_to_exhaust_memory_is_stopped(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(tpu_vm_agent, "_state_dir", lambda: tmp_path / "state")
+    monkeypatch.setattr(tpu_vm_agent, "MEMORY_CHECK_SECONDS", 0.01)
+    ready = tmp_path / "helper-started"
+    left = iter([8 * 1024**3, None])
+    # The helper holds the output open; it has to go too, or the agent would wait for it.
+    code = (
+        "import pathlib, subprocess, sys, time\n"
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+        f"pathlib.Path({str(ready)!r}).touch(); time.sleep(60)"
+    )
+
+    def available():
+        return next(left, None) if not ready.exists() else 1024**3
+
+    monkeypatch.setattr(tpu_vm_agent, "_available_memory", available)
+    real = subprocess.Popen
+    monkeypatch.setattr(
+        tpu_vm_agent.subprocess,
+        "Popen",
+        lambda args, **kwargs: real([sys.executable, "-c", code], **kwargs),
+    )
+    started = time.monotonic()
+    status, summary = tpu_vm_agent.run_worker_once(60)
+    assert status != 0 and summary == {} and time.monotonic() - started < 30
+    assert "1.0 GiB of memory left" in capsys.readouterr().out
+
+
+def test_available_memory_is_read_from_meminfo(tmp_path):
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text("MemTotal: 49000000 kB\nMemAvailable:   2048 kB\n")
+    assert tpu_vm_agent._available_memory(str(meminfo)) == 2048 * 1024
+    assert tpu_vm_agent._available_memory(str(tmp_path / "missing")) is None
 
 
 def test_failed_listing_changes_nothing(monkeypatch):

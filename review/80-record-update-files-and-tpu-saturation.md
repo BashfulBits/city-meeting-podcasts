@@ -121,6 +121,12 @@ uploads. An earlier run of 128 recordings ended early because a claim lost eight
 ledger in a row and read that as a refusal; the worker now keeps trying. Near-zero record uploads are
 still to be shown on a VM once updates are on.
 
+**First transcription VM (2026-12-31, us-south1-a): out of memory.** Warm-up compiled only the word
+timing. It left the worker at 22.7 GB, the queue made that 27 GB, and compiling the decoder at the
+first recording needs up to 17 GB more for a few seconds. The old worker did the same compile from
+10 GB. The VM has no swap, so it froze rather than failing. Warm-up now compiles both steps, freed
+memory is returned to the system, and the VM agent stops a worker with less than 2 GB left.
+
 ## 6. Not done
 
 * The transcription worker still claims and uploads between recordings, a few seconds each of about 45.
