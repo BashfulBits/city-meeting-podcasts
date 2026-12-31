@@ -16,8 +16,9 @@ import urllib.parse
 import urllib.request
 from collections import defaultdict
 from collections.abc import Iterable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from citypods.compute import tpu_runs
 from citypods.compute.budget import load_budget_cas, policy_cycle_key
@@ -33,14 +34,22 @@ CREDIT_DOLLARS = 234.0
 CREDIT_AT = "2026-12-24T00:00:00+00:00"
 VM_DOLLARS_PER_HOUR = 0.3773  # Spot v5litepod-1
 PREMIUM_DOLLARS_PER_GIB = 0.12
+STANDARD_DOLLARS_PER_GIB = 0.085
+STANDARD_FREE_GIB = 200.0  # per calendar month, Pacific time
 # Audio hours one VM finishes per hour, measured 2026-12-31.
 DIARIZE_SPEED = 1435.0
 ASR_SPEED = 293.0
 OVERHEAD = 1.2  # start-up and reclaimed VMs
+UPLOAD_GIB_PER_AUDIO_HOUR = 0.0013  # both kinds of work, measured the same day
+UNKNOWN_HOURS = 2.0  # a recording's length when no queued one of its kind has a known length
+# Transcripts of an older recipe, redone by the same VMs once everything else is finished.
+REFRESH = "transcript-asr-refresh"
+PACIFIC = ZoneInfo("America/Los_Angeles")
 SPEED = {
     "transcript-diarize": DIARIZE_SPEED,
     "transcript-asr": ASR_SPEED,
     "transcript-asr-comparison": ASR_SPEED,
+    REFRESH: ASR_SPEED,
     # Transcribing these for comparison, without waiting for their alignment (review/80 §7).
     "provider-transcript-align": ASR_SPEED,
 }
@@ -50,12 +59,17 @@ def remaining_work(items: Iterable[dict]) -> dict[str, dict[str, float]]:
     """Queued recordings per work class, with VM hours and dollars to finish them."""
     lengths: dict[str, list[float]] = defaultdict(list)
     for item in items:
-        if item.get("state") == "queued" and item.get("work_class") in SPEED:
-            lengths[item["work_class"]].append(float(item.get("duration_hours") or 0.0))
+        work_class = item.get("work_class")
+        if work_class == "transcript-asr" and item.get("refresh"):
+            work_class = REFRESH
+        elif item.get("state") != "queued":
+            continue
+        if work_class in SPEED:
+            lengths[work_class].append(float(item.get("duration_hours") or 0.0))
     out = {}
     for work_class, hours in lengths.items():
         known = [h for h in hours if h > 0]
-        mean = sum(known) / len(known) if known else 0.0
+        mean = sum(known) / len(known) if known else UNKNOWN_HOURS
         audio = sum(known) + mean * (len(hours) - len(known))  # unknown lengths count as average
         vm_hours = audio / SPEED[work_class] * OVERHEAD
         out[work_class] = {
@@ -63,6 +77,7 @@ def remaining_work(items: Iterable[dict]) -> dict[str, dict[str, float]]:
             "audio_hours": round(audio, 1),
             "vm_hours": round(vm_hours, 1),
             "dollars": round(vm_hours * VM_DOLLARS_PER_HOUR, 2),
+            "upload_gib": round(audio * UPLOAD_GIB_PER_AUDIO_HOUR, 1),
         }
     return out
 
@@ -103,6 +118,23 @@ def sent_gib(start: datetime, now: datetime) -> float:
     return gib_from(series, start)
 
 
+def standard_dollars(start: datetime, now: datetime, sent=None) -> tuple[float, float]:
+    """GiB sent on the Standard tier since *start* and their price, month by month."""
+    sent = sent or sent_gib
+    gib = dollars = 0.0
+    while start < now:
+        local = start.astimezone(PACIFIC)
+        month = (local.replace(day=1) + timedelta(days=32)).replace(
+            day=1, hour=0, minute=0, second=0, microsecond=0
+        )
+        end = min(now, month.astimezone(UTC))
+        used = sent(start, end)
+        gib += used
+        dollars += max(0.0, used - STANDARD_FREE_GIB) * STANDARD_DOLLARS_PER_GIB
+        start = end
+    return gib, dollars
+
+
 def gib_from(series: list[dict], start: datetime) -> float:
     """Sum the hourly points that begin at or after *start*; the API also returns earlier ones."""
     return (
@@ -138,7 +170,9 @@ def main(argv: list[str] | None = None) -> int:
         pull_state(storage, Path(tmp), only_paths=["work.json"])
         listed_at = max(modified for _key, modified in storage.list_objects("state/work.json"))
         work = remaining_work(json.loads((Path(tmp) / "work.json").read_text())["items"])
-    unaligned = work.pop("provider-transcript-align", {"recordings": 0, "dollars": 0.0})
+    nothing = {"recordings": 0, "dollars": 0.0, "upload_gib": 0.0}
+    unaligned = work.pop("provider-transcript-align", nothing)
+    refresh = work.pop(REFRESH, nothing)
     to_finish = sum(row["dollars"] for row in work.values())
 
     credit_at = datetime.fromisoformat(args.credit_at)
@@ -146,15 +180,28 @@ def main(argv: list[str] | None = None) -> int:
     vm_dollars = vm_hours_since(runs, credit_at, now) * VM_DOLLARS_PER_HOUR
     try:
         premium = sent_gib(credit_at, standard) if credit_at < standard else 0.0
-        free = sent_gib(max(credit_at, standard), now)
+        # Counted from the switch to Standard: an earlier reading does not restart the allowance.
+        free, _all = standard_dollars(standard, now)
+        charged = _all if credit_at <= standard else _all - standard_dollars(standard, credit_at)[1]
     except Exception as exc:  # noqa: BLE001 - the rest of the report is still useful
         print(f"network use unknown: {type(exc).__name__}: {exc}", file=sys.stderr)
-        premium = free = None
+        premium = free = charged = None
     credit_left = None
     if premium is not None:
-        credit_left = args.credit - vm_dollars - premium * PREMIUM_DOLLARS_PER_GIB
+        credit_left = args.credit - vm_dollars - premium * PREMIUM_DOLLARS_PER_GIB - charged
     cap_left = cap - committed
-    room = cap_left if credit_left is None else min(cap_left, credit_left)
+
+    def room(*extra: dict) -> float | None:
+        """Dollars left after the new work and *extra*: the smaller of cap (VMs) and credit (all).
+        Unknown when the network's share is, since the cap alone would look affordable."""
+        if credit_left is None:
+            return None
+        rows = [*work.values(), *extra]
+        vms = sum(row["dollars"] for row in rows)
+        # As if all of it fell in the month that has used the allowance so far.
+        over = max(0.0, free + sum(row["upload_gib"] for row in rows) - STANDARD_FREE_GIB)
+        uploads = over * STANDARD_DOLLARS_PER_GIB
+        return round(min(cap_left - vms, credit_left - vms - uploads), 2)
 
     json.dump(
         {
@@ -169,7 +216,7 @@ def main(argv: list[str] | None = None) -> int:
                 "read_at": args.credit_at,
                 "vm_dollars_since": round(vm_dollars, 2),
                 "premium_gib_since": None if premium is None else round(premium, 1),
-                "standard_gib_since": None if free is None else round(free, 1),
+                "standard_gib": None if free is None else round(free, 1),
                 "left_estimate": None if credit_left is None else round(credit_left, 2),
             },
             "running_vms": [
@@ -185,10 +232,17 @@ def main(argv: list[str] | None = None) -> int:
                 and (now - datetime.fromisoformat(r.ended_at)).total_seconds() < 12 * 3600
             ],
             "work_listed_at": listed_at.isoformat(timespec="minutes"),
+            "run_rows_dropped_hours": round(dropped.hours, 1),  # not in vm_dollars_since
             "work_left": work,
             "dollars_to_finish": round(to_finish, 2),
             "unaligned_provider_meetings": unaligned,
-            "room_after_everything": round(room - to_finish - unaligned["dollars"], 2),
+            "old_recipe_transcripts": refresh,
+            "room_after": {
+                "new_work": room(),
+                "new_work_and_unaligned": room(unaligned),
+                "new_work_and_old_recipe": room(refresh),
+                "everything": room(unaligned, refresh),
+            },
             "hours_until_no_new_vms": round((STOP_CREATING_AT - now).total_seconds() / 3600, 1),
             "hours_until_all_vms_end": round((CAMPAIGN_END_AT - now).total_seconds() / 3600, 1),
         },

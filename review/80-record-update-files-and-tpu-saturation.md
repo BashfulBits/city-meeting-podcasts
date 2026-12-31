@@ -189,6 +189,12 @@ a day and will not finish in time. Transcribing them on the TPU for comparison o
 `provider-transcript-align` item is still queued, not only for a finished one. The result goes to
 `transcript.asr_comparison` and must not become the served transcript or mark the alignment done; a
 later alignment has to keep it. Do this only if the maintainer approves, once diarization and the
-other transcription are finished and the report shows room for it (`room_after_everything` above 0).
+new transcription are finished and the report shows room for it (`room_after`, `new_work_and_unaligned`
+above 0).
+
+**Old-recipe transcripts compete for the same money.** On 2026-12-31 7,182 transcripts (10,314 h) of
+recipe versions before 6 were waiting to be redone. The transcription VMs start on them without being
+asked, once new transcription and the ready comparisons are finished
+(`defaults.asr_refresh_stale_transcripts`). The budget does not cover both groups.
 
 Cleanup after the campaign is listed in GH#3334, section C.

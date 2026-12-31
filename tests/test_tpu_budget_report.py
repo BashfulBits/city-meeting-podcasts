@@ -19,10 +19,12 @@ def test_only_queued_work_counts_and_unknown_lengths_count_as_average():
             _item("transcript-asr", 4.0),
             _item("transcript-asr", None),
             _item("transcript-asr", 50.0, state="done"),
+            {**_item("transcript-asr", 7.0, state="done"), "refresh": True},
             _item("agenda-text", 9.0),
         ]
     )
-    assert set(work) == {"transcript-asr"}
+    assert set(work) == {"transcript-asr", report.REFRESH}
+    assert work[report.REFRESH]["recordings"] == 1
     row = work["transcript-asr"]
     assert (row["recordings"], row["audio_hours"]) == (3, 9.0)
     dollars = 9.0 / report.ASR_SPEED * report.OVERHEAD * report.VM_DOLLARS_PER_HOUR
@@ -61,3 +63,16 @@ def test_uploads_before_the_start_are_left_out():
 
     series = [{"points": [point(9, 2), point(8, 1), point(7, 90)]}]
     assert report.gib_from(series, datetime(2026, 12, 31, 8, tzinfo=UTC)) == 3.0
+
+
+def test_each_month_has_its_own_free_standard_allowance():
+    start = datetime(2026, 12, 31, 8, tzinfo=UTC)
+    spans = []
+
+    def sent(begin, end):
+        spans.append((begin, end))
+        return 150.0 if len(spans) == 1 else 300.0
+
+    gib, dollars = report.standard_dollars(start, datetime(2027, 1, 3, tzinfo=UTC), sent)
+    assert spans[0][1] == datetime(2027, 1, 1, 8, tzinfo=UTC)  # midnight Pacific
+    assert (gib, dollars) == (450.0, pytest.approx(100 * report.STANDARD_DOLLARS_PER_GIB))
