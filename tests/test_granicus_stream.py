@@ -188,13 +188,18 @@ def test_source_cache_takes_a_refused_stream_from_the_relay(
         raw.write_bytes(b"ts")
         return playlist
 
+    # The removal probe after a failed fetch would otherwise reach the real host.
+    monkeypatch.setattr(media, "source_media_is_gone", lambda *_a, **_k: False)
     monkeypatch.setattr(media, "_run_ffmpeg_guarded", _ffmpeg)
     monkeypatch.setattr(media, "download_stream", _download)
     monkeypatch.setattr(media, "_decoded_audio_secs", lambda *_a, **_k: decoded)
 
     with media.SourceCache() as cache:
-        local = cache.get_or_fetch("uid", STREAM, expected_duration=7200.0)
-        assert (local is not None) is taken
+        if taken:
+            assert cache.get_or_fetch("uid", STREAM, expected_duration=7200.0) is not None
+        else:  # a 403 with nothing fetched is a throttle, retried later
+            with pytest.raises(media.RateLimitedMediaFetchError):
+                cache.get_or_fetch("uid", STREAM, expected_duration=7200.0)
         assert cache.is_verified_whole("uid") is taken
         assert cache.is_verified_short("uid") is short
         assert not list(Path(cache._tmpdir.name).glob("*.ts"))

@@ -107,7 +107,7 @@ test("backs off above 90% of the straight-line pace", async () => {
   const { fetched, fetchImpl } = upstream({ requests: 95_000 });
   const response = await get(`${base}/chunklist`, ENV, fetchImpl);
   assert.equal(response.status, 429);
-  assert.ok(Number(response.headers.get("retry-after")) >= 0);
+  assert.match(response.headers.get("retry-after"), /^[1-9]\d*$/);
   assert.equal(fetched.length, 1);
 
   const noon = 12 * 3600 * 1000;
