@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **The ASR worker job goes red only for widespread failures.** A few failed recordings are
+  now a warning, and the oversized provider-align notice no longer crowds out other warnings.
+
+- **City request workflows merged.** `r12-apply.yml` and `r12-discussions.yml` are now
+  `r12-city-requests.yml` ("Feeds: city requests"), and closed pull requests that touch no
+  configuration no longer start a skipped run (271 in the week to 2026-12-31).
+
 - **A stalled tokenizer download no longer hangs a model lane.** Loading gives up after two
   minutes and jobs are sized from character counts, as when a tokenizer is unavailable.
 - **Storage reads try five times.** With three tries, a short burst of B2 server errors could
