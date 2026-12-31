@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Stream-only recordings can be fetched from runners.** The Granicus Worker relays a player
+  stream that refuses GitHub runners, and backs off when the daily request allowance runs hot.
+
 - **llm-dispatch.** Raise `beatapi_secondary` and its five routes to `rpm: 10` and `concurrency: 4`,
   and remove `rpm_counted_from: completion`, after confirming the topped-up `abecoder` account
   allows 10 successful requests per minute across models and 4 concurrent calls.
