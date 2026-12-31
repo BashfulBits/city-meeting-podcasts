@@ -151,8 +151,9 @@ def _load_whisper(*, model: str, beam_size: int):
         max_length=MAX_TOKENS,
         num_beams=beam_size,
     )
-    # Compiling either step needs up to 17 GB of host memory for a few seconds. Do both here, before
-    # the worker holds a queue and decoded audio: a decoder left to the first recording ran a VM out.
+    # Compiling either step needs up to 17 GB of host memory for a few seconds. Do both here,
+    # before the worker holds a queue and decoded audio: left to the first recording, compiling the
+    # decoder ran a VM out of memory.
     whisper.decode([np.zeros(int(CHUNK_SECONDS * SAMPLE_RATE), np.float32)])
     whisper.warm_align()
     return whisper
