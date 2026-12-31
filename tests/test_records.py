@@ -2760,6 +2760,52 @@ def test_confirmed_dead_recheck_due_flat_interval():
     assert confirmed_dead_recheck_due(ep, now)
 
 
+@pytest.mark.parametrize(
+    ("state", "age_days", "since_check", "due"),
+    [
+        ("missing", 3, 2, True),
+        ("invalid", 3, 2, True),
+        ("missing", 3, 0.5, False),
+        ("missing", 15, 2, False),
+        # Silence was decoded twice; only absent media is worth asking about again soon.
+        ("confirmed_empty", 3, 2, False),
+    ],
+)
+def test_a_new_meeting_with_no_media_is_rechecked_daily(state, age_days, since_check, due):
+    from citypods.availability import MediaAvailability
+    from citypods.records import confirmed_dead_recheck_due
+
+    now = datetime.now(UTC)
+    ep = _ep("g1")
+    ep.published = now - timedelta(days=age_days)
+    ep.media_availability = MediaAvailability(
+        state=state, last_check=(now - timedelta(days=since_check)).isoformat()
+    )
+
+    assert confirmed_dead_recheck_due(ep, now) is due
+
+
+def test_a_failed_recheck_is_not_repeated_on_the_next_run():
+    from citypods.availability import MediaAvailability
+    from citypods.records import confirmed_dead_recheck_due
+
+    now = datetime(2027, 1, 20, tzinfo=UTC)
+    ep = _ep("g1")
+    ep.media_availability = MediaAvailability(
+        state="missing", last_check=(now - timedelta(days=40)).isoformat()
+    )
+    ep.materialize_last_attempt = (now - timedelta(hours=1)).isoformat()
+
+    assert not confirmed_dead_recheck_due(ep, now)
+    assert confirmed_dead_recheck_due(ep, now + timedelta(days=30))
+
+    # A partial recording's failure can be a render's, so it does not move the recheck.
+    ep.media_availability = MediaAvailability(
+        state="confirmed_partial", last_check=ep.media_availability.last_check
+    )
+    assert confirmed_dead_recheck_due(ep, now)
+
+
 def test_availability_recheck_due_by_verdict():
     from citypods.availability import (
         AVAILABLE,

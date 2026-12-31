@@ -537,9 +537,10 @@ player uses. Read the player page; a file address that answers 404 or `AccessDen
 The follow-on for the Actions cache passed: 7.95 GB in use on 2026-12-31, and the scheduled prune
 runs succeed.
 
-**Open question.** A new Dallas TIF meeting (`e2c4d7329299c2d4`, 2026-12-18) was marked `missing`
-the day it was published, because the video was not ready, and a `missing` verdict is rechecked only
-after 30 days. Its download works now. No ticket is filed for this.
+**Decided 2026-12-31.** A new Dallas TIF meeting (`e2c4d7329299c2d4`, 2026-12-18) was marked
+`missing` the day it was published, because the video was not ready, and a `missing` verdict was
+rechecked only after 30 days. Its download works now. A `missing` or `invalid` meeting under 14 days
+old is now rechecked daily (`records.NEW_RECORDING_AGE`); older ones keep 30 days.
 
 **After the merges (Audio run 52989273825).** #3864 and #3868 did not do all they were meant to on
 GitHub's runners, which are refused things that answer a laptop:
@@ -1018,3 +1019,4 @@ Rules for entries:
 | 2026-12-30 | An archive URL that names no file is `gone`; the Worker's own 404 is not | `probe_source_media`, `AUDIO_HANDLING_REVISION` 8 | #3852 | Fort Worth clips with no file settle as `missing`. Stored failures retry once; hosted audio is not re-encoded |
 | 2026-12-31 | A migrated Swagit recording missing from both file copies is fetched from the player's HLS stream, checked by decoding | Swagit resolver, source cache, `AUDIO_HANDLING_REVISION` 9 | #3864 | Such recordings host instead of becoming `missing`. Stored failures retry once; `missing` ones wait for their 30-day recheck; hosted audio is not re-encoded |
 | 2026-12-31 | A plan that cuts past the end of an unhosted recording's file, as its own header confirms, is `source-changed` and replanned | Audio encode, timeline stage | #3868 | Stops an endless `truncated` retry that would file `deferred-audio`. New error code, counted like other non-transient codes; no backfill |
+| 2026-12-31 | A `missing` or `invalid` meeting under 14 days old is rechecked daily | `records.confirmed_dead_recheck_due` | this PR | A meeting listed before its video is ready publishes within a day of it. No stored data change; verdicts already due are rechecked on the next Audio run |

@@ -5564,10 +5564,11 @@ class TimelineStage:
                 not force_replan
                 and (_is_timeline_failure(ep.materialize_error) or _needs_part_replan(ep))
                 and _in_backoff(ep, now)
-                # A suspected verdict is confirmed a day later, not after the failure's backoff.
+                # A due verdict recheck keeps its own clock, not the failure's backoff: a suspected
+                # verdict is confirmed a day later, and new missing media is asked for daily.
                 and not (
                     availability is not None
-                    and availability.is_suspected_partial()
+                    and (availability.is_suspected_partial() or availability.is_confirmed_dead())
                     and recheck_availability
                 )
             ):
@@ -5597,6 +5598,8 @@ class TimelineStage:
             # only chapters has authored them from the plan this pass produces (see the stamp).
             chapters_before = ep.chapters
             changed = False
+            was_dead = availability is not None and availability.is_confirmed_dead()
+            failed_before = ep.materialize_last_attempt
             progress_entry = PROGRESS.start(
                 source=city.slug, uid=str(ep.uid or ep.guid), phase="timeline-plan"
             )
@@ -5637,6 +5640,13 @@ class TimelineStage:
                     )
                     return
 
+                if (
+                    was_dead
+                    and not ep.media_availability.is_confirmed_dead()
+                    and ep.materialize_last_attempt == failed_before  # no new failure this pass
+                ):
+                    # The recording came back: its old failures must not hold the audio step.
+                    clear_materialize_failure(ep)
                 # Only a new plan answers a changed source (planners return an identity plan when
                 # there is nothing to cut). A planner that failed quietly, or recorded another
                 # failure, leaves the old plan and the failure for a later run.
