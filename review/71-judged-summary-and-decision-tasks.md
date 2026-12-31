@@ -97,6 +97,10 @@ Justified as "does a recorded vote say what the transcript shows?" Subjects are 
 - `supported` (`validate`) — does the transcript show that this vote had the recorded outcome and
   explanation? An outcome for a different motion, or one the transcript does not show, is
   unsupported.
+  Since v4 (maintainer, 2026-12-31), an item with no vote (withdrawn, pulled, previewed
+  postponement, informal direction) is supported when the recorded outcome is right. The four gold
+  verdicts flipped under v3 are back to the maintainer's sheet labels. v3 accuracy figures do not
+  carry over.
 - `final` (`validate`) — does this vote finally decide the item or motion the explanation
   describes, as opposed to a procedural vote about how it is handled (such as separating an item,
   amending a motion, or setting the order of business)? The intended use is to show procedural
