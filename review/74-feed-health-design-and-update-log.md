@@ -506,7 +506,7 @@ in that day's entry below.
 |---|---|---|---|
 | 2026-12-31 | Prove GitHub runners can read `archive-stream.granicus.com` (#3864) | After it merges, find `audio encode done` or `source-cache` lines in an Audio run for a San Antonio uid such as `0116367ccfe55e16`, or check the record. A `rate_limited` code means runners are refused | A stream copy is hosted |
 | 2026-12-31 | San Antonio recordings already `missing` come back (#3864) | 11 of the 13 on 2026-12-31 have a stream, e.g. `21267b763a59586d`. They recheck 30 days after their last check unless reset | They are hosted |
-| 2026-12-31 | The replaced Fort Worth video is replanned (#3865) | Record `c9431d49f1b24d5a`; it next retries about 2027-01-06 (`source-changed`), then replans on the following Audio run | It is hosted, before an 8th `truncated` try files `deferred-audio` |
+| 2026-12-31 | The replaced Fort Worth video is replanned (#3868) | Record `c9431d49f1b24d5a`; it next retries about 2027-01-06 (`source-changed`), then replans on the following Audio run | It is hosted, before an 8th `truncated` try files `deferred-audio` |
 
 **Decided 2026-12-29: no report goes to Austin** about its 37 broken 2008–09 video pages (ids
 45360–45396 on `austintx.new.swagit.com`). Instead #3817 adds an on-demand record of what is
@@ -520,7 +520,7 @@ every record store showed two tickets on the way. The PRs in this section were o
 | Found by | Root cause | Outcome |
 |---|---|---|
 | 130 San Antonio `timeline-cache` failures, all first tries in the past day, mostly 2007-2011 meetings | Absent from the Swagit bucket and `archive-video.granicus.com`, but the video page streams them from `archive-stream.granicus.com`. The pipeline knew two of the three copies, and would have marked them `missing` on the second try | #3864 falls back to the stream |
-| Fort Worth `c9431d49f1b24d5a`, `truncated` 7 times | Its cuts were planned from a 362s file; the publisher's file is now 103s, so every encode was empty. It would have filed `deferred-audio` at the 8th try, about 2027-01-06 | #3865 records `source-changed` and replans |
+| Fort Worth `c9431d49f1b24d5a`, `truncated` 7 times | Its cuts were planned from a 362s file; the publisher's file is now 103s, so every encode was empty. It would have filed `deferred-audio` at the 8th try, about 2027-01-06 | #3868 records `source-changed` and replans |
 
 Of 142 failing San Antonio recordings, 140 had a playable stream. Of the recordings already
 `missing` elsewhere: the Denton, Fort Worth and Pflugerville ones sampled have none (the stream host
@@ -995,4 +995,4 @@ Rules for entries:
 | 2026-12-30 | The cache prune also removes superseded CodeQL overlay databases | `prune-state-cache.yml` | #3837 | No feed-health finding changes |
 | 2026-12-30 | An archive URL that names no file is `gone`; the Worker's own 404 is not | `probe_source_media`, `AUDIO_HANDLING_REVISION` 8 | #3852 | Fort Worth clips with no file settle as `missing`. Stored failures retry once; hosted audio is not re-encoded |
 | 2026-12-31 | A migrated Swagit recording missing from both file copies is fetched from the player's HLS stream, checked by decoding | Swagit resolver, source cache, `AUDIO_HANDLING_REVISION` 9 | #3864 (open) | Such recordings host instead of becoming `missing`. Stored failures retry once; `missing` ones wait for their 30-day recheck; hosted audio is not re-encoded |
-| 2026-12-31 | A plan that cuts past the end of an unhosted recording's current file is `source-changed` and replanned | Audio encode, timeline stage | #3865 (open) | Stops an endless `truncated` retry that would file `deferred-audio`. New error code, counted like other non-transient codes; no backfill |
+| 2026-12-31 | A plan that cuts past the end of an unhosted recording's file, as its own header confirms, is `source-changed` and replanned | Audio encode, timeline stage | #3868 (open) | Stops an endless `truncated` retry that would file `deferred-audio`. New error code, counted like other non-transient codes; no backfill |
