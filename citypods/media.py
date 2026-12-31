@@ -516,11 +516,20 @@ def _has_single_decoded_source(ep: Episode) -> bool:
     return len(ep.sources or ()) == 1 and (ep.sources[0].duration_basis or "").startswith("decoded")
 
 
-def _guard_against_replaced_source(ep: Episode, local: Path, ffmpeg_binary: str) -> None:
-    """Raise :class:`SourceChangedError` when the single-source plan reaches past the fetched file.
+def _guard_against_replaced_source(
+    ep: Episode,
+    local: Path,
+    source_url: str,
+    ffmpeg_binary: str,
+    *,
+    stop: Callable[[], bool] | None = None,
+) -> None:
+    """Raise :class:`SourceChangedError` when the single-source plan reaches past the file as the
+    publisher now serves it.
 
-    Only for an episode with nothing hosted: hosted audio is never replaced by a shorter source
-    without a person looking.
+    A cut-off download is also short, but its source still declares the full length, so the
+    source's own header has to agree with the copy. Only for an episode with nothing hosted: hosted
+    audio is never replaced by a shorter source without a person looking.
     """
     if ep.hosted_audio_url or ep.timeline is None or len(ep.sources or ()) != 1:
         return
@@ -531,6 +540,17 @@ def _guard_against_replaced_source(ep: Episode, local: Path, ffmpeg_binary: str)
     actual = _probe_duration_secs(local, ffmpeg_binary)
     if actual is None or planned_end <= actual + _EDL_SHORTFALL_TOLERANCE_S:
         return
+    with (
+        HOST_LIMITER.slots((source_url,), stop=stop),
+        DISTRIBUTED_PROVIDER_LEASES.slots((source_url,), stop=stop),
+    ):
+        declared = _probe_remote_audio_secs(source_url, ffmpeg_binary)
+    if (
+        declared is None
+        or planned_end <= declared + _EDL_SHORTFALL_TOLERANCE_S
+        or actual < declared - _EDL_SHORTFALL_TOLERANCE_S
+    ):
+        return  # not shown to have changed; the render's truncation checks decide
     raise SourceChangedError(
         f"the plan cuts up to {planned_end:.1f}s but the source now holds {actual:.1f}s",
         probed_seconds=actual,
@@ -4062,19 +4082,9 @@ def materialize_audio(
                         seconds=f"{time.perf_counter() - cache_started:.1f}",
                     )
                     if local is not None:
-                        try:
-                            _guard_against_replaced_source(ep, local, ffmpeg_binary)
-                        except SourceChangedError:
-                            # A cut-off download looks the same, so read it once more first.
-                            source_cache.release(ep.uid)
-                            local = source_cache.get_or_fetch(
-                                ep.uid,
-                                source_url,
-                                expected_duration=episode_source_duration_seconds(ep),
-                            )
-                            if local is None:
-                                raise
-                            _guard_against_replaced_source(ep, local, ffmpeg_binary)
+                        _guard_against_replaced_source(
+                            ep, local, source_url, ffmpeg_binary, stop=stop
+                        )
                     by_id = _sources_by_id(ep, str(local) if local is not None else source_url)
                 elif source_cache is not None and ep.uid and multi_source:
                     cache_started = time.perf_counter()
