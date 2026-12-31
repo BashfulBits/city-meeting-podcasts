@@ -193,8 +193,9 @@ new transcription are finished and the report shows room for it (`room_after`, `
 above 0).
 
 **Old-recipe transcripts compete for the same money.** On 2026-12-31 7,182 transcripts (10,314 h) of
-recipe versions before 6 were waiting to be redone. The transcription VMs start on them without being
-asked, once new transcription and the ready comparisons are finished
-(`defaults.asr_refresh_stale_transcripts`). The budget does not cover both groups.
+recipe versions before 6 were waiting to be redone, about $17 of VM time. The budget does not cover
+both groups, so the maintainer turned the automatic redo off for every worker
+(`defaults.asr_refresh_stale_transcripts: false`). The older transcripts stay served. Turning it back
+on is safe at any time, at that cost.
 
 Cleanup after the campaign is listed in GH#3334, section C.

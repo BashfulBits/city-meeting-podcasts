@@ -640,7 +640,8 @@ defaults:
   # Replace fresh-ASR transcripts made by an older ASR_PIPELINE_VERSION, newest first, but only
   # when a worker finds no untranscribed episode it can take (review/67 §7.6). Spend stays inside
   # each backend's budget cap. false keeps older transcripts as they are.
-  asr_refresh_stale_transcripts: true
+  # Off since 2026-12-31: the last Google credit is kept for other work (review/80 §7).
+  asr_refresh_stale_transcripts: false
   # Conditional source discovery (GH#1014). A zero TTL preserves the safe legacy behavior for
   # validator-less adapters (fetch + normalized digest comparison every run); validator-backed
   # sources still skip their full listing when the token is unchanged. The full-refresh ceiling is
