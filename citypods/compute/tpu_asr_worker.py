@@ -37,9 +37,12 @@ from citypods.ops.workqueue import WorkItem
 from citypods.records import records_path, save_records
 from citypods.stages import _asr_object_key, _asr_recipe_hash, _asr_words_object_key
 
-# Records are committed once per full claim run, not every few items: each commit downloads, merges
-# and uploads the whole source file, over a minute for the largest.
-RECORD_BATCH_ITEMS = 32
+# Records are committed once per full claim run (``tpu_vm_agent.CLAIMS_PER_RUN``), not every few
+# items. Each commit rewrites the whole file of every source in the batch, and Google bills the
+# upload: work is ordered newest first across cities, so 32 items touched about 12 sources.
+RECORD_BATCH_ITEMS = 128
+# A full run takes about 95 minutes; the shared 30-minute bound would split it into several commits.
+RECORD_BATCH_SECONDS = 3 * 3600.0
 # Parsed source files kept in memory; a run works through one source at a time.
 RECORD_CACHE_SOURCES = 2
 
@@ -99,6 +102,9 @@ class ExternalTpuAsrWorker(PrefetchingWorker, ExternalTranscribeWorker):
 
     def _batch_max_items(self) -> int:
         return RECORD_BATCH_ITEMS
+
+    def _batch_max_seconds(self) -> float:
+        return RECORD_BATCH_SECONDS
 
     def _write_pending_records(self, source_keys: set[str]) -> None:
         """Put the pending records into their files, where the commit and the queue read them."""
