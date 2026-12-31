@@ -37,16 +37,18 @@ CONTEXT_WORDS = {"T1": 500, "T2": 1_200}
 SUPPORTED = QuestionSpec(
     id="supported",
     kind="validate",
-    prompt_version="3",
+    prompt_version="4",
     instruction=(
-        "Is this a real committee action (motion, formal vote, or acted-upon deferral) "
-        "whose recorded outcome matches the transcript and agenda item? Mark false for "
-        "non-actions (adjournments, speaker-limit suspensions, Reading of the Agenda "
-        "announcements/withdrawals/postponement previews without a vote, or informal "
-        "direction requests) or wrong outcomes. Do not mark false solely because the "
-        "transcript refers to the agenda item only by item or case number without "
-        "repeating its full title, or because extra details in the explanation (project "
-        "names, file numbers, dollar amounts) are absent from the short excerpt."
+        "Does the recorded outcome match what the transcript and agenda item show happened? "
+        "An item with no formal action (no vote, withdrawn, pulled, a previewed "
+        "postponement, or an informal direction to staff) is supported when the recorded "
+        "outcome says so, such as no_decision, deferred or tabled. Mark false when the "
+        "outcome is wrong: it claims a vote or action that did not happen, reports a "
+        "different result, or gives the result of another or a procedural motion as the "
+        "item's outcome. Do not mark false solely because the transcript refers to the "
+        "agenda item only by item or case number without repeating its full title, or "
+        "because extra details in the explanation (project names, file numbers, dollar "
+        "amounts) are absent from the short excerpt."
     ),
 )
 FINAL = QuestionSpec(
@@ -121,7 +123,7 @@ DECISION_TASK = register(
         tiers=("T1", "T2"),
         candidate_attrs=("moment_decision_candidates",),
         claims=(
-            ("supported", "The transcript shows this vote had the recorded outcome."),
+            ("supported", "The transcript shows the recorded outcome is what happened."),
             ("final", "This vote finally decides the item, not a procedural step on it."),
         ),
     )
