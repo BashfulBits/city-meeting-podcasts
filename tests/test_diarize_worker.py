@@ -540,16 +540,20 @@ def test_overlap_runs_the_chip_and_host_phases_off_the_claim_thread(tmp_path, mo
 
 
 def _failing_worker(tmp_path, monkeypatch, error, uids=("u1",)):
+    from citypods.compute import deferred_work
+
     monkeypatch.setenv("CITYPODS_DIARIZE_ASYNC_UPLOAD", "1")
     worker, items, _fetched = _prefetch_setup(
         tmp_path, monkeypatch, _PreparingEngine(), list(uids), depth=0
     )
     calls = {"abandon": [], "release": []}
     monkeypatch.setattr(
-        dw.work_leases, "abandon", lambda *a, **k: calls["abandon"].append(k["owner"])
+        deferred_work.work_leases, "abandon", lambda *a, **k: calls["abandon"].append(k["owner"])
     )
     monkeypatch.setattr(
-        dw.work_leases, "release", lambda *a, **k: calls["release"].append((k["owner"], k["state"]))
+        deferred_work.work_leases,
+        "release",
+        lambda *a, **k: calls["release"].append((k["owner"], k["state"])),
     )
 
     def boom(*a, **k):
@@ -645,9 +649,9 @@ def test_deferred_bytes_count_against_the_prefetch_budget(tmp_path, monkeypatch)
         tmp_path, monkeypatch, _PreparingEngine(), ["u1", "u2", "u3"], depth=3
     )
     monkeypatch.setattr(worker, "_audio_seconds", lambda it, metadata=None: 3600.0)
-    from concurrent.futures import Future
+    from citypods.compute.deferred_work import Deferred
 
-    worker._deferred.append(dw._Deferred(items[0], "tpu-jax", "s", None, Future(), 900 * 1024**2))
+    worker._deferred.append(Deferred(items[0], print, nbytes=900 * 1024**2))
     worker._ordered(items)
     _wait_prefetch(worker)
     assert fetched == ["u1.m4a"]  # 0.9 GB already held by deferred work: one in flight, no more
