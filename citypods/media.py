@@ -46,7 +46,7 @@ from citypods.chapters import episode_served_chapters
 from citypods.durations import episode_source_duration_seconds, set_served_duration_seconds
 from citypods.granicus_chunked import ChunkedDownloadError, download_verified
 from citypods.granicus_proxy import redact_worker_endpoint, worker_fallback_command
-from citypods.granicus_stream import StreamRelayError, download_stream
+from citypods.granicus_stream import StreamRelayError, StreamTooLargeError, download_stream
 from citypods.http import (
     GRANICUS_STREAM_HOST,
     HOST_LIMITER,
@@ -1176,6 +1176,8 @@ def _download_audio(
                 timeout=timeout,
                 memory_floor_bytes=memory_floor_bytes,
                 max_media_bytes=max_media_bytes,
+                expected_duration=expected_duration,
+                on_verified_short=on_verified_short,
                 stop=stop,
                 log=log,
             )
@@ -1253,6 +1255,8 @@ def _download_stream_relay(
     timeout: float | None,
     memory_floor_bytes: int | None,
     max_media_bytes: int | None,
+    expected_duration: float | None,
+    on_verified_short: Callable[[], None] | None,
     stop: Callable[[], bool] | None,
     log: Callable[[str], None] | None,
 ) -> bool:
@@ -1307,7 +1311,18 @@ def _download_stream_relay(
             f"[enrich] stream relay {'ok' if whole else 'incomplete'} "
             f"actual_seconds={actual} playlist_seconds={seconds:.0f}",
         )
+        if (
+            whole
+            and on_verified_short is not None
+            and expected_duration
+            and _is_partial_length(actual, expected_duration)
+        ):
+            on_verified_short()  # the whole playlist arrived and is short of the declared length
         return whole
+    except StreamTooLargeError as exc:
+        raise MediaSourceTooLargeError(
+            f"source {_redact_url(url)} exceeds media cap {max_media_bytes}"
+        ) from exc
     except (
         StreamRelayError,
         OSError,

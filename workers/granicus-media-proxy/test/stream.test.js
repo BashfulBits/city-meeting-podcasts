@@ -27,10 +27,11 @@ function upstream({ requests = 0, segments = {} } = {}) {
   const fetchImpl = async (url) => {
     fetched.push(url);
     if (url.includes("graphql")) {
-      const rows = [{ sum: { requests } }];
-      return Response.json({
-        data: { viewer: { accounts: [{ workersInvocationsAdaptive: rows }] } },
-      });
+      const account = {
+        workersInvocationsAdaptive: [{ sum: { requests: requests - 1 } }],
+        pagesFunctionsInvocationsAdaptiveGroups: [{ sum: { requests: 1 } }],
+      };
+      return Response.json({ data: { viewer: { accounts: [account] } } });
     }
     const name = url.split("/").pop();
     if (!(name in segments)) return new Response("", { status: 404 });

@@ -19,6 +19,9 @@ const FILE_PATTERN =
 const USAGE_QUERY = `query($a: string!, $s: Time!, $e: Time!) {
   viewer { accounts(filter: {accountTag: $a}) {
     workersInvocationsAdaptive(limit: 1000, filter: {datetime_geq: $s, datetime_leq: $e}) {
+      sum { requests } }
+    pagesFunctionsInvocationsAdaptiveGroups(
+      limit: 1000, filter: {datetime_geq: $s, datetime_leq: $e}) {
       sum { requests } } } } }`;
 
 let usageCache = null;
@@ -73,11 +76,16 @@ async function requestsToday(env, fetchImpl, now) {
     }),
   });
   const body = await response.json();
-  const rows = body?.data?.viewer?.accounts?.[0]?.workersInvocationsAdaptive;
-  if (!response.ok || body.errors?.length || !Array.isArray(rows)) {
+  const account = body?.data?.viewer?.accounts?.[0];
+  // Pages Functions draw on the same daily allowance.
+  const sets = [
+    account?.workersInvocationsAdaptive,
+    account?.pagesFunctionsInvocationsAdaptiveGroups,
+  ];
+  if (!response.ok || body.errors?.length || !sets.every(Array.isArray)) {
     throw new Error("usage query failed");
   }
-  const requests = rows.reduce((total, row) => total + Number(row.sum.requests), 0);
+  const requests = sets.flat().reduce((total, row) => total + Number(row.sum.requests), 0);
   usageCache = { day, at: now, requests };
   return requests;
 }

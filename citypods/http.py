@@ -362,11 +362,12 @@ class GuardedHTTPAdapter(HTTPAdapter):
         return response
 
 
-def make_session() -> requests.Session:
+def make_session(*, retries: bool = True) -> requests.Session:
+    """A guarded session; ``retries=False`` for a caller that handles failed statuses itself."""
     session = requests.Session()
     session.headers["User-Agent"] = USER_AGENT
     session.max_redirects = MAX_REDIRECTS
-    adapter = GuardedHTTPAdapter(max_retries=_RETRY)
+    adapter = GuardedHTTPAdapter(max_retries=_RETRY if retries else 0)
     session.mount("https://", adapter)
     session.mount("http://", adapter)  # guarded too: rejected at send (https-only)
     return session
