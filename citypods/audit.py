@@ -22,6 +22,9 @@ the audit catches the next instance automatically instead of by manual investiga
   * ``media-too-large`` — the source-media size guard (issue #497) rejected an episode before
                          ffmpeg started; rare by design, so each is its own visible finding
                          rather than aggregate/backoff noise.
+  * ``publisher-refused`` — one feed has many recordings the publisher keeps refusing and none of
+                         them was ever hosted: a blocked host, which age-based settling would
+                         otherwise keep quiet.
   * ``embedded-chapter-sync`` — chaptered MP3 ID3 tag, ``<podcast:chapters>`` JSON sidecar, and
                          notes TOC disagree (review/62 §13.1/§13.5).
   * ``agenda-quality-settled`` — report-only (never filed): the agenda rejections the
@@ -106,6 +109,7 @@ from citypods.models import City, Episode, MembershipRecord
 from citypods.providers.base import MEDIA_DEAD, ProviderError
 from citypods.records import (
     PUBLISHER_ARCHIVE_AGE,
+    PUBLISHER_ARCHIVE_ATTEMPTS,
     RETRY_STALLED_AFTER,
     SETTLED_PERSISTENT_ATTEMPTS,
     SETTLED_TRANSIENT_ATTEMPTS,
@@ -965,6 +969,40 @@ def check_deferred_audio_aggregate(
             f"{code} source={url};" for code in sorted(links) for url in links[code]
         )
     return Finding("(all)", "deferred-audio", WARN, msg, detail=breakdown)
+
+
+# A publisher that blocks the audio job fails recording after recording. Old ones settle after
+# three tries, out of the ``deferred-audio`` backlog, so a whole blocked host would raise nothing.
+PUBLISHER_REFUSED_ALERT_THRESHOLD = 10
+_REFUSAL_CODES = frozenset({"rate_limited", "source-http-401", "source-http-403"})
+
+
+def check_publisher_refused(
+    slug: str, records: dict, *, threshold: int = PUBLISHER_REFUSED_ALERT_THRESHOLD
+) -> Finding | None:
+    """One finding when a feed's publisher keeps refusing recordings that were never hosted.
+
+    Settled failures count: they are the ones no other check names.
+    """
+    refused = sorted(
+        uid
+        for uid, rec in records.items()
+        if open_audio_failure(rec) in _REFUSAL_CODES
+        # A suppressed aggregate copy keeps the failure its canonical record has moved past.
+        and not (rec.get("integrity") or {}).get("aggregate_suppressed")
+        and int((rec.get("audio") or {}).get("attempts") or 0) >= PUBLISHER_ARCHIVE_ATTEMPTS
+        and not (rec.get("audio") or {}).get("url")
+    )
+    if len(refused) < threshold:
+        return None
+    links = [link for uid in refused if (link := _public_player_link(records[uid]))][:2]
+    msg = (
+        f"The publisher has refused {len(refused)} never-hosted recording(s) "
+        f"{PUBLISHER_ARCHIVE_ATTEMPTS}+ times each."
+    )
+    if links:
+        msg += " Examples: " + " ".join(f"source={link};" for link in links)
+    return Finding(slug, "publisher-refused", WARN, msg)
 
 
 def check_media_too_large(slug: str, records: dict) -> list[Finding]:
@@ -2586,9 +2624,8 @@ def is_stored_data_check(check: str) -> bool:
     """
     if check == "timeline-audio-probe-divergence":
         return False
-    return check in {"agenda-quality", "roster-quality", "embedded-chapter-sync"} or (
-        check.startswith("timeline-")
-    )
+    stored = {"agenda-quality", "roster-quality", "embedded-chapter-sync", "publisher-refused"}
+    return check in stored or check.startswith("timeline-")
 
 
 def _check_stored_documents(city: City, records: dict) -> list[Finding]:
@@ -3249,6 +3286,8 @@ def audit_all(
         if src_key not in media_too_large_sources:
             media_too_large_sources.add(src_key)
             findings.extend(check_media_too_large(city.slug, records))
+            if refused := check_publisher_refused(city.slug, records):
+                findings.append(refused)
         _diag_before = len(timeline_diagnostics) if timeline_diagnostics is not None else 0
         city_findings = audit_city(
             city,
