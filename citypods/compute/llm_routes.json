@@ -1849,7 +1849,6 @@
       "model": "minimaxai/minimax-m3.1-flash",
       "provider": "nvidia",
       "upstream_model": "minimaxai/minimax-m3.1-flash",
-      "stream_response": true,
       "response_timeout_seconds": 720,
       "account_id": "primary",
       "input_context_limit": 1048576,
@@ -2115,7 +2114,6 @@
       "rpm": 1,
       "concurrency": 1,
       "free": true,
-      "stream_response": true,
       "reasoning_controls": {
         "low": {
           "reasoning_effort": "low"
