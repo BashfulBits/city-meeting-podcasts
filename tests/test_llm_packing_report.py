@@ -145,8 +145,8 @@ class _Storage:
     def list_objects(self, prefix=""):
         return [(key, None) for key in self.objects if key.startswith(prefix)]
 
-    def get_file(self, key, path):
-        path.write_text(self.objects[key], encoding="utf-8")
+    def get_bytes(self, key):
+        return self.objects[key].encode(), "etag"
 
 
 def test_collect_reads_only_the_days_asked_for_and_the_section_names_both_lists():

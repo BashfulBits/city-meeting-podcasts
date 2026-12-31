@@ -23,7 +23,8 @@ jobs:
   report:
     name: ${{ matrix.report }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # The budget report reads a week of the packet record, which grows with the work done.
+    timeout-minutes: 20
     strategy:
       # One report failing must not stop the others.
       fail-fast: false
