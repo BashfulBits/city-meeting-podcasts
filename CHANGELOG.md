@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **TPU VMs still set up when Google's Ubuntu mirrors are down.** Setup falls back to Ubuntu's main
+  archive.
+
 - **Records are saved as small update files (switched off).** A save uploads what it changed, in
   `state/record-updates/`, instead of the source's whole `episodes.json` (up to 440 MB for a few
   KB). Readers and writers understand both forms; a later change turns it on once no run of older
