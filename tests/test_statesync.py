@@ -335,7 +335,7 @@ def test_push_records_merged_pushes_independent_sources_concurrently(tmp_path):
             self.peak_uploads = 0
 
         def put_file(self, key, local_path, content_type):
-            if key.endswith("/episodes.json"):
+            if key.startswith("state/record-updates/"):
                 with self._lock:
                     self._active += 1
                     self.peak_uploads = max(self.peak_uploads, self._active)
@@ -1753,11 +1753,11 @@ class _RecordRaceBucket(_CASLocal):
             return super().put_cas(key, *args, **kwargs)
 
     def put_file(self, key, local_path, content_type):
-        if key.endswith("episodes.json"):
+        if key.endswith("episodes.json") or key.startswith("state/record-updates/"):
             self.record_uploads += 1
-        hook, self.during_upload = self.during_upload, None
-        if hook and key.endswith("episodes.json"):
-            hook()
+            hook, self.during_upload = self.during_upload, None
+            if hook:
+                hook()
         return super().put_file(key, local_path, content_type)
 
 
@@ -1919,9 +1919,11 @@ def test_edit_made_during_a_maintenance_push_is_not_lost(tmp_path):
     assert fetch_remote_records(bucket, "src")["u1"]["summary"] == "written during the push"
 
 
-def _stale_manifest_setup(tmp_path):
+def _stale_manifest_setup(tmp_path, monkeypatch):
     """A bucket whose manifest still holds the seed digest of a record file that a lane has since
     rewritten through the merge push, which never refreshes the manifest."""
+    # Whole-file saves are what leave it stale; update files never touch the base.
+    monkeypatch.setenv("CITYPODS_RECORD_UPDATES", "0")
     bucket = _CASLocal(tmp_path / "bucket", "https://example.invalid")
     seed = tmp_path / "seed"
     save_records(seed, "src", {"u1": {"uid": "u1"}})
@@ -1942,15 +1944,15 @@ def _stale_manifest_setup(tmp_path):
     return bucket
 
 
-def test_a_pull_leaves_nothing_dirty_even_when_the_remote_manifest_is_stale(tmp_path):
-    bucket = _stale_manifest_setup(tmp_path)
+def test_a_pull_leaves_nothing_dirty_even_when_the_remote_manifest_is_stale(tmp_path, monkeypatch):
+    bucket = _stale_manifest_setup(tmp_path, monkeypatch)
     later = tmp_path / "later"
     pull_state(bucket, later)
     assert statesync._select_dirty_source_keys(later, ["src"], "episodes.json") == []
 
 
-def test_a_file_edited_after_the_pull_is_still_dirty(tmp_path):
-    bucket = _stale_manifest_setup(tmp_path)
+def test_a_file_edited_after_the_pull_is_still_dirty(tmp_path, monkeypatch):
+    bucket = _stale_manifest_setup(tmp_path, monkeypatch)
     later = tmp_path / "later"
     pull_state(bucket, later)
     records = load_records(later, "src")
@@ -1959,8 +1961,8 @@ def test_a_file_edited_after_the_pull_is_still_dirty(tmp_path):
     assert statesync._select_dirty_source_keys(later, ["src"], "episodes.json") == ["src"]
 
 
-def test_a_file_whose_download_failed_is_not_trusted_as_the_baseline(tmp_path):
-    _stale_manifest_setup(tmp_path)
+def test_a_file_whose_download_failed_is_not_trusted_as_the_baseline(tmp_path, monkeypatch):
+    _stale_manifest_setup(tmp_path, monkeypatch)
     later = tmp_path / "later"
     save_records(later, "src", {"u1": {"uid": "u1", "summary": "unpushed local work"}})
 
@@ -1986,8 +1988,7 @@ def test_merged_push_does_not_restore_a_pruned_record(tmp_path):
 
     assert push_records_merged(bucket, state, ["src"], protected_blocks=()) == 1
 
-    bucket.get_file(key, tmp_path / "out/sources/src/episodes.json")
-    assert set(load_records(tmp_path / "out", "src")) == {"kept", "new"}
+    assert set(fetch_remote_records(bucket, "src")) == {"kept", "new"}
     assert set(load_records(state, "src")) == {"kept", "new"}
 
 
@@ -2058,7 +2059,10 @@ def test_warm_pull_restores_an_object_rewritten_without_a_manifest_update(tmp_pa
     assert pull_state(bucket, cache) == 0
 
 
-def test_warm_pull_downloads_again_when_the_bucket_cannot_be_listed(tmp_path):
+def test_warm_pull_downloads_again_when_the_bucket_cannot_be_listed(tmp_path, monkeypatch):
+    # With updates on, a failed listing fails the restore instead (test_record_updates.py).
+    monkeypatch.setenv("CITYPODS_RECORD_UPDATES", "0")
+
     class UnlistableBucket(LocalStorage):
         def iter_objects(self, _prefix=""):
             raise PermissionError("listing denied")

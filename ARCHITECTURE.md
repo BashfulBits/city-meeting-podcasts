@@ -215,7 +215,7 @@ fetch→merge→upload also runs under a per-source CAS lease on R2 (`statesync.
 `maintenance-leases/record-write/<source>.json`); without it a write landing inside another's window
 was erased. A push whose merge changes nothing (most of them) takes no lock and uploads nothing. A busy or unavailable lock skips that source's push (or raises for callers that ask), and
 maintenance scripts replay only their own field changes (`statesync.push_record_changes`). With
-`statesync.RECORD_UPDATES_ENABLED` (off until no older code runs) a save uploads only what it changed,
+`statesync.RECORD_UPDATES_ENABLED` (on) a save uploads only what it changed,
 as `state/record-updates/<source>/<seq>.json.gz` over the base `episodes.json`; reads always apply such
 updates, so read records through `statesync.fetch_remote_records`, never the object itself
 (`record_updates.py`, [review/80](review/80-record-update-files-and-tpu-saturation.md)). A manual

@@ -87,10 +87,10 @@ _MANIFEST_CAS_ATTEMPTS = 3
 _JOURNAL_LOCK = threading.Lock()
 
 
-# Whether a record save stores a small update file (review/80) or a whole new base. Every reader
-# must understand update files before this is on: turning it on is a separate change, made once no
-# run of older code is left. Off, a save still reads existing updates and folds them into the base.
-RECORD_UPDATES_ENABLED = False
+# Whether a record save stores a small update file (review/80) or a whole new base. Off, a save
+# still reads existing updates and folds them into the base, so this can be switched back at any
+# time. Code from before PR #3856 must not run while it is on: it would miss updates and erase them.
+RECORD_UPDATES_ENABLED = True
 
 
 def record_updates_enabled() -> bool:
