@@ -9,6 +9,7 @@ const USER_AGENT =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 " +
   "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 export const MAX_SEGMENTS = 30; // The free plan allows 50 subrequests per invocation.
+const SEGMENTS_AHEAD = 4;
 const DEFAULT_DAILY_LIMIT = 100_000;
 const PACE_SHARE = 0.9;
 const USAGE_TTL_MS = 60_000;
@@ -136,25 +137,28 @@ async function segment(url, fetchImpl) {
 }
 
 async function pump(writable, first, urls, fetchImpl) {
-  // One segment is requested ahead, so its round trip overlaps the current one's transfer.
+  // A few segments are requested ahead, so their round trips overlap the current one's transfer.
+  // The free plan lets six requests wait for headers at once.
   let index = 0;
-  const request = () => {
-    if (index >= urls.length) return null;
-    const pending = segment(urls[index++], fetchImpl);
-    pending.catch(() => {}); // Reported when it is awaited.
-    return pending;
+  const ahead = [];
+  const fill = () => {
+    while (ahead.length < SEGMENTS_AHEAD && index < urls.length) {
+      const pending = segment(urls[index++], fetchImpl);
+      pending.catch(() => {}); // Reported when it is awaited.
+      ahead.push(pending);
+    }
   };
   try {
     let current = first;
     while (current) {
-      const ahead = request();
+      fill();
       const header = new Uint8Array(4);
       new DataView(header.buffer).setUint32(0, current.length);
       const writer = writable.getWriter();
       await writer.write(header);
       writer.releaseLock();
       await current.body.pipeTo(writable, { preventClose: true });
-      current = await ahead;
+      current = await ahead.shift();
     }
     await writable.close();
   } catch (error) {
