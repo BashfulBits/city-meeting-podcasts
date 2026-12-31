@@ -1,4 +1,2 @@
-### Fixed
-
-- The Workflow health issue now reports jobs that hit their timeout. GitHub records these as
-  `cancelled`, so they were counted with superseded runs and never filed.
+- **Workflow health reports job timeouts.** A job that hits `timeout-minutes` concludes
+  `cancelled`, so it was counted with superseded runs and never filed.

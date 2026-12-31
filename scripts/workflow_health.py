@@ -273,16 +273,6 @@ def _elapsed_seconds(item) -> float:
     return (end - start).total_seconds()
 
 
-def _annotations(repository, job_id, *, run_fn) -> list[dict]:
-    try:
-        payload = run_fn(
-            ["gh", "api", f"repos/{repository}/check-runs/{job_id}/annotations?per_page=100"]
-        )
-        return json.loads(payload or "[]")
-    except (subprocess.CalledProcessError, ValueError):
-        return []
-
-
 def _timed_out_jobs(repository, jobs: dict, *, run_fn) -> bool:
     """Mark every cancelled job that hit its timeout as ``timed_out``, in place."""
     found = False
@@ -290,7 +280,15 @@ def _timed_out_jobs(repository, jobs: dict, *, run_fn) -> bool:
         # A job cancelled while it was still queued has no steps and cannot have timed out.
         if job.get("conclusion") != "cancelled" or not job.get("steps"):
             continue
-        notes = _annotations(repository, job.get("id"), run_fn=run_fn)
+        # Errors propagate: an unread annotation must not pass for "no timeout" and close the issue.
+        payload = run_fn(
+            [
+                "gh",
+                "api",
+                f"repos/{repository}/check-runs/{job.get('id')}/annotations?per_page=100",
+            ]
+        )
+        notes = json.loads(payload or "[]")
         if not any(TIMEOUT_TEXT in str(note.get("message") or "") for note in notes):
             continue
         found = True
