@@ -627,8 +627,27 @@ Older requests are left out below.
   Adjudicator: 14 of 709 invalid (12 DeepSeek, 2 GLM, each matching a rejected reply in the logs),
   98.7% answered. Older requests: 0 of 36 sibling and 6 of 118 adjudicator jobs invalid.
 
-**Open (maintainer):** whether to prefer the `answer_with` list when an id is in two lists. §11.3's
-condition ("the judge re-measure passes") is not met while `grade` is below 95%.
+**Two-list answers checked 2026-12-31; the parser change is built separately.** 117 answers sat in
+two lists with a usable entry in the `answer_with` list.
+
+- All 17 `grade`, `validate` and `gate` ones read by hand were consistent with their reason. The
+  other entry was usually a copy of the same reason with a made-up yes or no.
+- 67 of 69 Nemotron `grade` ones quoted their own item (99% for single-list answers).
+- 50 later `grade` answers from the same model to the same item were all within one level, 60%
+  exact. Two different models match exactly 48% of the time on single-list answers.
+- With the change, `judge:sibling` `grade` is 98.1% and `gate` 96.4% on the same replies, so all
+  four kinds pass. Padding itself is not fixed.
+
+This says the kept answers are as good as the model's other answers, not that they are correct.
+
+**GLM writes the mirrored `choose` letter.** Both orders of a `choose` question are packed into one
+packet. In adjudicator replies from 2026-12-24 to 12-31, 93 of 578 GLM answers had a reason quoting
+a different option from the letter, and in 92 the letter is the one that quote has in the other
+order (DeepSeek: 2 of 568). By route: BeatAPI 68 of 265, NVIDIA 19 of 106, OrcaRouter 6 of 192.
+Where GLM's two letters disagreed, its two reasons still quoted the same option 84 times of 86. So
+the two orders are not independent answers, and a slip shows as an unstable winner. In 3 pairs the
+letters agreed while the reasons did not. It predates #3732 (12-27: 15 of 199). Not fixed; putting
+the two orders in different packets is the candidate change.
 
 ### 9.3 PR 2: stop asking a question a model cannot answer
 
