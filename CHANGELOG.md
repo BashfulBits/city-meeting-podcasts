@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **A decision with no vote counts as supported when its outcome is right.** The `decision`
+  judge's `supported` question (v4, shadow) no longer marks withdrawn, pulled or other non-vote
+  items false, and four gold verdicts are back to the maintainer's labels.
+
 - **TPU transcription overlap measured.** The chip was busy 91-96% of the time on two VMs, up from
   89% before.
 
