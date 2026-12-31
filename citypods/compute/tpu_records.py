@@ -203,7 +203,13 @@ class BackgroundRecords:
         if count >= max_records or (
             count and since is not None and time.monotonic() - since >= max_seconds
         ):
-            self._start_commit()
+            try:
+                self._start_commit()
+            except OSError as exc:  # the batch is kept, and the next record tries again
+                print(
+                    f"[{self.config.backend}-worker] could not start a record commit: {exc}",
+                    flush=True,
+                )
 
     def _start_commit(self) -> None:
         batch = self._pending_transcript_records
@@ -280,10 +286,19 @@ class BackgroundRecords:
         self._telemetry.append(sample)
         return True
 
+    def _unfinished(self) -> set[tuple[str, str]]:
+        """Items the claim loop has let go of whose work still runs."""
+        return set()
+
     def _send_telemetry(self) -> None:
         from citypods.compute.worker_telemetry import append_worker_telemetry
 
-        samples, self._telemetry = self._telemetry, []
+        unfinished = self._unfinished()  # their time and outcome are not known yet
+        samples, held = [], []
+        for sample in self._telemetry:
+            key = (sample["source_key"], sample["episode_uid"])
+            (held if key in unfinished else samples).append(sample)
+        self._telemetry = held
         if not samples:
             return
 
@@ -305,15 +320,22 @@ class BackgroundRecords:
         self._claims[(claim.item.source_key, claim.item.episode_uid)] = claim
         self._claim_seconds += claim.actual_runtime_seconds
 
-    def _set_claim_seconds(self, item: WorkItem, seconds: float) -> None:
-        """Correct the time of a claim whose work ran after the claim loop let go of it."""
-        claim = self._claims.get((item.source_key, item.episode_uid))
+    def _correct_claim(
+        self, item: WorkItem, *, seconds: float = 0.0, outcome: str | None = None
+    ) -> None:
+        """Correct a claim, and its report, whose work ran after the claim loop let go of it."""
+        key = (item.source_key, item.episode_uid)
+        claim = self._claims.get(key)
         if claim is not None:
-            self._claim_seconds += seconds - claim.actual_runtime_seconds
-            claim.actual_runtime_seconds = seconds
-        for sample in reversed(self._telemetry):  # its report, unless already sent
-            if (sample["source_key"], sample["episode_uid"]) == (item.source_key, item.episode_uid):
-                sample["elapsed_seconds"] = round(seconds, 3)
+            if seconds:
+                self._claim_seconds += seconds - claim.actual_runtime_seconds
+                claim.actual_runtime_seconds = seconds
+            claim.outcome = outcome or claim.outcome
+        for sample in reversed(self._telemetry):
+            if (sample["source_key"], sample["episode_uid"]) == key:
+                if seconds:
+                    sample["elapsed_seconds"] = round(seconds, 3)
+                sample["outcome"] = outcome or sample["outcome"]
                 break
 
     def _settle_committed(self) -> None:

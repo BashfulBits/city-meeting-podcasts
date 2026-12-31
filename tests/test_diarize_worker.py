@@ -616,20 +616,24 @@ def test_a_lease_that_cannot_be_returned_is_left_to_expire(tmp_path, monkeypatch
 
 
 def test_one_record_that_cannot_be_queued_does_not_lose_the_others(tmp_path, monkeypatch):
+    import threading
+
     monkeypatch.setenv("CITYPODS_DIARIZE_ASYNC_UPLOAD", "1")
     worker, items, _fetched = _prefetch_setup(
         tmp_path, monkeypatch, _PreparingEngine(), ["u1", "u2"], depth=0
     )
+    gate, real_put = threading.Event(), worker.store.put
+    monkeypatch.setattr(worker.store, "put", lambda *a, **k: gate.wait(5) and real_put(*a, **k))
     for it in items:
         worker._run_item(it, ew.ResourceTracker())
-    commits = [d.commit for d in worker._deferred]
-    assert len(commits) == 2
+    assert len(worker._deferred) == 2
 
     def broken(_result):
         raise OSError("no memory for the save process")
 
     worker._deferred[0].commit = broken
     kept = worker._deferred[1].item.episode_uid
+    gate.set()
     worker._drain_deferred(block=True)
     assert list(worker._pending_transcript_records["src"]) == [kept]
     assert worker._deferred == [] and worker._deferred_requeued == 1

@@ -138,8 +138,9 @@ now 5,000, and with update files on a diarization run lasts as long as its VM.
 in a row) kept the chip busy 88.9% of the time, with a typical gap of 3 s: upload, record, claim and
 budget for the next recording. `deferred_work.py` now holds what the diarization worker did about
 that, and both use it: the chip and the upload run on finisher threads, and the next recording is
-claimed and decoded meanwhile. At most two transcriptions are held, with 3 GB of decoded audio
-(`CITYPODS_ASR_FINISH_GB`). In a local simulation with a 3 s chip phase and 120 ms storage calls the
+claimed and decoded meanwhile. At most two transcriptions are handed over at once, with 3 GB of
+decoded audio (`CITYPODS_ASR_FINISH_GB`). That is not a limit on total memory: the recording on the
+claim thread and the prefetched ones come on top, and one recording is let through above it. In a local simulation with a 3 s chip phase and 120 ms storage calls the
 idle time over 24 recordings went from 34 s to 0. Not yet measured on a VM.
 
 ## 6. Not done

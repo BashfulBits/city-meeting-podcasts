@@ -43,6 +43,7 @@ from citypods.stages import (
     _asr_object_key,
     _asr_recipe_hash,
     _asr_words_object_key,
+    _reset_asr_timeout_backoff,
 )
 
 # One recording on the chip and one claimed behind it, or one being uploaded.
@@ -117,6 +118,7 @@ class ExternalTpuAsrWorker(
         def commit(artifacts: Any) -> None:
             # Re-read the record: it may have changed since this item was claimed.
             _city, ep, records = self._episode_for(item)
+            _reset_asr_timeout_backoff(ep)
             self._clear_media_decode_quarantine(ep)
             if item.work_class == "transcript-asr-comparison":
                 self._store_asr_comparison(ep, asr_key, words_key, recipe, artifacts=artifacts)

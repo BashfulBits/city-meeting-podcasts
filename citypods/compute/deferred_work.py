@@ -62,6 +62,9 @@ class DeferredWork:
     def _prefetch_held_elsewhere(self) -> int:
         return sum(d.nbytes for d in self._deferred)
 
+    def _unfinished(self) -> set[tuple[str, str]]:
+        return {(d.item.source_key, d.item.episode_uid) for d in self._deferred}
+
     def _prefetch_stopped(self) -> bool:
         return bool(self._abort_reason) or super()._prefetch_stopped()
 
@@ -74,6 +77,7 @@ class DeferredWork:
             summary.completed = max(0, summary.completed - lost)
             summary.failed += self._deferred_failed
             summary.deferred += self._deferred_requeued
+            summary.gpu_seconds = self._claim_seconds  # with the work that ended in the last flush
             if self._abort_reason and not summary.aborted:
                 summary.aborted = self._abort_reason
             return summary
@@ -173,17 +177,18 @@ class DeferredWork:
         try:
             result = d.future.result()
         except Exception as exc:  # noqa: BLE001 - classified below, as the claim loop would have
-            self._deferred_failure(d.item, exc)
+            self._deferred_failure(d.item, exc, seconds=d.seconds)
             return
         self._deferred_storage_streak = 0
-        if d.seconds:
-            self._set_claim_seconds(d.item, d.seconds)
+        self._correct_claim(d.item, seconds=d.seconds)
         d.commit(result)
 
     def _deferred_rejected(self, item: WorkItem, exc: ClaimDeferred) -> None:
         """Hook: record why the item's own output was refused, before it is handed back."""
 
-    def _deferred_failure(self, item: WorkItem, exc: BaseException) -> None:
+    def _deferred_failure(
+        self, item: WorkItem, exc: BaseException, *, seconds: float = 0.0
+    ) -> None:
         """Account for a background failure the way the synchronous path would have.
 
         The claim loop already counted this item completed and moved on, so the outcome is applied
@@ -198,6 +203,7 @@ class DeferredWork:
             _is_storage_infrastructure_error(exc) or _is_rate_limited_error(exc)
         )
         requeue = rejected or storage
+        self._correct_claim(item, seconds=seconds, outcome="deferred" if requeue else "failed")
         print(
             f"[{self.config.backend}-worker] deferred "
             f"{item.source_key}/{item.episode_uid} {'requeued' if requeue else 'failed'}: "
