@@ -89,6 +89,8 @@ BACKOFF_MAX = timedelta(days=30)
 # 30 (issue #3037). Permanent and unknown failures keep the 30-day cap above. This only
 # shortens waits; no stored record is invalidated or rewritten.
 TRANSIENT_BACKOFF_MAX = timedelta(days=7)
+# The plan no longer fits the source; the timeline stage replans it rather than backing off.
+SOURCE_CHANGED_ERROR = "source-changed"
 TRANSIENT_MATERIALIZE_CODES = frozenset({"truncated", "rate_limited", "timeout"})
 # After this many consecutive transient failures the backoff curve restarts from the base delay
 # (1 day, doubling again), so a long-stuck episode gets a prompt fresh try once the provider has
@@ -325,9 +327,9 @@ def confirmed_dead_recheck_due(ep: Episode, now: datetime) -> bool:
 
     Anchored on the later of the availability verdict's ``last_check`` (stamped/refreshed every time
     the verdict is recorded) and the last failed attempt, so a recheck that fails without reaching a
-    verdict is not repeated on every run. A missing or unparseable ``last_check`` is treated as due, so a freshly-confirmed episode
-    rechecks once and then settles onto the flat cadence. Callers must gate on
-    ``media_availability.is_confirmed_dead()`` before consulting this."""
+    verdict is not repeated on every run. A missing or unparseable ``last_check`` is treated as due,
+    so a freshly-confirmed episode rechecks once and then settles onto the flat cadence. Callers
+    must gate on ``media_availability.is_confirmed_dead()`` before consulting this."""
     av = ep.media_availability
     last = _parse_iso_utc(av.last_check if av is not None else None)
     if last is None:

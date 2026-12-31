@@ -2786,6 +2786,9 @@ def test_a_new_meeting_with_no_media_is_rechecked_daily(state, age_days, since_c
 
 
 def test_a_failed_recheck_is_not_repeated_on_the_next_run():
+    from citypods.availability import MediaAvailability
+    from citypods.records import confirmed_dead_recheck_due
+
     now = datetime(2027, 1, 20, tzinfo=UTC)
     ep = _ep("g1")
     ep.media_availability = MediaAvailability(

@@ -63,6 +63,7 @@ from citypods.provider_transport import ProviderTransportTelemetry
 from citypods.providers.base import ProviderError
 from citypods.records import (
     AUDIO_HANDLING_REVISION,
+    SOURCE_CHANGED_ERROR,
     _in_backoff,
     audio_spec_hash,
     source_key,
@@ -287,6 +288,18 @@ class TruncatedAudioError(ProviderError):
         self.size_bytes = size_bytes
 
 
+class SourceChangedError(ProviderError):
+    """The plan cuts past the end of the source as it is now: the publisher replaced or trimmed the
+    file after it was planned. The timeline stage plans such an episode again."""
+
+    code = SOURCE_CHANGED_ERROR
+
+    def __init__(self, message: str, *, probed_seconds: float, declared_seconds: float) -> None:
+        super().__init__(message)
+        self.probed_seconds = probed_seconds
+        self.declared_seconds = declared_seconds
+
+
 class UnusableAudioError(ProviderError):
     """The planned audio contains no meaningful program material."""
 
@@ -506,6 +519,48 @@ def _has_single_decoded_source(ep: Episode) -> bool:
     measured on, so a complete recording with a timestamp gap can legitimately render short.
     """
     return len(ep.sources or ()) == 1 and (ep.sources[0].duration_basis or "").startswith("decoded")
+
+
+def _guard_against_replaced_source(
+    ep: Episode,
+    local: Path,
+    source_url: str,
+    ffmpeg_binary: str,
+    *,
+    stop: Callable[[], bool] | None = None,
+) -> None:
+    """Raise :class:`SourceChangedError` when the single-source plan reaches past the file as the
+    publisher now serves it.
+
+    A cut-off download is also short, but its source still declares the full length, so the
+    source's own header has to agree with the copy. Only for an episode with nothing hosted: hosted
+    audio is never replaced by a shorter source without a person looking.
+    """
+    if ep.hosted_audio_url or ep.timeline is None or len(ep.sources or ()) != 1:
+        return
+    planned_end = max(
+        (s.source_end for s in ep.timeline.segments if s.kind == "source" and s.source_end),
+        default=0.0,
+    )
+    actual = _probe_duration_secs(local, ffmpeg_binary)
+    if actual is None or planned_end <= actual + _EDL_SHORTFALL_TOLERANCE_S:
+        return
+    with (
+        HOST_LIMITER.slots((source_url,), stop=stop),
+        DISTRIBUTED_PROVIDER_LEASES.slots((source_url,), stop=stop),
+    ):
+        declared = _probe_remote_audio_secs(source_url, ffmpeg_binary)
+    if (
+        declared is None
+        or planned_end <= declared + _EDL_SHORTFALL_TOLERANCE_S
+        or actual < declared - _EDL_SHORTFALL_TOLERANCE_S
+    ):
+        return  # not shown to have changed; the render's truncation checks decide
+    raise SourceChangedError(
+        f"the plan cuts up to {planned_end:.1f}s but the source now holds {actual:.1f}s",
+        probed_seconds=actual,
+        declared_seconds=planned_end,
+    )
 
 
 def _guard_against_truncated_audio(
@@ -4101,8 +4156,10 @@ def materialize_audio(
                     if local is None and _granicus_stream_url(source_url):
                         # ffmpeg drops failed HLS segments and exits 0, so only the checked
                         # copy may be encoded.
-                        raise TruncatedAudioError(
-                            "player stream copy failed its check; backing off"
+                        raise TruncatedAudioError("player stream copy failed its check")
+                    if local is not None:
+                        _guard_against_replaced_source(
+                            ep, local, source_url, ffmpeg_binary, stop=stop
                         )
                     by_id = _sources_by_id(ep, str(local) if local is not None else source_url)
                 elif source_cache is not None and ep.uid and multi_source:

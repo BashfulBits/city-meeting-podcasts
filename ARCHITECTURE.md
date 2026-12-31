@@ -689,7 +689,8 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   override) is decoupled from `AUDIO_PIPELINE_VERSION`, so re-classifying never re-encodes (H16 PR3).
   A **confirmed-dead** verdict (`confirmed_empty`/`missing`/`invalid`) polls on a flat 30-day cadence
   (`records.confirmed_dead_recheck_due`; daily for a `missing`/`invalid` meeting under 14 days old,
-  whose video may not be up yet) rather than the exponential #120 backoff, and the audit
+  whose video may not be up yet; a failed attempt also restarts that clock, and a recording that
+  comes back drops its old failures) rather than the exponential #120 backoff, and the audit
   treats withheld media as terminal for timeline-audio repair — no `rendered-duration-mismatch`
   finding for a quarantined episode. A `timeline-replan` repair flag bypasses the exponential backoff
   for transient/broken-EDL episodes, but the flat confirmed-dead cadence takes precedence (the
@@ -2319,6 +2320,10 @@ Hard-won facts that bite anyone adding/debugging providers:
   (`archive-stream.granicus.com`) are tried in that order; only when all lack it is it removed. The
   stream copy is verified by decoding it, because ffmpeg skips failed segments and exits 0, and a
   copy that fails the check is never encoded straight from the URL.
+- **A publisher can replace or trim a video after it is planned.** When an unhosted single-source
+  plan cuts past the end of the fetched file, the audio step records `source-changed` and the
+  timeline stage plans the meeting again, ignoring its backoff. Hosted audio is never replaced by a
+  shorter source this way.
 - **Swagit's `/play/{id}/{t}` deep-link is a client-side SPA route** — the server `404`s it on a direct
   `HEAD`/`GET` (even the real chapter-anchor timestamps the watch page links), though it works in a
   browser. It's the correct user-facing format (the watch page's own anchors use it); just don't expect
