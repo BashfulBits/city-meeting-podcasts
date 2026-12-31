@@ -107,6 +107,41 @@ def test_a_failed_commit_is_tried_again_with_newer_records(worker, monkeypatch):
     worker._flush_pending_transcripts(raise_on_transient=False)
 
 
+def test_a_commit_that_cannot_start_keeps_its_records(worker, monkeypatch):
+    monkeypatch.setattr(tpu_records, "COMMIT_RECORDS", 1)
+    launch = worker._launch_commit
+
+    def refuse(_batch):
+        raise OSError("cannot start a process")
+
+    worker._launch_commit = refuse
+    _queue(worker, "a")  # does not raise
+    worker._launch_commit = launch
+    worker._flush_pending_transcripts()
+    assert worker.launched == [{SOURCE: ["a"]}]
+
+
+def test_reports_wait_for_unfinished_work_and_get_its_result(worker, monkeypatch):
+    from citypods.compute import worker_telemetry
+
+    sent = []
+    monkeypatch.setattr(
+        worker_telemetry, "append_worker_telemetry", lambda _storage, *rows: sent.extend(rows)
+    )
+    row = {"source_key": SOURCE, "elapsed_seconds": 0.1, "outcome": "success"}
+    worker._telemetry = [{**row, "episode_uid": uid} for uid in "ab"]
+    worker._unfinished = lambda: {(SOURCE, "a")}
+    worker._send_telemetry()
+    worker._unfinished = set
+    worker._correct_claim(_item("a"), seconds=42.0, outcome="deferred")
+    worker._send_telemetry()
+    worker._background.shutdown(wait=True)
+    assert [(s["episode_uid"], s["elapsed_seconds"], s["outcome"]) for s in sent] == [
+        ("b", 0.1, "success"),
+        ("a", 42.0, "deferred"),
+    ]
+
+
 @pytest.mark.parametrize(("enabled", "age", "commits"), [(True, 30, 1), (False, 30, 0)])
 def test_whole_file_commits_wait_longer(worker, monkeypatch, enabled, age, commits):
     monkeypatch.setattr(tpu_records, "record_updates_enabled", lambda: enabled)
@@ -178,7 +213,7 @@ def test_a_commit_settles_its_claims_budget_then_leases(worker, monkeypatch):
     worker._audio_seconds = lambda item, metadata: 60.0
     for uid in "ab":
         worker._after_claim(CompletedClaim(uid.upper(), _item(uid), {}, "success", False, 5.0, 5.0))
-    worker._set_claim_seconds(_item("a"), 15.0)
+    worker._correct_claim(_item("a"), seconds=15.0)
     assert worker._claim_seconds == 20.0
     worker._pending_lease_settles = [(SOURCE, "a")]
     worker._settle_committed()

@@ -59,7 +59,8 @@ updates. Do not revert to code from before step 1 until every source has been sa
 
 ## 3. The TPU worker
 
-`citypods/compute/tpu_records.py` (transcription and diarization), `diarize_worker.py`:
+`citypods/compute/tpu_records.py` and `deferred_work.py` (transcription and diarization),
+`diarize_worker.py`, `tpu_asr_worker.py`:
 
 | Work | Before | Now |
 |---|---|---|
@@ -70,7 +71,7 @@ updates. Do not revert to code from before step 1 until every source has been sa
 | Budget settlement and leases | one by one at the end of the run | per batch, one ledger write, in the background |
 | Telemetry | a write per recording | a write per batch |
 | Model load and compile | after the state restore | during it |
-| Claims, budget, storage checks (diarization) | between two recordings on the chip | while the chip works |
+| Claims, budget, storage checks, uploads | between two recordings on the chip | while the chip works |
 | Run length (transcription VMs) | 128 recordings | 512 with updates; the worker stops itself 10 min before the VM's deadline |
 
 **Chip hand-over (diarization).** The claim loop hands each decoded recording to a pool of four
@@ -133,10 +134,17 @@ restoring the state, 2.5 reading the queue. The run ended because the ledger's 1
 reservations, shared by both TPU classes, were used up (983 held by the run, 17 stale). The limit is
 now 5,000, and with update files on a diarization run lasts as long as its VM.
 
+**Transcription overlap (2026-12-31).** The first working transcription VM (us-east1-c, 27 recordings
+in a row) kept the chip busy 88.9% of the time, with a typical gap of 3 s: upload, record, claim and
+budget for the next recording. `deferred_work.py` now holds what the diarization worker did about
+that, and both use it: the chip and the upload run on finisher threads, and the next recording is
+claimed and decoded meanwhile. At most two transcriptions are handed over at once, with 3 GB of
+decoded audio (`CITYPODS_ASR_FINISH_GB`). That is not a limit on total memory: the recording on the
+claim thread and the prefetched ones come on top, and one recording is let through above it. In a local simulation with a 3 s chip phase and 120 ms storage calls the
+idle time over 24 recordings went from 34 s to 0. Not yet measured on a VM.
+
 ## 6. Not done
 
-* The transcription worker still claims and uploads between recordings, a few seconds each of about 45.
-  Measure `chip_s` against `run_s` before changing it.
 * Restoring a VM still downloads every source. It costs time, not money.
 * Splitting `episodes.json` itself (review/72 §16) would help every lane's parsing; updates only
   remove the uploads.

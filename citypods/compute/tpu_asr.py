@@ -195,11 +195,10 @@ class TpuAsrEngine:
 
     def transcribe(
         self,
-        audio_path: Path,
         *,
         model: str,
         beam_size: int,
-        prepared: PreparedAudio | None = None,
+        prepared: PreparedAudio,
     ):
         """``TranscriptArtifacts`` for one recording, shaped as ``citypods.asr.transcribe``."""
         import numpy as np
@@ -207,7 +206,6 @@ class TpuAsrEngine:
         from citypods.asr import artifacts_from_segments, sentence_cues
 
         whisper = self._model(model, beam_size)
-        prepared = prepared or self.prepare(audio_path)
         chunks = [
             np.concatenate([prepared.audio[start:end] for start, end in spans])
             for spans in prepared.plan

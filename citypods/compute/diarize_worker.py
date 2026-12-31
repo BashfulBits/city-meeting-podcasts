@@ -16,22 +16,14 @@ from __future__ import annotations
 
 import os
 import tempfile
-import threading
 import time
-from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-from citypods.compute.external_worker import (
-    MAX_CONSECUTIVE_STORAGE_FAILURES,
-    ExternalTranscribeWorker,
-    _download_audio_file,
-    _is_rate_limited_error,
-    _is_storage_infrastructure_error,
-    redact_subprocess_text,
-)
+from citypods.compute.deferred_work import Deferred, DeferredWork
+from citypods.compute.external_worker import ExternalTranscribeWorker, _download_audio_file
 from citypods.compute.prefetch import (
     DEFAULT_PREFETCH_DEPTH,
     DEFAULT_PREFETCH_GB,
@@ -48,7 +40,6 @@ from citypods.compute.worker_telemetry import ResourceTracker
 from citypods.diarize_engine import build_engine_artifact, engine_block
 from citypods.diarize_sidecar import embedding_version
 from citypods.diarize_store import EngineStore
-from citypods.ops import work_leases
 from citypods.ops.workqueue import WorkItem
 from citypods.stages import (
     _DIARIZE_ENGINES,
@@ -113,27 +104,13 @@ def engine_from_env() -> DiarizeEngine:
     raise ValueError(f"unknown CITYPODS_DIARIZE_ENGINE {name!r}")
 
 
-@dataclass
-class _Deferred:
-    """An item whose chip phase is done and whose host phase/upload is running in the background.
-
-    Its record is queued (and its lease eventually settled) only after the future succeeds, so the
-    record, not the object, still marks the work done (review/76 §2)."""
-
-    item: WorkItem
-    engine_name: str
-    spec: str
-    keys: Any
-    future: Future | None = None
-    nbytes: int = 0  # decoded PCM this item still holds (host copy and device copy each)
-    seconds: float = 0.0  # its own work time, without waiting for the chip
-
-
 def _finish_budget_bytes() -> int:
     return env_gb_bytes("CITYPODS_DIARIZE_FINISH_GB", DEFAULT_FINISH_GB)
 
 
-class ExternalDiarizeWorker(BackgroundRecords, PrefetchingWorker, ExternalTranscribeWorker):
+class ExternalDiarizeWorker(
+    DeferredWork, BackgroundRecords, PrefetchingWorker, ExternalTranscribeWorker
+):
     _supported_work_classes = frozenset({DIARIZE_WORK_CLASS})
     _reserved_work_classes = frozenset()
     _record_lane = "diarize-engine"
@@ -155,62 +132,11 @@ class ExternalDiarizeWorker(BackgroundRecords, PrefetchingWorker, ExternalTransc
         )
         self._async_upload = env_flag("CITYPODS_DIARIZE_ASYNC_UPLOAD", True)
         self._overlap_cluster = env_flag("CITYPODS_DIARIZE_OVERLAP_CLUSTER", True)
-        self._finish_budget = _finish_budget_bytes()
-        # Outcomes of deferred items, which the claim loop already counted as completed.
-        self._deferred_failed = 0  # terminal failures (lease released failed)
-        self._deferred_requeued = 0  # storage failures (lease abandoned; a later run retries)
-        self._deferred_storage_streak = 0
-        self._abort_reason = ""
-        self._finish_depth = max(1, int(os.environ.get("CITYPODS_DIARIZE_FINISH_DEPTH", "4")))
-        self._finisher: ThreadPoolExecutor | None = None
-        self._deferred: list[_Deferred] = []
-        self._draining = False
-        self.timings["deferred_wait_s"] = 0.0
-        self._init_records()
-        # The chip runs one recording's device phase at a time, on whichever finisher thread holds
-        # this lock, so claims, budget and record keeping never stand between two recordings.
-        self._chip = threading.Lock()
-        self._chip_free_since: float | None = None
-        self._chip_gaps: list[float] = []
-        self.timings["chip_s"] = 0.0
-
-    def _prefetch_held_elsewhere(self) -> int:
-        return sum(d.nbytes for d in self._deferred)
-
-    def _prefetch_stopped(self) -> bool:
-        return bool(self._abort_reason) or super()._prefetch_stopped()
-
-    def run(self):
-        try:
-            summary = super().run()  # its end-of-run flush has already drained every deferred item
-            # The claim loop counted each deferred item completed when the chip let go of it; move
-            # the ones whose background work failed to where the synchronous path would put them.
-            lost = self._deferred_failed + self._deferred_requeued
-            summary.completed = max(0, summary.completed - lost)
-            summary.failed += self._deferred_failed
-            summary.deferred += self._deferred_requeued
-            if self._abort_reason and not summary.aborted:
-                summary.aborted = self._abort_reason
-            return summary
-        finally:
-            self.close()
-
-    def close(self) -> None:
-        self._drain_deferred(block=True)
-        finisher, self._finisher = self._finisher, None
-        if finisher is not None:
-            finisher.shutdown(wait=True)
-        self._drop_prefetch()
-        print(
-            f"[{self.config.backend}-worker] host-wait wait_s={self.timings['wait_s']:.1f} "
-            f"deferred_wait_s={self.timings['deferred_wait_s']:.1f} "
-            f"commit_wait_s={self.timings['commit_wait_s']:.1f} "
-            f"chip_s={self.timings['chip_s']:.1f} chip_idle_s={sum(self._chip_gaps):.1f} "
-            f"chip_idle_max_s={max(self._chip_gaps, default=0.0):.1f} "
-            f"run_s={time.monotonic() - self._run_started:.1f}",
-            flush=True,
+        self._init_deferred(
+            depth=int(os.environ.get("CITYPODS_DIARIZE_FINISH_DEPTH", "4")),
+            budget_bytes=_finish_budget_bytes(),
         )
-        self._close_prefetch()
+        self._init_records()
 
     def _prefetch_estimate(self, item: WorkItem) -> int:
         """Decoded-PCM bytes held while this item waits (0 if the engine cannot decode)."""
@@ -269,27 +195,6 @@ class ExternalDiarizeWorker(BackgroundRecords, PrefetchingWorker, ExternalTransc
             and hasattr(self.engine, "prepare")
         )
 
-    def _begin_on_chip(self, audio_path: Path, **kwargs: Any) -> tuple[Any, float]:
-        """One recording's device phase, retried once. Returns the state and the seconds it took."""
-        with self._chip:
-            started = time.monotonic()
-            if self._chip_free_since is not None:
-                self._chip_gaps.append(started - self._chip_free_since)
-            try:
-                try:
-                    state = self.engine.begin(audio_path, **kwargs)
-                except Exception as exc:  # noqa: BLE001 - the second attempt's error is reported
-                    print(
-                        f"[{self.config.backend}-worker] retrying the device phase: "
-                        f"{type(exc).__name__}: {redact_subprocess_text(str(exc))}",
-                        flush=True,
-                    )
-                    state = self.engine.begin(audio_path, **kwargs)
-            finally:
-                self._chip_free_since = time.monotonic()
-                self.timings["chip_s"] += self._chip_free_since - started
-            return state, self._chip_free_since - started
-
     def _run_diarize_item(self, item: WorkItem, tracker: ResourceTracker) -> bool:
         """Returns True when the item was adopted (no model ran)."""
         self._drain_deferred(block=False)
@@ -336,7 +241,7 @@ class ExternalDiarizeWorker(BackgroundRecords, PrefetchingWorker, ExternalTransc
             if result is None or self._async_upload:
                 # The rest runs in the background, and the record is queued (here, on this thread)
                 # once it succeeds.
-                self._submit_deferred(item, spec, keys, recipe, result, kwargs)
+                self._defer_item(item, spec, keys, recipe, result, kwargs)
                 return False
             obj = build_engine_artifact(result.turns, recipe=recipe, clusters=result.clusters)
             self.store.put(keys, obj, result.sidecar)
@@ -364,31 +269,14 @@ class ExternalDiarizeWorker(BackgroundRecords, PrefetchingWorker, ExternalTransc
 
     # --- deferred completion: finish on the host while the chip starts the next item ----------
 
-    def _submit_deferred(
+    def _defer_item(
         self, item: WorkItem, spec: str, keys: Any, recipe: dict, result: Any, begin: dict[str, Any]
     ) -> None:
-        if self._finisher is None:
-            self._finisher = ThreadPoolExecutor(
-                max_workers=self._finish_depth, thread_name_prefix="citypods-diarize-finish"
-            )
-        # Backpressure: at most ``finish_depth`` items, and at most the finish budget of decoded
-        # audio (device and host copies), are held by background work; one is always let through.
-        nbytes = self._prefetch_estimate(item)
-        while self._deferred and (
-            len(self._deferred) >= self._finish_depth
-            or sum(d.nbytes for d in self._deferred) + nbytes > self._finish_budget
-        ):
-            started = time.monotonic()
-            wait([d.future for d in self._deferred], return_when=FIRST_COMPLETED)
-            self.timings["deferred_wait_s"] += time.monotonic() - started
-            self._drain_deferred(block=False)
-
-        deferred = _Deferred(item, self.engine.name, spec, keys, nbytes=nbytes)
-
-        def job() -> bool:
+        def job(deferred: Deferred) -> bool:
             res = result
             if res is None:
-                state, seconds = self._begin_on_chip(**begin)
+                audio_path = begin.pop("audio_path")
+                state, seconds = self._on_chip(lambda: self.engine.begin(audio_path, **begin))
                 begin.clear()  # the decoded audio: ``state`` holds what is still needed
                 started = time.monotonic()
                 res = self.engine.finish(state)
@@ -397,97 +285,12 @@ class ExternalDiarizeWorker(BackgroundRecords, PrefetchingWorker, ExternalTransc
             self.store.put(keys, obj, res.sidecar)
             return res.sidecar is not None
 
-        deferred.future = self._finisher.submit(job)
-        self._deferred.append(deferred)
+        def commit(has_sidecar: bool) -> None:
+            # Re-read the record: other items committed since this one was claimed, and writing back
+            # a stale copy of the source's records would drop their blocks.
+            _city, ep, records = self._episode_for(item)
+            ep.diarization = self._engine_block(self.engine.name, spec, keys, has_sidecar)
+            self._queue_transcript_record(item, ep, records, ref_uid=str(ep.uid or ep.guid))
 
-    def _drain_deferred(self, *, block: bool) -> None:
-        """Queue the record of every finished deferred item (all of them when ``block``)."""
-        if self._draining or not self._deferred:
-            return
-        self._draining = True
-        try:
-            pending, self._deferred = self._deferred, []
-            keep: list[_Deferred] = []
-            for d in pending:
-                if not (block or d.future.done()):
-                    keep.append(d)
-                    continue
-                self._commit_deferred(d)
-            self._deferred = keep + self._deferred
-        finally:
-            self._draining = False
-
-    def _commit_deferred(self, d: _Deferred) -> None:
-        item = d.item
-        try:
-            has_sidecar = d.future.result()
-        except Exception as exc:  # noqa: BLE001 - classified below, as the claim loop would have
-            self._deferred_failure(item, exc)
-            return
-        self._deferred_storage_streak = 0
-        if d.seconds:
-            self._set_claim_seconds(item, d.seconds)
-        # Re-read the record: other items committed since this one was claimed, and writing back a
-        # stale copy of the source's records would drop their blocks.
-        _city, ep, records = self._episode_for(item)
-        ep.diarization = self._engine_block(d.engine_name, d.spec, d.keys, has_sidecar)
-        self._queue_transcript_record(item, ep, records, ref_uid=str(ep.uid or ep.guid))
-
-    def _deferred_failure(self, item: WorkItem, exc: BaseException) -> None:
-        """Account for a background failure the way the synchronous path would have.
-
-        The claim loop already counted this item completed and moved on, so the outcome is applied
-        here: a storage failure hands the claim back for a later run (``abandon``) and counts toward
-        the consecutive-storage-failure abort; anything else marks the item terminally failed at
-        this recipe (``release`` failed), as ``_run_claim_loop`` does.  ``run`` then moves the item
-        from ``completed`` to ``deferred`` or ``failed`` in the summary."""
-        # A model download that is refused for now is not the recording's fault either.
-        storage = _is_storage_infrastructure_error(exc) or _is_rate_limited_error(exc)
-        print(
-            f"[{self.config.backend}-worker] deferred "
-            f"{item.source_key}/{item.episode_uid} {'requeued' if storage else 'failed'}: "
-            f"{type(exc).__name__}: {redact_subprocess_text(str(exc))}",
-            flush=True,
-        )
-        owner = self._claim_owner_by_uid.pop((item.source_key, item.episode_uid), None)
-        if storage:
-            self._deferred_requeued += 1
-            self._deferred_storage_streak += 1
-            if self._deferred_storage_streak >= MAX_CONSECUTIVE_STORAGE_FAILURES:
-                self._abort_reason = f"{self._deferred_storage_streak} consecutive storage failures"
-                print(
-                    f"[{self.config.backend}-worker] stopping: {self._abort_reason}; the episodes "
-                    "were returned to the queue, not marked failed",
-                    flush=True,
-                )
-        else:
-            self._deferred_failed += 1
-            self._deferred_storage_streak = 0
-        if not owner:
-            return
-        if storage:
-            work_leases.abandon(
-                self.storage,
-                self._lease_sk(item.source_key),
-                item.episode_uid,
-                owner=owner,
-                update_index=True,
-            )
-        else:
-            work_leases.release(
-                self.storage,
-                self._lease_sk(item.source_key),
-                item.episode_uid,
-                owner=owner,
-                state="failed",
-                update_index=True,
-                suppress=True,
-            )
-
-    def _flush_pending_transcripts(
-        self, *, ref_uid: str | None = None, raise_on_transient: bool = True
-    ) -> None:
-        # The end-of-run flush (no ref_uid) must include every deferred item; a mid-run batch flush
-        # (called from queueing a record) must not block on them.
-        self._drain_deferred(block=ref_uid is None)
-        super()._flush_pending_transcripts(ref_uid=ref_uid, raise_on_transient=raise_on_transient)
+        # Each item keeps a device copy as well as the host copy until it is finished.
+        self._submit_deferred(item, job, commit, nbytes=self._prefetch_estimate(item))
