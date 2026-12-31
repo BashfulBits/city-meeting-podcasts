@@ -572,6 +572,83 @@ validated without it. Replayed with numbered levels, without and with the minimu
   so normal traffic has less to gain.
 - Acceptance: 24 hours after deploy, the §9.2 table re-run shows at least 95% on every kind.
 
+**Re-measured 2026-12-31, after #3813 and #3826: `grade` fails on `judge:sibling`.** Gateway logs
+for `judge:sibling` and `judge:adjudicator`, 2026-12-30 00:30 to 2026-12-31 06:50 UTC, parsed with
+the code on `main`: 2,229 calls, of which 1,925 replies whose schema had `minItems`, 169 older
+requests (156 replies and 13 failures; the last from a model other than Qwen at 13:56 on 12-30),
+123 new requests with no reply, and 12 Decider calls (a different format). Scored as on 12-29.
+Older requests are left out below.
+
+| Model, route (replies) | validate | gate | grade | choose |
+|---|---|---|---|---|
+| Nemotron, NVIDIA (768) | 14,921/14,951 (99.8%) | 1,472/1,509 (97.5%) | 1,081/1,131 (95.6%) | 174/176 (98.9%) |
+| Nemotron, Kilo (133) | 2,413/2,576 (93.7%) | 257/292 (88.0%) | 203/229 (88.6%) | 34/34 |
+| Nemotron, OpenRouter (286) | 5,441/5,553 (98.0%) | 509/528 (96.4%) | 372/399 (93.2%) | 77/80 (96.3%) |
+| Qwen, Groq (15) | 68/70 | none asked | none asked | none asked |
+| **`judge:sibling` (1,202)** | **98.7%** | **96.1%** | **94.1%** | **98.3%** |
+| GLM, NVIDIA (83) | 1,344/1,456 (92.3%) | 29/36 (80.6%) | 46/64 (71.9%) | 14/34 (41.2%) |
+| GLM, BeatAPI (335) | 5,635/5,812 (97.0%) | 57/97 (58.8%) | 228/237 (96.2%) | 184/190 (96.8%) |
+| GLM, OrcaRouter (125) | 2,166/2,166 | 33/34 | 68/68 | 64/64 |
+| DeepSeek, BeatAPI (149) | 2,067/2,197 (94.1%) | 96/98 | 309/327 (94.5%) | 152/168 (90.5%) |
+| DeepSeek, OrcaRouter (31) | 383/464 (82.5%) | 6/15 | 26/40 (65.0%) | 52/68 (76.5%) |
+| **`judge:adjudicator` (723)** | **95.9%** | **78.9%** | **92.0%** | **88.9%** |
+| **All (1,925)** | **97.7%** | **94.3%** | **93.5%** | **92.3%** |
+
+| Nemotron | validate | gate | grade | choose | reply tokens per answered question |
+|---|---|---|---|---|---|
+| After #3732 (12-29) | 99.4% | 88.5% | 93.6% | 98.2% | 583 |
+| After #3826 | 98.7% | 96.1% | 94.1% | 98.3% | 587 |
+
+- **Timeouts inside a reply.** 12 Nemotron "replies" on Kilo and OpenRouter were HTTP 200 with
+  only an error body (11 timeouts, 1 unavailable). They count as empty above. Without them
+  `judge:sibling` is 99.6% / 97.0% / 94.96% / 99.0%, so `grade` still fails.
+- **`gate` omission is largely fixed.** 6 of 634 Nemotron replies with `gate` items listed none
+  (17 of 293 on 12-29). GLM on BeatAPI, sent the schema only in its prompt, still listed none in
+  20 of 60.
+- **No level off the scale** in any reply (12 on 12-29).
+- **The minimum is now met by padding.** 63 of 1,175 Nemotron replies (5.4%) repeated ids, and they
+  hold 243 of Nemotron's 246 missed answers in replies with content. 92 of those were answered in
+  two lists and dropped; 69 are `grade` questions also written into `checks` (1 two-list `grade`
+  miss on 12-29).
+- **A parser change would likely pass `grade`.** Keeping the entry from the list the item's
+  `answer_with` names would take `judge:sibling` `grade` from 94.1% to 98.1% and `gate` from 96.1%
+  to 96.4%. Not built, and whether those kept answers are sound was not checked.
+- **Empty and rejected adjudicator replies.** GLM on NVIDIA: 7 of 83 stopped at the 4,096 output
+  limit with nothing usable (3 repeating ids, 2 ending in whitespace, 2 with no content); each job
+  completed on a retry. DeepSeek: 12 replies rejected after long reasoning and 2 stopped by a
+  content filter; older requests lost replies this way at a similar rate (7 of 79, against 14 of 180).
+- **No provider refused the schema.** The one 400 was Groq's JSON mode failing on an older request.
+- **Calls with no reply.** NVIDIA returned 520 after about 340 s on 73 Nemotron calls: 68 of 624
+  on 12-30 and 5 of 224 on 12-31, against 14 of 510 on 12-29 before the merge. Cause not shown.
+- **Packet size.** Nemotron misses do not grow with size up to 25 items (24 to 25: 99.3%
+  answered). Nothing above 25 was sent. At 24 to 25 items the median call took 151 s and the 95th
+  percentile 319 s, close to the 340 s at which NVIDIA's 520s came.
+- **Outcome records.** Sibling: 0 of 1,188 new-format jobs invalid, 99.2% of items answered.
+  Adjudicator: 14 of 709 invalid (12 DeepSeek, 2 GLM, each matching a rejected reply in the logs),
+  98.7% answered. Older requests: 0 of 36 sibling and 6 of 118 adjudicator jobs invalid.
+
+**Two-list answers checked 2026-12-31; the parser change merged in #3874.** 117 answers sat in
+two lists with a usable entry in the `answer_with` list.
+
+- All 17 `grade`, `validate` and `gate` ones read by hand were consistent with their reason. The
+  other entry was usually a copy of the same reason with a made-up yes or no.
+- 67 of 69 Nemotron `grade` ones quoted their own item (99% for single-list answers).
+- 50 later `grade` answers from the same model to the same item were all within one level, 60%
+  exact. Two different models match exactly 48% of the time on single-list answers.
+- With the change, `judge:sibling` `grade` is 98.1% and `gate` 96.4% on the same replies, so all
+  four kinds pass. Padding itself is not fixed.
+
+This says the kept answers are as good as the model's other answers, not that they are correct.
+
+**GLM writes the mirrored `choose` letter.** Both orders of a `choose` question are packed into one
+packet. In adjudicator replies from 2026-12-24 to 12-31, 93 of 578 GLM answers had a reason quoting
+a different option from the letter, and in 92 the letter is the one that quote has in the other
+order (DeepSeek: 2 of 568). By route: BeatAPI 68 of 265, NVIDIA 19 of 106, OrcaRouter 6 of 192.
+Where GLM's two letters disagreed, its two reasons still quoted the same option 84 times of 86. So
+the two orders are not independent answers, and a slip shows as an unstable winner. In 3 pairs the
+letters agreed while the reasons did not. It predates #3732 (12-27: 15 of 199). Not fixed; putting
+the two orders in different packets is the candidate change.
+
 ### 9.3 PR 2: stop asking a question a model cannot answer
 
 - `judging/ledger.py`: count, per `question|judge_model`, replies that were accepted but left the

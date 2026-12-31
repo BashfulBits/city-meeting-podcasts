@@ -356,13 +356,15 @@ def _array_schema(names: Mapping[str, str]) -> dict[str, Any]:
 def _keep_array_answers(data: Any, entries: Mapping[str, Any], names: Mapping[str, str]) -> Any:
     """Keep each list's good entries. Unknown keys (a copied ``kind``) are ignored.
 
-    Identical repeats of an id count once. An id answered two ways is dropped, so its question is
-    asked again, as is any entry that does not satisfy its list.
+    Identical repeats of an id count once. An id answered two ways within one list is dropped from
+    that list, as is any entry that does not satisfy its list. An id found in two lists keeps both
+    entries: only the parser knows which list the question is answered in. Nemotron, filling a
+    list's minimum length, copies a ``grade`` answer into ``checks`` (review/78 section 9.2).
     """
     if not isinstance(data, Mapping):
         return data
-    kept: dict[str, tuple[str, dict[str, Any]]] = {}
-    conflicting: set[str] = set()
+    kept: dict[tuple[str, str], dict[str, Any]] = {}
+    conflicting: set[tuple[str, str]] = set()
     for value_field, name in names.items():
         answers = data.get(name)
         for answer in answers if isinstance(answers, list) else []:
@@ -373,12 +375,12 @@ def _keep_array_answers(data: Any, entries: Mapping[str, Any], names: Mapping[st
                 entries[value_field].model_validate(entry)
             except ValueError:
                 continue
-            seen_field, seen = kept.setdefault(entry["id"], (value_field, entry))
-            if (seen_field, seen.get(seen_field)) != (value_field, entry[value_field]):
-                conflicting.add(entry["id"])
+            seen = kept.setdefault((value_field, entry["id"]), entry)
+            if seen[value_field] != entry[value_field]:
+                conflicting.add((value_field, entry["id"]))
     lists: dict[str, list[dict[str, Any]]] = {name: [] for name in names.values()}
-    for qid, (value_field, entry) in kept.items():
-        if qid not in conflicting:
+    for (value_field, qid), entry in kept.items():
+        if (value_field, qid) not in conflicting:
             lists[names[value_field]].append(entry)
     return {**data, **lists}
 
@@ -993,12 +995,20 @@ class ChatJudgeBackend:
             reply = contract.model_validate(raw)
         except (AttributeError, KeyError, IndexError, TypeError, ValueError):
             return []
-        by_id = {answer.id: answer for answer in reply.answers}
+        by_id: dict[str, list[Any]] = {}
+        for answer in reply.answers:
+            by_id.setdefault(answer.id, []).append(answer)
         rows: list[tuple[Subject, dict[str, Any]]] = []
         for item in packet.items:
             # By number; else by qid, as requests before revision 6 named items.
-            answer = by_id.get(packet.ref(item)) or by_id.get(item.qid)
-            if answer is None:
+            found = by_id.get(packet.ref(item)) or by_id.get(item.qid)
+            # Of an id answered in two lists, only the list its question asks for counts.
+            field_name = ANSWER_FIELD[item.question.kind]
+            answer = next(
+                (a for a in found or () if getattr(a, field_name, None) is not None),
+                None,
+            )
+            if answer is None and not found:
                 answer = _shortened_answer(reply.answers, packet, item)
             if answer is None:
                 continue
