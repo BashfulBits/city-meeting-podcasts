@@ -541,3 +541,73 @@ def test_a_warning_annotation_is_not_a_failure_reason():
     jobs = {"jobs": [{"id": 7, "conclusion": "failure"}]}
 
     assert health.failure_reason("o/r", jobs, run_fn=lambda _args: payload) == ""
+
+
+def test_a_cancelled_run_that_hit_its_job_timeout_is_reported_as_timed_out():
+    jobs = {
+        "jobs": [
+            {
+                "id": 7,
+                "name": "budget",
+                "conclusion": "cancelled",
+                "steps": [{"name": "Build report", "conclusion": "cancelled"}],
+            }
+        ]
+    }
+    notes = [
+        {
+            "annotation_level": "failure",
+            "message": "The job has exceeded the maximum execution time of 10m0s",
+        }
+    ]
+
+    def run_fn(args):
+        return json.dumps(notes if "/annotations" in args[2] else jobs)
+
+    runs = [
+        {
+            "id": 1,
+            "conclusion": "cancelled",
+            "event": "schedule",
+            "run_started_at": "2026-12-31T14:00:00Z",
+            "updated_at": "2026-12-31T14:11:00Z",
+        }
+    ]
+    found, unchecked = health.find_job_timeouts("o/r", runs, run_fn=run_fn)
+
+    assert runs[0]["conclusion"] == "timed_out"
+    assert unchecked == 0
+    assert health.failing_step(found[1]) == "budget / Build report"
+    assert health.failure_reason("o/r", found[1], run_fn=run_fn) == "timed out"
+
+
+def test_superseded_short_and_pull_request_cancellations_stay_cancelled():
+    def run_fn(args):
+        if "/annotations" in args[2]:
+            return json.dumps([{"annotation_level": "failure", "message": "Canceled"}])
+        return json.dumps(
+            {"jobs": [{"id": 7, "conclusion": "cancelled", "steps": [{"name": "x"}]}]}
+        )
+
+    base = {"conclusion": "cancelled", "run_started_at": "2026-12-31T14:00:00Z"}
+    runs = [
+        {**base, "id": 1, "event": "push", "updated_at": "2026-12-31T14:30:00Z"},
+        {**base, "id": 2, "event": "push", "updated_at": "2026-12-31T14:00:30Z"},
+        {**base, "id": 3, "event": "pull_request", "updated_at": "2026-12-31T14:30:00Z"},
+    ]
+    found, _unchecked = health.find_job_timeouts("o/r", runs, run_fn=run_fn)
+
+    assert found == {}
+    assert [item["conclusion"] for item in runs] == ["cancelled"] * 3
+
+
+def test_timeout_lookups_are_capped_and_the_rest_counted():
+    runs = [
+        {"id": i, "conclusion": "cancelled", "event": "schedule", "updated_at": ""}
+        for i in range(3)
+    ]
+    _found, unchecked = health.find_job_timeouts(
+        "o/r", runs, run_fn=lambda _args: "{}", max_lookups=1
+    )
+
+    assert unchecked == 2

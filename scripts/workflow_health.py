@@ -77,6 +77,13 @@ MAX_DAYS = MAX_WINDOW_DAYS + 2
 # window that is somehow all failures must not turn into hundreds of requests.
 MAX_JOB_LOOKUPS = 100
 
+# A job that hits `timeout-minutes` concludes `cancelled`, the same as a superseded run; only its
+# annotation tells them apart. Runs shorter than the floor cannot have hit any job timeout here, and
+# the cap bounds the requests a week of superseded runs can cost.
+TIMEOUT_TEXT = "exceeded the maximum execution time"
+MIN_TIMEOUT_SECONDS = 5 * 60
+MAX_TIMEOUT_LOOKUPS = 200
+
 # Failures past the lookup cap keep this label so a missing step is never mistaken for
 # "no failing step".
 UNCHECKED_STEP = "not checked (lookup cap)"
@@ -255,6 +262,69 @@ def failure_reason(repository, jobs: dict, *, run_fn=run) -> str:
         elif message:
             return message
     return fallback
+
+
+def _elapsed_seconds(item) -> float:
+    try:
+        start = datetime.fromisoformat(str(item.get("run_started_at") or item.get("created_at")))
+        end = datetime.fromisoformat(str(item.get("updated_at")))
+    except ValueError:
+        return float("inf")  # unknown duration: look rather than assume it was short
+    return (end - start).total_seconds()
+
+
+def _annotations(repository, job_id, *, run_fn) -> list[dict]:
+    try:
+        payload = run_fn(
+            ["gh", "api", f"repos/{repository}/check-runs/{job_id}/annotations?per_page=100"]
+        )
+        return json.loads(payload or "[]")
+    except (subprocess.CalledProcessError, ValueError):
+        return []
+
+
+def _timed_out_jobs(repository, jobs: dict, *, run_fn) -> bool:
+    """Mark every cancelled job that hit its timeout as ``timed_out``, in place."""
+    found = False
+    for job in jobs.get("jobs") or []:
+        # A job cancelled while it was still queued has no steps and cannot have timed out.
+        if job.get("conclusion") != "cancelled" or not job.get("steps"):
+            continue
+        notes = _annotations(repository, job.get("id"), run_fn=run_fn)
+        if not any(TIMEOUT_TEXT in str(note.get("message") or "") for note in notes):
+            continue
+        found = True
+        job["conclusion"] = "timed_out"
+        for step in job["steps"]:
+            if step.get("conclusion") == "cancelled":
+                step["conclusion"] = "failure"
+    return found
+
+
+def find_job_timeouts(repository, runs, *, run_fn=run, max_lookups=MAX_TIMEOUT_LOOKUPS):
+    """Re-label cancelled runs that in fact hit a job timeout.
+
+    Pull request runs are left alone: their author sees the check, and most are superseded pushes.
+    Returns ``(jobs by run id, runs left unchecked)``; the re-labelled runs are changed in place.
+    """
+    candidates = sorted(
+        (
+            item
+            for item in runs
+            if item.get("conclusion") == "cancelled"
+            and item.get("event") != "pull_request"
+            and _elapsed_seconds(item) >= MIN_TIMEOUT_SECONDS
+        ),
+        key=lambda item: str(item.get("created_at") or ""),
+        reverse=True,
+    )
+    timed_out: dict = {}
+    for item in candidates[:max_lookups]:
+        jobs = fetch_jobs(repository, item.get("id"), run_fn=run_fn)
+        if _timed_out_jobs(repository, jobs, run_fn=run_fn):
+            item["conclusion"] = "timed_out"
+            timed_out[item.get("id")] = jobs
+    return timed_out, max(0, len(candidates) - max_lookups)
 
 
 def failing_step(jobs: dict) -> str:
@@ -498,7 +568,14 @@ def _table(findings) -> list[str]:
     return lines
 
 
-def render(findings, *, tally: Tally, since: str, truncated: bool = False) -> str:
+def render(
+    findings,
+    *,
+    tally: Tally,
+    since: str,
+    truncated: bool = False,
+    unchecked_cancelled: int = 0,
+) -> str:
     """The issue body. Says what it dropped as a count, so absence is not mistaken for silence."""
     lines = [MARKER, f"# {TITLE}", ""]
     summary = (
@@ -517,6 +594,12 @@ def render(findings, *, tally: Tally, since: str, truncated: bool = False) -> st
         lines.append(
             "> **Coverage is incomplete.** At least one day hit the API's 1,000-result cap, so "
             "this is not the whole window. This issue is left open rather than closed as clean."
+        )
+        lines.append("")
+    if unchecked_cancelled:
+        lines.append(
+            f"> **{unchecked_cancelled}** cancelled run(s) were not checked for a job timeout "
+            f"(cap {MAX_TIMEOUT_LOOKUPS}). This issue is left open rather than closed as clean."
         )
         lines.append("")
     if not findings:
@@ -634,10 +717,13 @@ def check(repository, *, days: int = 7, dry_run: bool = False, run_fn=run, now=N
     moment = now or datetime.now(UTC)
     since = moment - timedelta(days=days)
     runs, truncated = fetch_runs(repository, since, moment, run_fn=run_fn)
+    timeout_jobs, unchecked_cancelled = find_job_timeouts(repository, runs, run_fn=run_fn)
     closed_branches = fetch_closed_pr_branches(repository, runs, run_fn=run_fn)
     findings, tally = build_findings(
         runs,
-        jobs_for=lambda run_id: fetch_jobs(repository, run_id, run_fn=run_fn),
+        jobs_for=lambda run_id: (
+            timeout_jobs.get(run_id) or fetch_jobs(repository, run_id, run_fn=run_fn)
+        ),
         closed_branches=closed_branches,
         reason_for=lambda jobs: failure_reason(repository, jobs, run_fn=run_fn),
     )
@@ -646,6 +732,7 @@ def check(repository, *, days: int = 7, dry_run: bool = False, run_fn=run, now=N
         tally=tally,
         since=since.strftime("%Y-%m-%d"),
         truncated=truncated,
+        unchecked_cancelled=unchecked_cancelled,
     )
     action = (
         "dry-run"
@@ -654,7 +741,7 @@ def check(repository, *, days: int = 7, dry_run: bool = False, run_fn=run, now=N
             repository,
             body,
             has_findings=bool(findings),
-            truncated=truncated,
+            truncated=truncated or bool(unchecked_cancelled),
             run_fn=run_fn,
         )
     )
@@ -667,6 +754,7 @@ def check(repository, *, days: int = 7, dry_run: bool = False, run_fn=run, now=N
         "pending": tally.pending,
         "ignored_closed_pr_failures": tally.ignored,
         "job_lookups_capped": tally.unchecked,
+        "cancelled_unchecked": unchecked_cancelled,
         "coverage": "truncated" if truncated else "complete",
         "findings": [
             {
