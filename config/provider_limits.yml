@@ -1406,6 +1406,10 @@ routes:
     upstream_model: nvidia/nemotron-3.5-super-vl-120b-a12b
     # review/58 B2 (2026-11-11): initial value for Nemotron 3.5 Super; 2,122 timeouts in 7 days
     # held 1.53M slot-seconds at 720 s. No per-route latency table yet: tune from bundle_completed.
+    # review/75 §3, streamed 2026-12-31: NVIDIA ends a non-streaming call at 340 s with a 520
+    # (78 of 472 calls, every one at 340 s, in the gateway logs since 12-30). Proven the same day:
+    # a streamed reply ran 437.9 s through AI Gateway to all 65,536 tokens.
+    stream_response: true
     response_timeout_seconds: 720  # 420 cut live replies (review/75 §5)
     input_context_limit: 262144
     output_context_limit: 262144

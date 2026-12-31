@@ -2139,7 +2139,7 @@
     },
     "nvidia_nemotron_3_5_super_vl_120b_a12b_free": {
       "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
-      "stream_response": null,
+      "stream_response": true,
       "ai_gateway_max_attempts": null,
       "model": "openrouter/nvidia/nemotron-3.5-super-vl:free",
       "provider": "nvidia",
