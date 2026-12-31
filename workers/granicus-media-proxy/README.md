@@ -7,7 +7,7 @@ It is **not** a general URL proxy:
 
 - only `GET` and `HEAD` are accepted;
 - requests require `Authorization: Bearer <PROXY_TOKEN>`;
-- only configured Granicus tenants are accepted;
+- only configured Granicus tenants are accepted (the player stream relay below takes any tenant);
 - upstreams are either `archive-video.granicus.com` or a configured `<tenant>.granicus.com` host;
 - archive filenames must be tenant-prefixed `.mp4` objects; metadata requests are restricted to
   the provider's four PHP endpoints and their bounded query-key allow-list;
@@ -23,6 +23,24 @@ limited to failed audio source-cache downloads to control Worker request volume.
 documents, and other allow-listed media continue to use the Worker as the general streaming
 fallback. Before activating a changed fallback, run the isolated GitHub-hosted `worker` probe and
 the `chunked-canary` probe.
+
+## Player stream relay
+
+Some recordings (San Antonio's older ones) exist only as HLS streams on `archive-stream.granicus.com`, which
+refuses GitHub runners. `GET /v1/stream/<tenant>/<file>/chunklist` returns the segment list, and
+`.../segments?from=N&count=K` (K up to 30) returns those segments joined, each prefixed with its
+length as four big-endian bytes. These routes take any tenant: they only reach `<tenant>_<id>.mp4`
+under Granicus's `swagitVideo` path and need the bearer token, so a new city needs no setup.
+
+These two routes are paced. The free plan's 100,000 requests a day are shared by every Worker on the
+account, so the relay reads today's total from Cloudflare's GraphQL analytics (cached for a minute)
+and answers 429 with `Retry-After` while it is above 90% of the straight-line pace through the UTC
+day. It answers 503 when it cannot read the total. Set both values once:
+
+```bash
+npx wrangler@4 secret put ANALYTICS_API_TOKEN   # API token with only Account Analytics: Read
+npx wrangler@4 secret put ACCOUNT_ID
+```
 
 ## 1. Prerequisites
 

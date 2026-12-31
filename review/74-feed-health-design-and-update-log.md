@@ -512,7 +512,7 @@ in that day's entry below.
 
 | Added | Follow-on | How to check | Done when |
 |---|---|---|---|
-| 2026-12-31 | Decide whether to build a stream relay in the Granicus Worker | Cloudflare can read the streams (that day's entry). Ask the maintainer; if yes, confirm the Worker plan's limits first | A relay is planned or declined |
+| 2026-12-31 | Prove the stream relay from a runner (#3886) | After it merges and the maintainer sets the Worker's `ANALYTICS_API_TOKEN` and `ACCOUNT_ID`, find `stream relay ok` in an Audio run. A 503 `usage check` means the values are missing; Cloudflare error 1102 means the 10 ms CPU limit, so lower the batch size | A San Antonio stream copy is hosted |
 | 2026-12-31 | San Antonio streams get hosted | 128 records were `rate_limited` after run 52989273825; `0116367ccfe55e16` is one of the set probed | A stream copy is hosted |
 | 2026-12-31 | A runner's refusal no longer marks a recording `missing` (#3880) | Count San Antonio records that are `missing` with `timeline-cache`: 15 before the merge. `0e78caf10aaa464f` is one | The count does not rise across two Audio runs started after 2026-12-31 19:19 UTC |
 | 2026-12-31 | San Antonio recordings already `missing` come back | 14 have a stream, e.g. `21267b763a59586d` and `0e78caf10aaa464f`. Reset them only once a stream copy is hosted | They are hosted |
@@ -578,6 +578,10 @@ runner's request reaches, so the first relayed recording still needs proof from 
 Each recording has one variant (320x240 video with audio, at most 628 kbps, no audio-only) and about
 4,800 segments. For about 130 recordings that is up to 340 GB, and about 630,000 requests if the
 Worker relays one segment per request. Joining several segments per request would cut the count.
+
+**Decided 2026-12-31: build the relay, batched and paced.** The maintainer's condition: it must not
+use up the request allowance the dispatcher Workers share, so it backs off above 90% of the
+straight-line pace. The account had used 9,592 requests on 2026-12-30.
 
 **Suggested follow-ons, not started** (they need the maintainer's go-ahead):
 
@@ -1047,4 +1051,5 @@ Rules for entries:
 | 2026-12-31 | A plan that cuts past the end of an unhosted recording's file, as its own header confirms, is `source-changed` and replanned | Audio encode, timeline stage | #3868 | Stops an endless `truncated` retry that would file `deferred-audio`. New error code, counted like other non-transient codes; no backfill |
 | 2026-12-31 | A `missing` or `invalid` meeting under 14 days old is rechecked daily | `records.confirmed_dead_recheck_due` | #3881 | A meeting listed before its video is ready publishes within a day of it. No stored data change; verdicts already due are rechecked on the next Audio run |
 | 2026-12-31 | A migrated recording is taken from its stream unless the archive answers `ok`; a byte-verified copy stands in for the header in the `source-changed` check | Swagit resolver, source cache, audio encode | #3880 | A runner's refusal stays a retry and no longer becomes `missing`. It does not get the streams hosted |
-| 2026-12-31 | `publisher-refused` names a feed with 10 or more never-hosted recordings refused (`rate_limited`, 401, 403) three times or more | Audit, per record store | this PR | A blocked host files a ticket even when its old recordings have settled. No stored data change |
+| 2026-12-31 | `publisher-refused` names a feed with 10 or more never-hosted recordings refused (`rate_limited`, 401, 403) three times or more | Audit, per record store | #3892 | A blocked host files a ticket even when its old recordings have settled. No stored data change |
+| 2026-12-31 | Player streams that refuse runners are fetched through the Granicus Worker in batches, paced against the account's daily request allowance | Worker `/v1/stream/`, source cache, `AUDIO_HANDLING_REVISION` 10 | #3886 | Any city's stream-only recordings can be hosted. Stored failures retry once |

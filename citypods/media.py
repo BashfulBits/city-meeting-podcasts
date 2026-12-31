@@ -46,6 +46,7 @@ from citypods.chapters import episode_served_chapters
 from citypods.durations import episode_source_duration_seconds, set_served_duration_seconds
 from citypods.granicus_chunked import ChunkedDownloadError, download_verified
 from citypods.granicus_proxy import redact_worker_endpoint, worker_fallback_command
+from citypods.granicus_stream import StreamRelayError, StreamTooLargeError, download_stream
 from citypods.http import (
     GRANICUS_STREAM_HOST,
     HOST_LIMITER,
@@ -1167,6 +1168,21 @@ def _download_audio(
         succeeded = False
 
     try:
+        if not succeeded and not max_seconds and _granicus_stream_url(url):
+            succeeded = _download_stream_relay(
+                url,
+                dest,
+                ffmpeg_binary=ffmpeg_binary,
+                timeout=timeout,
+                memory_floor_bytes=memory_floor_bytes,
+                max_media_bytes=max_media_bytes,
+                expected_duration=expected_duration,
+                on_verified_short=on_verified_short,
+                stop=stop,
+                log=log,
+            )
+            if succeeded and on_verified_whole is not None:
+                on_verified_whole()
         if not succeeded:
             worker_result = _download_granicus_audio_fallback(
                 url,
@@ -1229,6 +1245,94 @@ def _granicus_archive_url(url: str) -> bool:
 
 def _granicus_stream_url(url: str) -> bool:
     return urlsplit(url).hostname == GRANICUS_STREAM_HOST
+
+
+def _download_stream_relay(
+    url: str,
+    dest: Path,
+    *,
+    ffmpeg_binary: str,
+    timeout: float | None,
+    memory_floor_bytes: int | None,
+    max_media_bytes: int | None,
+    expected_duration: float | None,
+    on_verified_short: Callable[[], None] | None,
+    stop: Callable[[], bool] | None,
+    log: Callable[[str], None] | None,
+) -> bool:
+    """Copy a player stream's audio to ``dest`` through the Worker, or return False."""
+    from citypods.granicus_proxy import GranicusWorkerFallback
+
+    try:
+        fallback = GranicusWorkerFallback.from_env()
+    except ValueError:
+        return False
+    if fallback is None:
+        return False
+    raw = dest.with_name(f"{dest.stem}.relay.ts")
+    try:
+        with (
+            HOST_LIMITER.slots((url,), stop=stop),
+            DISTRIBUTED_PROVIDER_LEASES.slots((url,), stop=stop),
+        ):
+            seconds = download_stream(fallback, url, raw, max_bytes=max_media_bytes, stop=stop)
+        _run_ffmpeg_guarded(
+            [
+                ffmpeg_binary,
+                "-y",
+                "-loglevel",
+                "error",
+                "-protocol_whitelist",
+                "file,crypto,data",
+                "-i",
+                str(raw),
+                "-vn",
+                "-c:a",
+                "copy",
+                *_DROP_PRIMING,
+                "-f",
+                "matroska",
+                str(dest),
+            ],
+            phase="source-cache-stream",
+            timeout=timeout,
+            memory_floor_bytes=memory_floor_bytes,
+            stop=stop,
+            log=log,
+            allow_worker_fallback=False,
+            raise_rate_limited=False,
+        )
+        actual = _decoded_audio_secs(
+            dest, ffmpeg_binary, memory_floor_bytes=memory_floor_bytes, stop=stop
+        )
+        whole = actual is not None and actual >= _TRUNCATION_MIN_RATIO * seconds
+        _log_ffmpeg_event(
+            log,
+            f"[enrich] stream relay {'ok' if whole else 'incomplete'} "
+            f"actual_seconds={actual} playlist_seconds={seconds:.0f}",
+        )
+        if (
+            whole
+            and on_verified_short is not None
+            and expected_duration
+            and _is_partial_length(actual, expected_duration)
+        ):
+            on_verified_short()  # the whole playlist arrived and is short of the declared length
+        return whole
+    except StreamTooLargeError as exc:
+        raise MediaSourceTooLargeError(
+            f"source {_redact_url(url)} exceeds media cap {max_media_bytes}"
+        ) from exc
+    except (
+        StreamRelayError,
+        OSError,
+        subprocess.CalledProcessError,
+        subprocess.TimeoutExpired,
+    ) as exc:
+        _log_ffmpeg_event(log, f"[enrich] stream relay failed error={exc}")
+        return False
+    finally:
+        raw.unlink(missing_ok=True)
 
 
 def _decoded_audio_secs(
