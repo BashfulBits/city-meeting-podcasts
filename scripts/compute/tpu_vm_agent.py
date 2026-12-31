@@ -143,8 +143,8 @@ def work(
                 row.completed += summary.get("completed") or 0
                 row.failed += summary.get("failed") or 0
                 # A run that died reported nothing; what it had charged by then still counts.
-                spent = summary.get("actual_spend_dollars")
-                row.spend_dollars += row.running_dollars if spent is None else spent
+                spent = summary.get("actual_spend_dollars") or 0.0
+                row.spend_dollars += max(spent, row.running_dollars)
                 row.running_dollars = 0.0
 
             update(record)

@@ -486,3 +486,18 @@ def test_a_finished_run_replaces_its_running_charge():
     row = tpu_runs.load_runs(storage)[0]["r1"]
     # 0.2 from the run that died, then 0.5 reported by each of the others.
     assert (row.spend_dollars, row.running_dollars) == (pytest.approx(1.2), 0.0)
+
+
+def test_agent_runs_the_class_its_vm_was_created_for(monkeypatch, tmp_path):
+    env = {"CITYPODS_TPU_RUN_ID": "r1", "CITYPODS_WORKER_WORK_CLASS": "transcript-diarize"}
+    monkeypatch.setattr(tpu_vm_agent.os, "environ", env)
+    monkeypatch.setattr(tpu_vm_agent.Path, "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.setattr(
+        tpu_vm_agent.subprocess,
+        "run",
+        lambda *a, **k: subprocess.CompletedProcess(a, 0, "value", ""),
+    )
+    tpu_vm_agent.load_environment()
+    assert env["CITYPODS_WORKER_WORK_CLASS"] == "transcript-diarize"
+    assert env["CITYPODS_DIARIZE_ENGINE"] == "tpu-jax" and "CITYPODS_ASR_ENGINE" not in env
+    assert env["CITYPODS_WORKER_MAX_CLAIMS"] == "1000"
