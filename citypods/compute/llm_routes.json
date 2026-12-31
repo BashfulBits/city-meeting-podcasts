@@ -1480,6 +1480,7 @@
       "model": "openrouter/nvidia/nemotron-3.5-super-vl:free",
       "provider": "nvidia",
       "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "stream_response": true,
       "response_timeout_seconds": 720,
       "input_context_limit": 262144,
       "output_context_limit": 262144,
@@ -1848,6 +1849,7 @@
       "model": "minimaxai/minimax-m3.1-flash",
       "provider": "nvidia",
       "upstream_model": "minimaxai/minimax-m3.1-flash",
+      "stream_response": true,
       "response_timeout_seconds": 720,
       "account_id": "primary",
       "input_context_limit": 1048576,
@@ -2113,6 +2115,7 @@
       "rpm": 1,
       "concurrency": 1,
       "free": true,
+      "stream_response": true,
       "reasoning_controls": {
         "low": {
           "reasoning_effort": "low"

@@ -97,6 +97,13 @@ for external IPv4, plus a machine to patch and monitor).
 
 ## 5. Timeout audit (AI Gateway logs 2026-12-15 to 22, dispatcher counters for 2026-12-22 UTC)
 
+**Correction (2026-12-31): NVIDIA also cuts non-streaming calls off.** AI Gateway logs from 12-30 to
+12-31 13:00 UTC show Nemotron 3.5 Super failing with 520 at 340 s (78 of 472 calls, all at 340 s)
+and GLM 5.3 Flash and MiniMax M3.1 Flash with 504 at 302 s. The gateway's three attempts hid this
+until 2026-12-29 (review/79 row 29). Those three routes now stream. The §3 long-stream proof was not
+run beforehand (no NVIDIA key outside the Worker), so the gateway logs of the first day are the
+proof: replies must complete past 340 s. Otherwise remove the three `stream_response` lines.
+
 **Provider-imposed cut-offs (streaming helps): only BeatAPI** (196 × 524 at 125 s). No other provider
 shows such a cluster; successful calls on NVIDIA, OrcaRouter and Gemini run to about 600 to 700 s.
 

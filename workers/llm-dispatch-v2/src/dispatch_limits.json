@@ -2139,7 +2139,7 @@
     },
     "nvidia_nemotron_3_5_super_vl_120b_a12b_free": {
       "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
-      "stream_response": null,
+      "stream_response": true,
       "ai_gateway_max_attempts": null,
       "model": "openrouter/nvidia/nemotron-3.5-super-vl:free",
       "provider": "nvidia",
@@ -2615,7 +2615,7 @@
     },
     "nvidia_minimaxai_minimax_m3_1_flash": {
       "route_id": "nvidia_minimaxai_minimax_m3_1_flash",
-      "stream_response": null,
+      "stream_response": true,
       "ai_gateway_max_attempts": null,
       "model": "minimaxai/minimax-m3.1-flash",
       "provider": "nvidia",
@@ -3013,7 +3013,7 @@
     },
     "nvidia_z_ai_glm_5_3_flash": {
       "route_id": "nvidia_z_ai_glm_5_3_flash",
-      "stream_response": null,
+      "stream_response": true,
       "ai_gateway_max_attempts": null,
       "model": "zai/glm-5.3-flash",
       "provider": "nvidia",
