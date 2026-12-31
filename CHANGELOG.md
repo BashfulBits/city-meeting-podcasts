@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **TPU diarization no longer pauses between runs.** A VM works through one queue for its whole
+  life, and both TPU jobs can hold 5,000 unsettled recordings instead of ending early at 1,000.
+
 - **TPU transcription no longer runs out of memory.** The decoder is compiled during warm-up and the
   memory that frees is returned; a worker about to exhaust its VM is stopped instead of freezing it.
 
