@@ -87,8 +87,10 @@ def _node(run_id, *, state="READY", age_hours=1.0, owner="auto"):
     }
 
 
-def _tick(monkeypatch, storage, gcloud, **kwargs):
+def _tick(monkeypatch, storage, gcloud, *, classes=("transcript-asr",), **kwargs):
     monkeypatch.setattr(tpu_dispatch, "_gcloud", gcloud)
+    vms = {n: c for n, c in tpu_dispatch.VM_CLASSES.items() if c in classes}
+    monkeypatch.setattr(tpu_dispatch, "VM_CLASSES", vms)
     options = {"now": NOW, "sha": "abc123", "enabled": True, "zones": ZONES, **kwargs}
     return tpu_dispatch.tick(storage, load_site_config("config/site_config.yml"), **options)
 
@@ -427,3 +429,60 @@ def test_agent_claims_more_per_run_unless_capped(monkeypatch, tmp_path, given, e
 
     config = config_from_env("gcp-tpu", site_config=load_site_config("config/site_config.yml"))
     assert config.max_claims == int(expected)
+
+
+BOTH = ("transcript-asr", "transcript-diarize")
+
+
+def test_each_class_gets_its_own_vm(monkeypatch):
+    storage, gcloud = _store(), FakeGcloud()
+    _tick(monkeypatch, storage, gcloud, classes=BOTH)
+    created = [c[4] for c in gcloud.calls if c[3] == "create"]
+    assert created == ["citypods-auto-v5e", "citypods-auto-v5e-diarize"]
+    assert "export CITYPODS_WORKER_WORK_CLASS=transcript-asr\n" in gcloud.scripts[0]
+    assert "export CITYPODS_WORKER_WORK_CLASS=transcript-diarize\n" in gcloud.scripts[1]
+    rows = tpu_runs.load_runs(storage)[0]
+    assert sorted(row.work_class for row in rows.values()) == list(BOTH)
+
+
+def test_a_drained_queue_holds_only_its_own_class(monkeypatch):
+    storage, gcloud = _store(_row("a", reason="drained")), FakeGcloud()
+    _tick(monkeypatch, storage, gcloud, classes=BOTH)
+    assert [c[4] for c in gcloud.calls if c[3] == "create"] == ["citypods-auto-v5e-diarize"]
+
+
+def test_an_older_run_log_row_is_a_transcription_vm():
+    raw = {
+        k: v for k, v in _row("a").to_dict().items() if k not in ("work_class", "running_dollars")
+    }
+    assert TpuRun.from_dict(raw).work_class == "transcript-asr"
+
+
+def test_spending_already_in_the_ledger_is_not_counted_again():
+    row = _row("a", age_hours=2, reason="preempted")  # one hour
+    row.running_dollars = 0.3
+    overhead = tpu_runs.overhead_dollars({"a": row}, tpu_runs.Dropped(), NOW, 0.4)
+    assert overhead == pytest.approx(0.1)
+
+
+def test_a_finished_run_replaces_its_running_charge():
+    storage = _store(_row("r1", started=False))
+    results = [(1, {}), _ok(), _ok(claimed=0, completed=0)]
+
+    def run_once(timeout):
+        tpu_runs.mutate_runs(
+            storage, lambda rows: setattr(rows["r1"], "running_dollars", 0.2), now=NOW
+        )
+        return results.pop(0)
+
+    tpu_vm_agent.work(
+        storage,
+        run_id="r1",
+        deadline=NOW + timedelta(hours=10),
+        run_once=run_once,
+        clock=lambda: NOW,
+        sleep=lambda seconds: None,
+    )
+    row = tpu_runs.load_runs(storage)[0]["r1"]
+    # 0.2 from the run that died, then 0.5 reported by each of the others.
+    assert (row.spend_dollars, row.running_dollars) == (pytest.approx(1.2), 0.0)

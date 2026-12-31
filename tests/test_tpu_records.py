@@ -225,3 +225,17 @@ def test_commit_job_merges_only_its_records(tmp_path, monkeypatch, updates):
     records = statesync.fetch_remote_records(storage, SOURCE)
     assert records["a"]["diarization"] == block
     assert records["b"] == stored["b"]
+
+
+def test_settled_spending_reaches_the_run_log(worker, monkeypatch):
+    from citypods.compute import tpu_runs
+
+    row = tpu_runs.TpuRun("r1", "vm", "z", "sha", datetime.now(UTC).isoformat())
+    add = {"r1": row}
+    tpu_runs.mutate_runs(worker.storage, lambda rows: rows.update(add), now=datetime.now(UTC))
+    monkeypatch.setenv("CITYPODS_TPU_RUN_ID", "r1")
+    worker._report_charged(0.25)
+    worker._report_charged(0.25)
+    assert tpu_runs.load_runs(worker.storage)[0]["r1"].running_dollars == 0.5
+    monkeypatch.setenv("CITYPODS_TPU_RUN_ID", "someone-else")
+    worker._report_charged(0.25)
