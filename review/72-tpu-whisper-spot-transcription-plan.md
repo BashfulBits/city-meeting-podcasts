@@ -1351,8 +1351,12 @@ to a sidecar, or compressing the object (539 to 67 MB with gzip), are the next o
 
 **Batches of 128 (2026-12-26).** With the record fix, VMs ran about 223x within a batch and
 150-160x end to end; reloading state and model between batches of 32 was about a fifth of the cycle.
-Dispatcher VMs now claim 128 per run (records are still committed every 32), and `max_inflight` is
-1000 so preempted VMs' reservations cannot stall claims.
+Dispatcher VMs now claim 128 per run, and `max_inflight` is 1000 so preempted VMs' reservations cannot stall claims.
+
+**One commit per run (2026-12-31).** Records were committed every 32 items. Items are ordered newest
+first across cities, so each commit rewrote about 12 cities' files; one transcription VM sent about
+90 GiB in 18 hours, billed by Google at $0.12/GiB, for about 1 KiB of changes per file. Records are
+now committed once per 128-item run, until workers write small update files instead.
 
 **After the campaign,** remove the workflow, the dispatcher account, the WIF provider and the role
 (GH#3334).

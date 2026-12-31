@@ -75,6 +75,16 @@ def test_commits_once_per_full_batch(worker, monkeypatch):
     assert len(worker.pushed) == 1
 
 
+def test_a_run_longer_than_the_shared_age_bound_is_one_commit(worker, monkeypatch):
+    _queue(worker, "a")
+    worker._pending_transcript_since -= 95 * 60
+    _queue(worker, "b")
+    assert not worker.pushed
+    worker._pending_transcript_since -= tw.RECORD_BATCH_SECONDS
+    _queue(worker, "c")
+    assert len(worker.pushed) == 1
+
+
 def test_other_workers_still_commit_in_small_batches():
     assert ew.ExternalTranscribeWorker.__new__(ew.ExternalTranscribeWorker)._batch_max_items() == 5
-    assert tw.RECORD_BATCH_ITEMS == 32
+    assert tw.RECORD_BATCH_ITEMS == 128

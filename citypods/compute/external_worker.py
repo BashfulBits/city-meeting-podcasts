@@ -1688,6 +1688,9 @@ class ExternalTranscribeWorker:
     def _batch_max_items(self) -> int:
         return _TRANSCRIPT_BATCH_MAX_ITEMS
 
+    def _batch_max_seconds(self) -> float:
+        return _TRANSCRIPT_BATCH_MAX_SECONDS
+
     def _episode_for(self, item: WorkItem) -> tuple[City, Episode, dict]:
         city = self._city_for(item)
         records = self._load_source_records(item.source_key)
@@ -2004,7 +2007,7 @@ class ExternalTranscribeWorker:
             self._pending_transcript_since = time.monotonic()
         pending_count = sum(len(uids) for uids in self._pending_transcript_records.values())
         elapsed = time.monotonic() - self._pending_transcript_since
-        if pending_count >= self._batch_max_items() or elapsed >= _TRANSCRIPT_BATCH_MAX_SECONDS:
+        if pending_count >= self._batch_max_items() or elapsed >= self._batch_max_seconds():
             self._flush_pending_transcripts(ref_uid=ref_uid)
 
     def _flush_pending_transcripts(

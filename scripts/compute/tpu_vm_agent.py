@@ -23,7 +23,7 @@ from scripts.compute import gcp_tpu
 
 WORK_CLASS = "transcript-asr"
 # Items per worker run. Each run reloads the project state and the model, about a fifth of the time
-# at the backend's default of 32. Records are still committed every 32.
+# at the backend's default of 32. Records are committed once per run.
 CLAIMS_PER_RUN = 128
 # Two runs in a row that claim work and finish none of it mean something is wrong with this VM.
 BARREN_LIMIT = 2
