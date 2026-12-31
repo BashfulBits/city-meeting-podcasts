@@ -504,11 +504,37 @@ in that day's entry below.
 
 | Added | Follow-on | How to check | Done when |
 |---|---|---|---|
-| 2026-12-30 | Confirm the Actions cache stays under its cap once #3837 merges | A day after the merge, `gh api repos/BashfulBits/city-meeting-podcasts/actions/cache/usage`, and check that scheduled `prune-state-cache.yml` runs succeed | Usage is under 10 GB |
+| 2026-12-31 | Prove GitHub runners can read `archive-stream.granicus.com` (#3864) | After it merges, find `audio encode done` or `source-cache` lines in an Audio run for a San Antonio uid such as `0116367ccfe55e16`, or check the record. A `rate_limited` code means runners are refused | A stream copy is hosted |
+| 2026-12-31 | San Antonio recordings already `missing` come back (#3864) | 11 of the 13 on 2026-12-31 have a stream, e.g. `21267b763a59586d`. They recheck 30 days after their last check unless reset | They are hosted |
+| 2026-12-31 | The replaced Fort Worth video is replanned (#3865) | Record `c9431d49f1b24d5a`; it next retries about 2027-01-06 (`source-changed`), then replans on the following Audio run | It is hosted, before an 8th `truncated` try files `deferred-audio` |
 
 **Decided 2026-12-29: no report goes to Austin** about its 37 broken 2008–09 video pages (ids
 45360–45396 on `austintx.new.swagit.com`). Instead #3817 adds an on-demand record of what is
 missing anywhere (§6, `availability-report.yml`).
+
+### 2026-12-31 (no open ticket; survey of every record store)
+
+No feed-health issue was open and the last audit (run 52826947569) filed and held nothing. Reading
+every record store showed two tickets on the way. The PRs in this section were open when written.
+
+| Found by | Root cause | Outcome |
+|---|---|---|
+| 130 San Antonio `timeline-cache` failures, all first tries in the past day, mostly 2007-2011 meetings | Absent from the Swagit bucket and `archive-video.granicus.com`, but the video page streams them from `archive-stream.granicus.com`. The pipeline knew two of the three copies, and would have marked them `missing` on the second try | #3864 falls back to the stream |
+| Fort Worth `c9431d49f1b24d5a`, `truncated` 7 times | Its cuts were planned from a 362s file; the publisher's file is now 103s, so every encode was empty. It would have filed `deferred-audio` at the 8th try, about 2027-01-06 | #3865 records `source-changed` and replans |
+
+Of 142 failing San Antonio recordings, 140 had a playable stream. Of the recordings already
+`missing` elsewhere: the Denton, Fort Worth and Pflugerville ones sampled have none (the stream host
+answers 404), so those verdicts stand. Their player pages were checked, not only file addresses.
+
+**Rule for removals:** before a recording counts as removed, try every copy the publisher's own
+player uses. Read the player page; a file address that answers 404 or `AccessDenied` is one copy.
+
+The follow-on for the Actions cache passed: 7.95 GB in use on 2026-12-31, and the scheduled prune
+runs succeed.
+
+**Open question.** A new Dallas TIF meeting (`e2c4d7329299c2d4`, 2026-12-18) was marked `missing`
+the day it was published, because the video was not ready, and a `missing` verdict is rechecked only
+after 30 days. Its download works now. No ticket is filed for this.
 
 ### 2026-12-30, evening: the absent archive files are recorded as missing
 
@@ -968,3 +994,5 @@ Rules for entries:
 | 2026-12-30 | A 403 from Granicus's archive that does not show `AccessDenied` is asked again through the Granicus Worker | `probe_source_media`, source cache, silence planner, `AUDIO_HANDLING_REVISION` 7 | #3836 | Absent archive files can settle as `missing` from GitHub runners. Stored failures retry once; hosted audio is not re-encoded |
 | 2026-12-30 | The cache prune also removes superseded CodeQL overlay databases | `prune-state-cache.yml` | #3837 | No feed-health finding changes |
 | 2026-12-30 | An archive URL that names no file is `gone`; the Worker's own 404 is not | `probe_source_media`, `AUDIO_HANDLING_REVISION` 8 | #3852 | Fort Worth clips with no file settle as `missing`. Stored failures retry once; hosted audio is not re-encoded |
+| 2026-12-31 | A migrated Swagit recording missing from both file copies is fetched from the player's HLS stream, checked by decoding | Swagit resolver, source cache, `AUDIO_HANDLING_REVISION` 9 | #3864 (open) | Such recordings host instead of becoming `missing`. Stored failures retry once; `missing` ones wait for their 30-day recheck; hosted audio is not re-encoded |
+| 2026-12-31 | A plan that cuts past the end of an unhosted recording's current file is `source-changed` and replanned | Audio encode, timeline stage | #3865 (open) | Stops an endless `truncated` retry that would file `deferred-audio`. New error code, counted like other non-transient codes; no backfill |
