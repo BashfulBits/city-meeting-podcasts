@@ -663,6 +663,8 @@ def _is_error_page(resp: requests.Response) -> bool:
 # A public bucket read without list permission: a missing key is AccessDenied, not 404. Throttling
 # from the same storage is a 503.
 _ARCHIVE_HOST = "archive-video.granicus.com"
+# Streams the same recordings as HLS. A file it does not hold is a plain 404.
+GRANICUS_STREAM_HOST = "archive-stream.granicus.com"
 
 
 def _probe_once(

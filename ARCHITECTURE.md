@@ -2313,6 +2313,11 @@ Hard-won facts that bite anyone adding/debugging providers:
   segments scraped from the `/videos/{id}` page JSON (multi-segment meetings go through the #122 concat
   planner). Newer meetings return a proper keyed object and are fine. Details in `swagit.py`'s module
   docstring.
+- **A migrated Swagit recording can have three copies.** The download bucket, Granicus's file
+  archive (`archive-video.granicus.com`) and the HLS stream the video page plays
+  (`archive-stream.granicus.com`) are tried in that order; only when all lack it is it removed. The
+  stream copy is verified by decoding it, because ffmpeg skips failed segments and exits 0, and a
+  copy that fails the check is never encoded straight from the URL.
 - **Swagit's `/play/{id}/{t}` deep-link is a client-side SPA route** — the server `404`s it on a direct
   `HEAD`/`GET` (even the real chapter-anchor timestamps the watch page links), though it works in a
   browser. It's the correct user-facing format (the watch page's own anchors use it); just don't expect
