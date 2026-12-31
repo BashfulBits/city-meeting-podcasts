@@ -203,6 +203,16 @@ _GUIDANCE: dict[str, str] = {
         "records for a specific error signature, and check recent `audio.yml` run logs for "
         "this `source_key`."
     ),
+    "publisher-refused": (
+        "**What this means:** a publisher keeps refusing this feed's recordings (HTTP 401, 403 or "
+        "429), so they were never hosted. Old ones stop counting in `deferred-audio` after three "
+        "tries, so this finding names them.\n\n"
+        "**Common causes:** the host blocks GitHub's runners while still answering elsewhere, or "
+        "it changed what a request must send (user agent, referrer, signed address).\n\n"
+        "**Resolution:** fetch one listed recording from a laptop with the pipeline's user agent. "
+        "If it answers there, the runners are blocked: route that host through a Worker (see "
+        "review/74, the stream relay). The issue closes once fewer than 10 recordings are refused."
+    ),
     "media-too-large": (
         "**What this means:** the source-media size guard (issue #497) rejected this episode "
         "before ffmpeg started — the source honestly advertised (via HEAD or a ranged GET) a "

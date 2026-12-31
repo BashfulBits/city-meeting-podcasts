@@ -2158,3 +2158,34 @@ def test_a_failure_counts_as_backlog_only_from_its_third_try():
     assert open_audio_examples({"k": records}, now) == {
         "timeline-cache": ["https://example.test/4", "https://example.test/3"]
     }
+
+
+@pytest.mark.parametrize(
+    ("overrides", "count", "filed"),
+    [
+        ({}, 10, True),
+        ({}, 9, False),
+        ({"attempts": 2}, 10, False),
+        ({"url": "https://media.example/a.m4a"}, 10, False),
+        ({"error": "timeout"}, 10, False),
+        ({"error": "source-http-403"}, 10, True),
+    ],
+)
+def test_publisher_refused_names_a_feed_whose_recordings_stay_blocked(overrides, count, filed):
+    from citypods.audit import check_publisher_refused
+
+    records = {
+        f"u{index}": {
+            "published": "2010-01-01T00:00:00+00:00",
+            "links": {"canonical_video": f"https://x.swagit.com/videos/{index}"},
+            "audio": {"error": "rate_limited", "attempts": 3, **overrides},
+        }
+        for index in range(count)
+    }
+
+    finding = check_publisher_refused("x-tx", records)
+
+    assert (finding is not None) is filed
+    if filed:
+        assert (finding.check, finding.slug) == ("publisher-refused", "x-tx")
+        assert "source=https://x.swagit.com/videos/0;" in finding.message

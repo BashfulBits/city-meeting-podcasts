@@ -167,6 +167,10 @@ previously seen label on that source would look new.
 - **`media-too-large` (error).** One finding per episode rejected before ffmpeg by the
   `source_media_max_bytes` guard (error code `MediaSourceTooLargeError`). Record-only, so archived
   rejections remain visible; scans are deduplicated per source key.
+- **`publisher-refused` (warn).** One finding per record store with 10 or more never-hosted
+  recordings the publisher refused (`rate_limited`, `source-http-401/403`) at least three times,
+  settled ones included. It catches a host that blocks the runners: old recordings settle out of
+  `deferred-audio` after three tries, so nothing else would name them.
 - **`dead-enclosure` (error).** *With #3470 this is replaced:* `audit.yml` probes 200 served
   links a day (`citypods/enclosure_rotation.py`): known failures, publisher links about weekly,
   then hosted files. A link is reported after failing on two runs; 403/429 are inconclusive; state
@@ -1043,3 +1047,4 @@ Rules for entries:
 | 2026-12-31 | A plan that cuts past the end of an unhosted recording's file, as its own header confirms, is `source-changed` and replanned | Audio encode, timeline stage | #3868 | Stops an endless `truncated` retry that would file `deferred-audio`. New error code, counted like other non-transient codes; no backfill |
 | 2026-12-31 | A `missing` or `invalid` meeting under 14 days old is rechecked daily | `records.confirmed_dead_recheck_due` | #3881 | A meeting listed before its video is ready publishes within a day of it. No stored data change; verdicts already due are rechecked on the next Audio run |
 | 2026-12-31 | A migrated recording is taken from its stream unless the archive answers `ok`; a byte-verified copy stands in for the header in the `source-changed` check | Swagit resolver, source cache, audio encode | #3880 | A runner's refusal stays a retry and no longer becomes `missing`. It does not get the streams hosted |
+| 2026-12-31 | `publisher-refused` names a feed with 10 or more never-hosted recordings refused (`rate_limited`, 401, 403) three times or more | Audit, per record store | this PR | A blocked host files a ticket even when its old recordings have settled. No stored data change |
