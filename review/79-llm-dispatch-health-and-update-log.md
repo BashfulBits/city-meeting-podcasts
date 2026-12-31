@@ -52,7 +52,8 @@ session merges itself once CI is green.
 4. Check that earlier fixes worked, with numbers. Reopen any that did not.
    For judge lanes, take the answered share from the outcome record (`answered_items` over `items`,
    by lane and route; review/78 §9.4). A fall of more than 10 points is a finding.
-5. Add a log entry below, including "nothing to do" days.
+5. Run the NVIDIA check in §3.1 while row 40 is open.
+6. Add a log entry below, including "nothing to do" days.
 
 Ask the maintainer before changing policy: paid spend, lanes, models, route removal, pauses,
 retry limits, or anything that drops or parks work.
@@ -64,6 +65,41 @@ Maintainer rules (2026-12-26):
 - When a route is down, add another eligible route or model; do not replace the failing one.
 - Keep Nemotron 3 Ultra and MiniMax routes while the provider's model list still shows them as
   free. Their outages are low-priority over the holidays.
+
+### 3.1 NVIDIA GLM and MiniMax check (row 40)
+
+Daily, until each model returns 200 to a small request (maintainer, 2026-12-31). Do not remove or
+pause the routes. Send a small request through AI Gateway, with Nemotron as the control:
+
+```sh
+/usr/local/bin/citypods-env bash -c '
+for MODEL in nvidia/nemotron-3.5-super-vl-120b-a12b z-ai/glm-5.3-flash minimaxai/minimax-m3.1-flash; do
+curl -sS -m 320 -o /dev/null -w "$MODEL %{http_code} %{time_total}s\n" \
+  "https://gateway.ai.cloudflare.com/v1/$CLOUDFLARE_ACCOUNT_ID/citypods-dispatch/custom-nvidia/chat/completions" \
+  -H "authorization: Bearer $NVIDIA_API_KEY" -H "cf-aig-authorization: Bearer $AI_GATEWAY_AUTH_TOKEN" \
+  -H "cf-aig-max-attempts: 1" -H "content-type: application/json" \
+  -H "cf-aig-metadata: {\"purpose\":\"schema-test\"}" \
+  -d "{\"model\":\"$MODEL\",\"max_tokens\":64,\"messages\":[{\"role\":\"user\",\"content\":\"Reply with OK\"}]}"
+done'
+```
+
+While a model does not return 200, diagnose it and record what was tried, not only the status code:
+
+- Is it still listed (`GET https://integrate.api.nvidia.com/v1/models`)? Both were on 2026-12-31.
+- Does a direct call to `integrate.api.nvidia.com`, without the gateway, behave the same?
+- Do the status, body or headers change with `stream: true`, `reasoning_effort: "low"`, no
+  `response_format`, or a smaller `max_tokens`? Change one at a time.
+- Does NVIDIA's model page or status page say the endpoint is down, moved or renamed?
+- What did the Worker's own calls get (gateway logs, route health)?
+
+Once a model returns 200 to a small request, test whether larger requests need streaming:
+
+1. Send long requests without streaming and find whether they end at a fixed time (about 302 s on
+   2026-12-31) while the model is otherwise answering.
+2. If they do, run the review/75 §3 proof: a streamed `json_schema` reply through AI Gateway that runs
+   past that time, read by both stream parsers. Only then set `stream_response` on the route, in its
+   own pull request.
+3. Record the result and close row 40 for that model.
 
 ## 4. Backlog
 
@@ -110,6 +146,7 @@ measurements.
 | 37 | 2026-12-31: the daily budget report was cancelled at its 10-minute limit on 12-30, so #3280 stopped updating | Its packet section read about 4,400 record objects a day one at a time. Fix in #3865: ten at a time (7 days in 3.5 minutes from a laptop), limit 20 minutes. Check: the next run of "LLM: daily reports" updates #3280. Still grows with the work; merging a day's objects into one would end that. **Verified 12-31** from the branch: the `budget` job took 4 minutes and updated #3280 |
 | 38 | 2026-12-31: BeatAPI GLM 524 at 125 s, streamed | 29 of 579 calls since 12-30: BeatAPI sends no first byte in time. 21 of 26 jobs then completed on OrcaRouter. The run of them put both BeatAPI GLM routes on the timeout ladder. Not acted on; watch |
 | 39 | 2026-12-31: judge items answered but never recorded as accepted | Outcome records of 12-30, completed jobs: no valid record for 922 of 13,275 adjudicator items (6.9%), 1,444 of 19,221 sibling (7.5%) and 3,242 of 33,202 anchor (9.8%), though `answered_items` is near 99%. Mostly parts of packets. Possibly the largest loss left; cause not known (not `quote_check_deferred`, 0 in the run read). Next: follow one packet's missing questions in the judgment ledger, to tell a counting gap from discarded answers |
+| 40 | 2026-12-31: NVIDIA GLM 5.3 Flash and MiniMax M3.1 Flash return no 200, streamed or not | 504 at 302 s even for five items; GLM 0 of 7 production calls from 06:00 to 19:41 UTC. Both still listed, and Nemotron answers in about 1 s on the same key. Daily check and next steps: §3.1 |
 
 ## 5. Log
 
@@ -356,3 +393,7 @@ measurements.
   first 7 Nemotron calls on NVIDIA were streamed, returned 200 in up to 158 s, and were stored as
   `.sse` results that assemble to valid JSON with all 25 questions answered. None ran past 340 s
   yet. Next session: successes longer than 340 s, no 520 at that time, and Worker CPU.
+- **2026-12-31 (22:00 UTC)** — Maintainer asked for a daily NVIDIA GLM and MiniMax diagnosis until
+  each returns 200, then a streaming test for larger requests (§3.1, row 40). Next session: #3866
+  (successes over 340 s, no 520, Worker CPU), row 39, row 40, and the Phase 1 check due 01-02.
+
