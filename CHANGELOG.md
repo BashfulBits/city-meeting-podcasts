@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **llm-dispatch.** Raise `beatapi_secondary` and its five routes to `rpm: 10` and `concurrency: 4`,
+  and remove `rpm_counted_from: completion`, after confirming the topped-up `abecoder` account
+  allows 10 successful requests per minute across models and 4 concurrent calls.
+
 - **NVIDIA Nemotron replies are streamed.** Non-streaming calls to Nemotron 3.5 Super ended at
   340 seconds and lost the reply.
 
