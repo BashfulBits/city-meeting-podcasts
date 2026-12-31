@@ -22,12 +22,12 @@ from citypods.compute import tpu_runs
 from citypods.statesync import record_updates_enabled
 from scripts.compute import gcp_tpu
 
-WORK_CLASS = "transcript-asr"
+DEFAULT_WORK_CLASS = "transcript-asr"
 # Items per worker run. Each run restores the project state again, which takes minutes, but also
 # sees recordings published since the last one. With record update files (review/80) records are
 # committed during the run; without them only at its end, so the run is kept shorter.
-CLAIMS_PER_RUN = 512
-WHOLE_FILE_CLAIMS_PER_RUN = 128
+CLAIMS_PER_RUN = {"transcript-asr": 512, "transcript-diarize": 3000}
+WHOLE_FILE_CLAIMS_PER_RUN = {"transcript-asr": 128, "transcript-diarize": 1000}
 # A run needs this long to restore the state and be worth starting. The worker itself stops
 # claiming shortly before the deadline.
 MIN_RUN_SECONDS = 1800
@@ -53,9 +53,10 @@ def load_environment() -> None:
             check=True,
         )
         os.environ[name] = done.stdout
-    os.environ.update(gcp_tpu.WORKER_ENVS[WORK_CLASS])
+    work_class = os.environ.get("CITYPODS_WORKER_WORK_CLASS") or DEFAULT_WORK_CLASS
+    os.environ.update(gcp_tpu.WORKER_ENVS[work_class])
     # A cap given to the dispatcher for a test run arrives in the environment and wins.
-    claims = CLAIMS_PER_RUN if record_updates_enabled() else WHOLE_FILE_CLAIMS_PER_RUN
+    claims = (CLAIMS_PER_RUN if record_updates_enabled() else WHOLE_FILE_CLAIMS_PER_RUN)[work_class]
     os.environ.setdefault("CITYPODS_WORKER_MAX_CLAIMS", str(claims))
     home = Path.home()
     os.environ["PYTHONPATH"] = str(home / "wj")
@@ -141,7 +142,10 @@ def work(
                 row.claimed += summary.get("claimed") or 0
                 row.completed += summary.get("completed") or 0
                 row.failed += summary.get("failed") or 0
-                row.spend_dollars += summary.get("actual_spend_dollars") or 0.0
+                # A run that died reported nothing; what it had charged by then still counts.
+                spent = summary.get("actual_spend_dollars") or 0.0
+                row.spend_dollars += max(spent, row.running_dollars)
+                row.running_dollars = 0.0
 
             update(record)
             if clock() >= deadline:

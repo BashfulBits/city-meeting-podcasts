@@ -1266,7 +1266,7 @@ Rollback: revert #3335 (beam 5, version 5); v6 transcripts already written becom
 
 ## 16. Unattended TPU dispatcher (built 2026-12-24)
 
-Runs `transcript-asr` on Spot v5e without a person. `transcript-diarize` is still launched by hand.
+Runs `transcript-asr` and, since 2026-12-31, `transcript-diarize` on Spot v5e without a person.
 
 **Parts**
 
@@ -1358,6 +1358,12 @@ first across cities, so each commit rewrote about 12 cities' files; one transcri
 90 GiB in 18 hours, billed by Google at $0.12/GiB, for about 1 KiB of changes per file. Records are
 now committed once per 128-item run, until workers write small update files instead
 ([review/80](80-record-update-files-and-tpu-saturation.md)).
+
+**A diarization VM (2026-12-31).** `tpu_dispatch.VM_CLASSES` lists two transcription VMs and one for
+diarization (`citypods-auto-v5e-diarize`). Each tick offers transcription capacity and budget first, and
+creates at most one VM per class. A drained queue or failing VMs hold only their own class. A run's
+settled spending is noted in the run log during the run, so a preempted VM's hours are not counted
+both there and in the ledger. Worker design: [review/80](80-record-update-files-and-tpu-saturation.md).
 
 **After the campaign,** remove the workflow, the dispatcher account, the WIF provider and the role
 (GH#3334).

@@ -33,7 +33,7 @@ jobs:
   tick:
     if: github.repository == 'BashfulBits/city-meeting-podcasts' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90  # a creation can take 15 minutes per zone, for two classes
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

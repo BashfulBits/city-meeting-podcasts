@@ -1,6 +1,7 @@
 # review/80: Record update files, and a TPU worker that keeps the chip busy
 
-**Status:** built 2026-12-31, record updates switched **off** (`statesync.RECORD_UPDATES_ENABLED`).
+**Status:** built 2026-12-31, dry run passed (§5), record updates switched **off**
+(`statesync.RECORD_UPDATES_ENABLED`).
 **Follows:** [review/72](72-tpu-whisper-spot-transcription-plan.md) §14 and §16,
 [review/18](18-work-distribution-and-sharding.md), [review/76](76-diarization-sidecar-and-recut.md).
 
@@ -102,7 +103,23 @@ One Spot VM, at most $2, on the source with the 440 MB file:
 * turns match the earlier results for the same recordings;
 * record uploads are close to nothing.
 
-Results: not run yet.
+**Results (2026-12-31, one Spot v5e in us-east1-c, record updates still off):**
+
+| Check | Result |
+|---|---|
+| Recordings | 542 of 542 claimed, 751 h of audio, on the 440 MB source |
+| Chip held by a recording | 97.1% of the working time; longest gap 4.0 s |
+| Google's idle metric | 0 s in every minute of work |
+| Speed while working | about 1,340x realtime |
+| Same turns as earlier results | 4 of 4 recordings, voiceprints identical |
+| Memory | at most 29 of 47 GB, level |
+| Uploads | about 1.9 MB per recording, plus the whole record file once (442 MB) |
+| Outside the working time | 5 to 7 min to start, 2.7 min to save the records at the end |
+
+At that speed the remaining 50,000 h need about 37 VM-hours, $14 to $15 at $0.38/h, plus about 50 GB of
+uploads. An earlier run of 128 recordings ended early because a claim lost eight races for the budget
+ledger in a row and read that as a refusal; the worker now keeps trying. Near-zero record uploads are
+still to be shown on a VM once updates are on.
 
 ## 6. Not done
 

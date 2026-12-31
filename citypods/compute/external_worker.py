@@ -1348,10 +1348,8 @@ class ExternalTranscribeWorker:
                 if (
                     cap <= 0
                     or max_inflight <= 0
-                    or not reserve_if_available(
-                        self.storage,
+                    or not self._reserve_budget(
                         claim_owner,
-                        self.config.backend,
                         est=estimate,
                         cap=cap,
                         max_inflight=max_inflight,
@@ -2061,6 +2059,9 @@ class ExternalTranscribeWorker:
         # worker's budget reservation, and a `done` lease is invisible to it. Ordering is
         # records → budget → lease (see ``_settle_claims_done``).
         self._pending_lease_settles.extend(flushed)
+
+    def _reserve_budget(self, owner: str, **request: Any) -> bool:
+        return reserve_if_available(self.storage, owner, self.config.backend, **request)
 
     def _settle_reservations(self, settlements: list[dict[str, Any]]) -> None:
         for row in settlements:

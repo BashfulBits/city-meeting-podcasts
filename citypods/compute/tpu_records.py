@@ -26,7 +26,7 @@ from multiprocessing import get_context
 from pathlib import Path
 from typing import Any
 
-from citypods.compute import record_commit
+from citypods.compute import record_commit, tpu_runs
 from citypods.compute.budget import settle_reservations
 from citypods.compute.external_worker import CompletedClaim
 from citypods.models import City, Episode
@@ -43,6 +43,7 @@ COMMIT_SECONDS = 20 * 60.0
 WHOLE_FILE_COMMIT_RECORDS = 1024
 WHOLE_FILE_COMMIT_SECONDS = 3 * 3600.0
 _SETTLE_THREADS = 16
+_RESERVE_ATTEMPTS = 60
 DEADLINE_ENV = "CITYPODS_TPU_DEADLINE"
 DEADLINE_MARGIN = timedelta(minutes=10)
 # Below this the records are parsed in this process: starting another one would take longer.
@@ -344,9 +345,31 @@ class BackgroundRecords:
                 print(f"[{self.config.backend}-worker] budget settle failed: {exc}", flush=True)
                 self._unsettled_leases.extend(leases)
                 return
+            self._report_charged(sum(row["actual"] for row in settlements))
             self._release_leases(leases)
 
         self._submit_background(settle)
+
+    def _reserve_budget(self, owner: str, **request: Any) -> bool:
+        # A refusal ends the run. Running out of attempts reads as one too, and eight are too few
+        # while another VM settles a hundred claims one at a time. The chip has work meanwhile.
+        return super()._reserve_budget(owner, max_attempts=_RESERVE_ATTEMPTS, **request)
+
+    def _report_charged(self, dollars: float) -> None:
+        """Tell the dispatcher's run log what the ledger now holds for this run, so that a
+        preempted VM's hours are not counted twice."""
+        run_id = os.environ.get("CITYPODS_TPU_RUN_ID")
+        if not run_id:
+            return
+
+        def add(rows: dict[str, tpu_runs.TpuRun]) -> None:
+            if run_id in rows:
+                rows[run_id].running_dollars += dollars
+
+        try:
+            tpu_runs.mutate_runs(self.storage, add, now=datetime.now(UTC))
+        except Exception as exc:  # noqa: BLE001 - an accounting detail must not stop the worker
+            print(f"[{self.config.backend}-worker] run log update failed: {exc}", flush=True)
 
     def _settle_reservations(self, settlements: list[dict[str, Any]]) -> None:
         settle_reservations(self.storage, self.config.backend, settlements)

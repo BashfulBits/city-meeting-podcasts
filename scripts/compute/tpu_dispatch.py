@@ -34,13 +34,16 @@ from scripts.compute import gcp_tpu
 
 VM_NAME = "citypods-auto-v5e"
 # Claims are leased and record commits merge, so workers can run side by side. Two is what the
-# remaining transcripts need before the credit expires.
-VM_NAMES = (VM_NAME, f"{VM_NAME}-2")
-MAX_VMS = len(VM_NAMES)
+# remaining transcripts need before the credit expires. Transcription comes first: it is offered
+# capacity and budget before diarization in every tick.
+VM_CLASSES = {
+    VM_NAME: "transcript-asr",
+    f"{VM_NAME}-2": "transcript-asr",
+    f"{VM_NAME}-diarize": "transcript-diarize",
+}
 OWNER_LABEL = "citypods-dispatch"
 OWNER_VALUE = "auto"
 RUN_LABEL = "citypods-run"
-WORK_CLASS = "transcript-asr"
 BOOT_SCRIPT = Path(__file__).with_name("tpu_vm_boot.sh")
 REPO_URL = "https://github.com/BashfulBits/city-meeting-podcasts"
 ENABLED_ENV = "TPU_DISPATCH_ENABLED"
@@ -180,12 +183,15 @@ def hold_reason(
     committed_dollars: float,
     cap_dollars: float,
     hourly_rate: float,
+    work_class: str = "transcript-asr",
 ) -> str | None:
-    """Why no VM may be created now, or ``None`` to create one."""
+    """Why no VM may be created now for *work_class*, or ``None`` to create one.
+
+    ``runs`` holds that class's rows only: one queue being empty says nothing about the other."""
     if not enabled:
         return f"{ENABLED_ENV} is not true"
     if not listed:
-        return f"{WORK_CLASS} is not listed under compute_backends.gcp-tpu.tasks"
+        return f"{work_class} is not listed under compute_backends.gcp-tpu.tasks"
     if now >= STOP_CREATING_AT:
         return f"past {STOP_CREATING_AT:%Y-%m-%d %H:%M} UTC, the last start before the credit ends"
     if cap_dollars - committed_dollars < MIN_VM_HOURS * hourly_rate:
@@ -251,6 +257,7 @@ def create_vm(
     now: datetime,
     budget_hours: float,
     name: str = VM_NAME,
+    work_class: str = "transcript-asr",
     max_claims: int | None = None,
     max_iterations: int | None = None,
 ) -> str | None:
@@ -258,7 +265,9 @@ def create_vm(
     hours = min(VM_MAX_HOURS, budget_hours)
     deadline = min(now + timedelta(hours=hours), CAMPAIGN_END_AT)
     for index, zone in enumerate(zones):
-        run_id = f"auto-{now:%Y%m%dt%H%M%S}z-{index}"
+        # Each VM of a tick needs its own id: a zone's index alone repeats for the next VM.
+        slot = list(VM_CLASSES).index(name)
+        run_id = f"auto-{now:%Y%m%dt%H%M%S}z-{index}" + (f"-{slot}" if slot else "")
         env = {
             "CITYPODS_SHA": sha,
             "CITYPODS_REPO_URL": REPO_URL,
@@ -267,12 +276,21 @@ def create_vm(
             "CITYPODS_TPU_ZONE": zone,
             "CITYPODS_GCP_PROJECT": gcp_tpu.PROJECT,
             "CITYPODS_TPU_DEADLINE": deadline.isoformat(),
+            "CITYPODS_WORKER_WORK_CLASS": work_class,
         }
         if max_claims:
             env["CITYPODS_WORKER_MAX_CLAIMS"] = str(max_claims)
         if max_iterations:
             env["CITYPODS_TPU_MAX_ITERATIONS"] = str(max_iterations)
-        row = TpuRun(run_id, name, zone, sha, now.isoformat(), deadline=deadline.isoformat())
+        row = TpuRun(
+            run_id,
+            name,
+            zone,
+            sha,
+            now.isoformat(),
+            deadline=deadline.isoformat(),
+            work_class=work_class,
+        )
         # Recorded before the VM exists, so no VM can run unrecorded.
         tpu_runs.mutate_runs(storage, lambda rows, row=row: rows.update({row.run_id: row}), now=now)
         attempted = time.monotonic()
@@ -353,9 +371,54 @@ def tick(
     runs, dropped = tpu_runs.load_runs(storage)
     for vm in live:
         print(f"[tpu-dispatch] {vm.name} in {vm.zone} is {vm.state}")
-    if len(live) >= MAX_VMS:
-        return 0
-    name = next(n for n in VM_NAMES if n not in {vm.name for vm in live})
+    held: set[str] = set()
+    for name, work_class in VM_CLASSES.items():
+        # One new VM per class and tick, so a broken boot is seen before it is repeated.
+        if name in {vm.name for vm in live} or work_class in held:
+            continue
+        held.add(work_class)
+        runs, dropped = tpu_runs.load_runs(storage)
+        _maybe_create(
+            storage,
+            site_config,
+            runs,
+            dropped,
+            name=name,
+            work_class=work_class,
+            now=now,
+            sha=sha,
+            enabled=enabled,
+            zones=zones,
+            max_claims=max_claims,
+            max_iterations=max_iterations,
+            dry_run=dry_run,
+        )
+    runs, _dropped = tpu_runs.load_runs(storage)
+    # A red run is how a broken dispatcher gets noticed.
+    failing = any(is_failing(_of_class(runs, name)) for name in held)
+    return 1 if enabled and failing else 0
+
+
+def _of_class(runs: dict[str, TpuRun], work_class: str) -> dict[str, TpuRun]:
+    return {run_id: run for run_id, run in runs.items() if run.work_class == work_class}
+
+
+def _maybe_create(
+    storage,
+    site_config: dict,
+    runs: dict[str, TpuRun],
+    dropped: tpu_runs.Dropped,
+    *,
+    name: str,
+    work_class: str,
+    now: datetime,
+    sha: str,
+    enabled: bool,
+    zones: tuple[str, ...],
+    max_claims: int | None,
+    max_iterations: int | None,
+    dry_run: bool,
+) -> None:
     policy = backend_policy(site_config, "gcp-tpu")
     budget, _etag = load_budget_cas(storage)
     ledger = budget.current_ledger("gcp-tpu", cycle=policy_cycle_key(policy.budget, now))
@@ -371,19 +434,19 @@ def tick(
     reason = hold_reason(
         now=now,
         enabled=enabled,
-        listed=WORK_CLASS in tasks,
-        runs=runs,
+        listed=work_class in tasks,
+        runs=_of_class(runs, work_class),
         committed_dollars=committed,
         cap_dollars=cap,
         hourly_rate=rate,
+        work_class=work_class,
     )
     if reason:
-        print(f"[tpu-dispatch] not creating a VM: {reason}")
-        # A red run is how a broken dispatcher gets noticed.
-        return 1 if enabled and is_failing(runs) else 0
+        print(f"[tpu-dispatch] not creating a {work_class} VM: {reason}")
+        return
     if dry_run:
-        print("[tpu-dispatch] dry run: would create a VM")
-        return 0
+        print(f"[tpu-dispatch] dry run: would create {name} for {work_class}")
+        return
     zone = create_vm(
         storage,
         zones=zones,
@@ -391,12 +454,12 @@ def tick(
         now=now,
         budget_hours=(cap - committed) / rate,
         name=name,
+        work_class=work_class,
         max_claims=max_claims,
         max_iterations=max_iterations,
     )
     if zone is None:
         print("[tpu-dispatch] no zone had capacity; the next tick tries again")
-    return 0
 
 
 def _head_sha() -> str:

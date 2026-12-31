@@ -49,6 +49,8 @@ class TpuRun:
     completed: int = 0
     failed: int = 0
     spend_dollars: float = 0.0  # what the workers charged the budget ledger
+    running_dollars: float = 0.0  # charged so far by the worker run still going
+    work_class: str = "transcript-asr"
 
     @property
     def open(self) -> bool:
@@ -61,6 +63,10 @@ class TpuRun:
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+    @property
+    def charged_dollars(self) -> float:
+        return self.spend_dollars + self.running_dollars
 
     def hours(self, now: datetime) -> float:
         start = datetime.fromisoformat(self.created_at)
@@ -97,7 +103,7 @@ def overhead_dollars(
     """What the VMs cost beyond what their workers charged the budget ledger: install, state
     restore, idle time and interrupted runs."""
     hours = dropped.hours + sum(run.hours(now) for run in runs.values())
-    charged = dropped.spend_dollars + sum(run.spend_dollars for run in runs.values())
+    charged = dropped.spend_dollars + sum(run.charged_dollars for run in runs.values())
     return max(0.0, hours * hourly_rate - charged)
 
 
@@ -140,7 +146,7 @@ def mutate_runs(
         ordered = sorted(runs.values(), key=lambda r: (r.created_at, r.run_id))
         excess = ordered[: max(0, len(ordered) - MAX_ROWS)]
         dropped.hours += sum(run.hours(now) for run in excess)
-        dropped.spend_dollars += sum(run.spend_dollars for run in excess)
+        dropped.spend_dollars += sum(run.charged_dollars for run in excess)
         kept = {run.run_id: run for run in ordered[len(excess) :]}
         body = (
             json.dumps(
