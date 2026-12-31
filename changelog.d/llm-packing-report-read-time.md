@@ -1,1 +1,2 @@
-- Fix the daily LLM token-budget report being cancelled at its time limit: the packet record is now read ten objects at a time instead of one.
+- **The daily token-budget report finishes again.** It was cancelled at its time limit, so it now
+  reads the packet record ten objects at a time and may run for 20 minutes.
