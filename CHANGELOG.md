@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **TPU budget report.** `scripts.compute.tpu_budget_report` prints what the TPU campaign has spent,
+  the estimated Google credit left, the work left and what finishing it would cost.
+
 - **A new meeting whose video was not ready is checked again the next day.** A `missing` or
   `invalid` meeting under 14 days old used to wait 30 days for its next check.
 
