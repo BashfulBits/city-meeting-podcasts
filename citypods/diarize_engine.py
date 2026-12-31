@@ -16,6 +16,7 @@ Pure functions, no storage and no model: storage keys are returned for the calle
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 from dataclasses import dataclass, field
@@ -30,6 +31,7 @@ from citypods.diarize_cpu import (
 from citypods.diarize_sidecar import attach_transcript, embedding_version
 
 ENGINE_ARTIFACT_SCHEMA = 1
+_PACKED_EMBEDDING = "embedding_f32"
 
 
 def engine_recipe(
@@ -113,6 +115,38 @@ def build_engine_artifact(
     }
 
 
+def pack_embeddings(artifact: dict[str, Any]) -> dict[str, Any]:
+    """The artifact with each turn's voiceprint as base64 float32, a quarter of the JSON numbers.
+
+    A voiceprint float32 cannot hold exactly stays a list, so packing never changes a value. The
+    schema number stays: it is part of the spec hash, and a new one would recompute everything.
+    """
+    import numpy as np
+
+    turns = []
+    for turn in artifact["turns"]:
+        values = turn.get("embedding")
+        if isinstance(values, list) and values:
+            exact = np.asarray(values, dtype=np.float64)
+            packed = exact.astype("<f4")
+            if np.array_equal(packed.astype(np.float64), exact):
+                turn = {k: v for k, v in turn.items() if k != "embedding"}
+                turn[_PACKED_EMBEDDING] = base64.b64encode(packed.tobytes()).decode()
+        turns.append(turn)
+    return {**artifact, "turns": turns}
+
+
+def _unpack_embedding(turn: dict[str, Any]) -> dict[str, Any]:
+    if _PACKED_EMBEDDING not in turn:
+        return turn
+    import numpy as np
+
+    turn = dict(turn)
+    data = base64.b64decode(turn.pop(_PACKED_EMBEDDING), validate=True)
+    turn["embedding"] = np.frombuffer(data, dtype="<f4").astype(np.float64).tolist()
+    return turn
+
+
 def parse_engine_artifact(data: bytes | str | dict[str, Any]) -> EngineArtifact:
     """Validate and load an engine artifact; raises ValueError on anything unusable."""
     obj = data if isinstance(data, dict) else json.loads(data)
@@ -130,6 +164,7 @@ def parse_engine_artifact(data: bytes | str | dict[str, Any]) -> EngineArtifact:
         )
         if not ok or t["end"] < t["start"] or "cluster" not in t:
             raise ValueError(f"engine artifact turn {i} is malformed")
+    turns = [_unpack_embedding(t) for t in turns]
     recipe = obj.get("recipe")
     if not isinstance(recipe, dict) or "engine" not in recipe:
         raise ValueError("engine artifact has no recipe")

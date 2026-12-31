@@ -8,6 +8,7 @@ loaded once per process and injected so the rest is testable without JAX.  The d
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -163,6 +164,13 @@ class TpuAsrEngine:
         self._prepare = prepare
         self._whisper: Any = None
         self._key: tuple[str, int] | None = None
+        self._lock = threading.Lock()
+
+    def warm(self, cities: Sequence[Any]) -> None:
+        """Load the model ahead of the first recording, if every source uses the same one."""
+        pairs = {(c.asr_model, int(c.asr_beam_size)) for c in cities}
+        if len(pairs) == 1 and next(iter(pairs))[0] in SUPPORTED_MODELS:
+            self._model(*pairs.pop())
 
     def prepare(self, audio_path: Path) -> PreparedAudio:
         return self._prepare(audio_path)
@@ -171,10 +179,11 @@ class TpuAsrEngine:
         if model not in SUPPORTED_MODELS:
             raise ValueError(f"the TPU engine supports {sorted(SUPPORTED_MODELS)}, not {model!r}")
         key = (model, int(beam_size))
-        if self._whisper is None:
-            self._whisper = self._load(model=model, beam_size=key[1])
-            self._key = key
-        elif key != self._key:
+        with self._lock:  # ``warm`` may still be loading it
+            if self._whisper is None:
+                self._whisper = self._load(model=model, beam_size=key[1])
+                self._key = key
+        if key != self._key:
             raise ValueError(f"loaded for {self._key}, asked for {key}")
         return self._whisper
 

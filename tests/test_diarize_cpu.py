@@ -617,3 +617,24 @@ def test_recluster_cli_same_threshold_changes_nothing(tmp_path) -> None:
         (t["start"], t["end"], t["cluster"]) for t in published
     ]
     assert all("needs_embedding" not in t for t in new.turns)
+
+
+def test_packed_embeddings_are_exact_and_old_artifacts_still_read():
+    from citypods.diarize_engine import (
+        build_engine_artifact,
+        pack_embeddings,
+        parse_engine_artifact,
+    )
+
+    recipe = {"engine": "e", "model": "m", "embedding_version": "v"}
+    exact = np.random.default_rng(0).normal(size=192).astype(np.float32).tolist()
+    turns = [
+        {"start": 0.0, "end": 1.0, "cluster": 0, "embedding": exact},
+        {"start": 1.0, "end": 2.0, "cluster": 0, "embedding": [0.1, 0.2]},  # not float32
+        {"start": 2.0, "end": 3.0, "cluster": 0},
+    ]
+    old = build_engine_artifact(turns, recipe=recipe)
+    new = json.loads(json.dumps(pack_embeddings(old)))
+    assert "embedding" not in new["turns"][0] and "embedding" in new["turns"][1]
+    assert len(json.dumps(new)) < len(json.dumps(old)) / 2
+    assert parse_engine_artifact(new).turns == parse_engine_artifact(old).turns == turns

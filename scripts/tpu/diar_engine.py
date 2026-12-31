@@ -7,6 +7,7 @@ the worker then reuses them for every claimed recording.
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 
@@ -15,10 +16,22 @@ class TpuEngine:
 
     def __init__(self, *, threshold: float | None = None) -> None:
         self._d = None
+        self._embedding_model = None
         self._threshold = threshold
+        self._lock = threading.Lock()
+
+    def warm(self, cities=()) -> None:
+        """Load and compile ahead of the first recording."""
+        from citypods.stages import DEFAULT_EMBEDDING_MODEL
+
+        self._diarizer(DEFAULT_EMBEDDING_MODEL)
 
     def _diarizer(self, embedding_model: str):
-        if self._d is None:
+        with self._lock:  # ``warm`` may still be loading it
+            return self._load(embedding_model)
+
+    def _load(self, embedding_model: str):
+        if self._d is None or self._embedding_model != embedding_model:
             from diar_tpu import TpuDiarizer
 
             from citypods.diarize import (
@@ -39,6 +52,7 @@ class TpuEngine:
                 host_gather=True,
             )
             self._d.warmup()
+            self._embedding_model = embedding_model
         return self._d
 
     def prepare(self, audio_path: Path):

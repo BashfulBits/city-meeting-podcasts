@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -14,6 +15,7 @@ from citypods.compute.external_worker import ExternalWorkerConfig
 from citypods.diarize_engine import engine_done
 from citypods.models import Episode
 from citypods.ops.workqueue import BUCKET_FEED_VISIBLE, WorkItem
+from citypods.records import protected_blocks_for_lane
 from citypods.stages import DIARIZE_PIPELINE_VERSION
 from citypods.storage import LocalStorage
 
@@ -86,11 +88,11 @@ def _setup(tmp_path, monkeypatch, engine):
     monkeypatch.setattr(ew, "save_records", lambda *a, **k: None)
     pushes: list = []
 
-    def _push(storage, state_dir, sources, *, protected_blocks, lane=None, owned_uids, **kw):
-        pushes.append({"lane": lane, "protected": protected_blocks, "owned": owned_uids})
-        return len(sources)
+    def _launch(batch):
+        pushes.append({"lane": worker._record_lane, "records": batch})
+        return SimpleNamespace(done=lambda: True, result=lambda: True)
 
-    monkeypatch.setattr(ew, "push_records_merged", _push)
+    monkeypatch.setattr(worker, "_launch_commit", _launch)
     return worker, ep, records, pushes, private
 
 
@@ -107,7 +109,8 @@ def test_fresh_diarization_uploads_privately_and_commits_the_record(tmp_path, mo
     assert private.exists(block["key"]) and private.exists(block["sidecar"])
     assert engine_done(records["u1"], DIARIZE_PIPELINE_VERSION)
     assert [p["lane"] for p in pushes] == ["diarize-engine"]
-    assert "diarization" not in pushes[0]["protected"]  # the lane owns it
+    assert pushes[0]["records"] == {"src": {"u1": records["u1"]}}
+    assert "diarization" not in protected_blocks_for_lane("diarize-engine")  # the lane owns it
 
 
 def test_existing_artifact_is_adopted_without_running_the_engine(tmp_path, monkeypatch):
@@ -523,13 +526,14 @@ def test_async_upload_queues_the_record_only_after_the_upload_lands(tmp_path, mo
     worker.close()
 
 
-def test_overlap_runs_begin_on_the_caller_and_finish_in_the_background(tmp_path, monkeypatch):
+def test_overlap_runs_the_chip_and_host_phases_off_the_claim_thread(tmp_path, monkeypatch):
     monkeypatch.setenv("CITYPODS_DIARIZE_OVERLAP_CLUSTER", "1")
+    monkeypatch.setenv("CITYPODS_DIARIZE_ASYNC_UPLOAD", "1")
     engine = _SplitEngine()
     worker, items, _fetched = _prefetch_setup(tmp_path, monkeypatch, engine, ["u1"], depth=0)
     worker._run_item(items[0], ew.ResourceTracker())
     worker._drain_deferred(block=True)
-    assert engine.phases == [("begin", True), ("finish", False)]
+    assert engine.phases == [("begin", False), ("finish", False)]
     block = worker._pending_transcript_records["src"]["u1"]["diarization"]
     assert block["engine"] == "tpu-jax"
     worker.close()
@@ -657,11 +661,8 @@ def test_end_of_run_flush_waits_for_deferred_items(tmp_path, monkeypatch):
     worker, items, _fetched = _prefetch_setup(tmp_path, monkeypatch, engine, ["u1"], depth=0)
     worker._run_item(items[0], ew.ResourceTracker())
     seen = []
-    monkeypatch.setattr(
-        ew.ExternalTranscribeWorker,
-        "_flush_pending_transcripts",
-        lambda self, **k: seen.append(dict(self._pending_transcript_records)),
-    )
+    launch = worker._launch_commit
+    monkeypatch.setattr(worker, "_launch_commit", lambda batch: seen.append(batch) or launch(batch))
     worker._flush_pending_transcripts(raise_on_transient=False)  # no ref_uid: the end-of-run flush
     assert seen and "u1" in seen[0]["src"]
     worker.close()
@@ -707,4 +708,53 @@ def test_end_game_ordering_does_not_apply_while_more_work_remains(tmp_path, monk
     plan = worker._ordered(items)
     _wait_prefetch(worker)
     assert next(plan).episode_uid == "short"  # 3 items left > depth 2: plan order among the ready
+    worker.close()
+
+
+class _ChipEngine(_PreparingEngine):
+    """A split engine that records how many device phases ran at once."""
+
+    def __init__(self, fail_first=0) -> None:
+        super().__init__()
+        self.active = self.most = self.begun = 0
+        self.fail_first = fail_first
+
+    def begin(self, audio_path, *, model, embedding_model, prepared=None):
+        self.active += 1
+        self.begun += 1
+        self.most = max(self.most, self.active)
+        time.sleep(0.01)
+        self.active -= 1
+        if self.begun <= self.fail_first:
+            raise ValueError("device")
+        return prepared
+
+    def finish(self, state):
+        return EngineResult(turns=[dict(t) for t in _TURNS], sidecar=b"npz-bytes")
+
+
+def _overlapped(tmp_path, monkeypatch, engine, uids):
+    monkeypatch.setenv("CITYPODS_DIARIZE_OVERLAP_CLUSTER", "1")
+    monkeypatch.setenv("CITYPODS_DIARIZE_ASYNC_UPLOAD", "1")
+    worker, items, _fetched = _prefetch_setup(tmp_path, monkeypatch, engine, uids, depth=0)
+    for item in items:
+        worker._run_item(item, ew.ResourceTracker())
+    worker._drain_deferred(block=True)
+    return worker
+
+
+def test_one_recording_is_on_the_chip_at_a_time(tmp_path, monkeypatch):
+    engine = _ChipEngine()
+    worker = _overlapped(tmp_path, monkeypatch, engine, ["u1", "u2", "u3", "u4", "u5"])
+    assert (engine.begun, engine.most) == (5, 1)
+    assert worker.timings["chip_s"] >= 0.05 and len(worker._chip_gaps) == 4
+    assert len(worker._pending_transcript_records["src"]) == 5
+    worker.close()
+
+
+@pytest.mark.parametrize(("failures", "failed"), [(1, 0), (2, 1)])
+def test_a_failed_device_phase_is_tried_twice(tmp_path, monkeypatch, failures, failed):
+    worker = _overlapped(tmp_path, monkeypatch, _ChipEngine(fail_first=failures), ["u1"])
+    assert worker._deferred_failed == failed
+    assert bool(worker._pending_transcript_records) is not bool(failed)
     worker.close()

@@ -19,12 +19,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from citypods.compute import tpu_runs
+from citypods.statesync import record_updates_enabled
 from scripts.compute import gcp_tpu
 
 WORK_CLASS = "transcript-asr"
-# Items per worker run. Each run reloads the project state and the model, about a fifth of the time
-# at the backend's default of 32. Records are committed once per run.
-CLAIMS_PER_RUN = 128
+# Items per worker run. Each run restores the project state again, which takes minutes, but also
+# sees recordings published since the last one. With record update files (review/80) records are
+# committed during the run; without them only at its end, so the run is kept shorter.
+CLAIMS_PER_RUN = 512
+WHOLE_FILE_CLAIMS_PER_RUN = 128
+# A run needs this long to restore the state and be worth starting. The worker itself stops
+# claiming shortly before the deadline.
+MIN_RUN_SECONDS = 1800
 # Two runs in a row that claim work and finish none of it mean something is wrong with this VM.
 BARREN_LIMIT = 2
 # A refused first claim is not proof the budget is spent: the ledger write can also lose to another
@@ -49,7 +55,8 @@ def load_environment() -> None:
         os.environ[name] = done.stdout
     os.environ.update(gcp_tpu.WORKER_ENVS[WORK_CLASS])
     # A cap given to the dispatcher for a test run arrives in the environment and wins.
-    os.environ.setdefault("CITYPODS_WORKER_MAX_CLAIMS", str(CLAIMS_PER_RUN))
+    claims = CLAIMS_PER_RUN if record_updates_enabled() else WHOLE_FILE_CLAIMS_PER_RUN
+    os.environ.setdefault("CITYPODS_WORKER_MAX_CLAIMS", str(claims))
     home = Path.home()
     os.environ["PYTHONPATH"] = str(home / "wj")
     os.environ["JAX_COMPILATION_CACHE_DIR"] = str(home / "jaxcache")
@@ -118,19 +125,16 @@ def work(
     refused = 0
     crashed = 0
     iterations = 0
-    longest = 0.0
     reason, detail = tpu_runs.ERROR, ""
     try:
         while True:
             started = clock()
             remaining = (deadline - started).total_seconds()
-            # Do not start a run that the deadline would probably cut off.
-            if remaining <= longest:
+            if remaining <= MIN_RUN_SECONDS:
                 reason = tpu_runs.DEADLINE
                 break
             status, summary = run_once(remaining)
             iterations += 1
-            longest = max(longest, (clock() - started).total_seconds())
 
             def record(row: tpu_runs.TpuRun, summary: dict = summary) -> None:
                 row.iterations += 1

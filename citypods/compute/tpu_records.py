@@ -1,0 +1,361 @@
+"""Record handling for the TPU workers: nothing here may keep the chip waiting (review/80).
+
+A TPU worker works newest first across every city, and the record files total several GB. This mixin
+
+* builds the queue in a separate process and keeps only the queued records, as compact bytes
+  decoded one at a time, instead of parsing whole files for every recording;
+* commits finished records in batches from a separate process (:mod:`.record_commit`);
+* sends telemetry and settles the budget and the leases once per batch, in the background.
+
+Parsing in another process matters: ``json.loads`` of a large file holds Python's global lock for
+seconds, and the thread feeding the chip stops with everything else.
+
+A record not yet committed when a VM is preempted costs nothing but its lease: its artifacts are
+stored, so a later run adopts them.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from multiprocessing import get_context
+from pathlib import Path
+from typing import Any
+
+from citypods.compute import record_commit
+from citypods.compute.budget import settle_reservations
+from citypods.compute.external_worker import CompletedClaim
+from citypods.models import City, Episode
+from citypods.ops.workqueue import WorkItem, rebuild_manifest_from_state
+from citypods.records import episode_to_record, load_records
+from citypods.statesync import TransientStateSyncError, record_updates_enabled
+
+_RECORD_FILES = "sources/*/episodes.json"
+# With update files a commit uploads only the changed records, so it can run often.
+COMMIT_RECORDS = 256
+COMMIT_SECONDS = 20 * 60.0
+# Without them it uploads the whole file of every source it touches, and Google bills the upload.
+WHOLE_FILE_COMMIT_RECORDS = 128
+WHOLE_FILE_COMMIT_SECONDS = 3 * 3600.0
+_SETTLE_THREADS = 16
+DEADLINE_ENV = "CITYPODS_TPU_DEADLINE"
+DEADLINE_MARGIN = timedelta(minutes=10)
+# Below this the records are parsed in this process: starting another one would take longer.
+_SEPARATE_PROCESS_BYTES = 50 * 1024 * 1024
+
+
+def _pack(record: dict) -> bytes:
+    return json.dumps(record, separators=(",", ":")).encode()
+
+
+def read_queue(
+    cities: list[City], site_config: dict, state_dir: Path, work_class: str
+) -> tuple[list[WorkItem], dict[str, dict[str, bytes]]]:
+    """The manifest and the packed records of its *work_class* items. Runs in its own process."""
+    items = [
+        item
+        for item in rebuild_manifest_from_state(
+            cities, site_config=site_config, state_dir=state_dir
+        )
+        if item.work_class.startswith(work_class)
+    ]
+    wanted: dict[str, set[str]] = {}
+    for item in items:
+        wanted.setdefault(item.source_key, set()).add(item.episode_uid)
+    packed = {}
+    for source_key, uids in wanted.items():
+        records = load_records(state_dir, source_key)
+        packed[source_key] = {uid: _pack(rec) for uid, rec in records.items() if uid in uids}
+    return items, packed
+
+
+class PackedRecords:
+    """``{uid: record}`` of one source, held as JSON bytes and decoded when read."""
+
+    def __init__(self, packed: dict[str, bytes]):
+        self._packed = packed
+
+    def get(self, uid: str, default: Any = None) -> Any:
+        packed = self._packed.get(uid)
+        return default if packed is None else json.loads(packed)
+
+    def __getitem__(self, uid: str) -> dict:
+        return json.loads(self._packed[uid])
+
+    def __setitem__(self, uid: str, record: dict) -> None:
+        self._packed[uid] = _pack(record)
+
+    def __contains__(self, uid: str) -> bool:
+        return uid in self._packed
+
+    def __len__(self) -> int:
+        return len(self._packed)
+
+
+class BackgroundRecords:
+    """Mix in ahead of ``ExternalTranscribeWorker``."""
+
+    def _init_records(self) -> None:
+        self._packed: dict[str, PackedRecords] = {}
+        self._packed_lock = threading.Lock()
+        self._items: list[WorkItem] | None = None
+        self._recorded: set[tuple[str, str]] = set()  # finished here, whatever the files say
+        self._commit: tuple[record_commit.Commit, dict[str, dict]] | None = None
+        self._telemetry: list[dict[str, Any]] = []
+        self._claims: dict[tuple[str, str], CompletedClaim] = {}
+        self._rates: dict[str, float] = {}
+        self._run_started = time.monotonic()
+        self._claim_seconds = 0.0
+        self._unsettled_leases: list[tuple[str, str]] = []  # the background thread's to add to
+        self._background: ThreadPoolExecutor | None = None
+        self.timings["commit_wait_s"] = 0.0
+
+    # --- reading -----------------------------------------------------------------------------
+
+    def _manifest(self) -> list[WorkItem]:
+        # The restored files do not change during a run, so one reading serves every pass.
+        if self._items is None:
+            size = sum(p.stat().st_size for p in Path(self.state_dir).glob(_RECORD_FILES))
+            if size < _SEPARATE_PROCESS_BYTES:
+                self._items = super()._manifest()
+            else:
+                started = time.monotonic()
+                with ProcessPoolExecutor(1, mp_context=get_context("spawn")) as pool:
+                    self._items, packed = pool.submit(
+                        read_queue,
+                        list(self.cities),
+                        self.site_config,
+                        Path(self.state_dir),
+                        self.config.work_class,
+                    ).result()
+                self._packed = {sk: PackedRecords(uids) for sk, uids in packed.items()}
+                print(
+                    f"[{self.config.backend}-worker] queue items={len(self._items)} "
+                    f"read_s={time.monotonic() - started:.1f}",
+                    flush=True,
+                )
+        return [
+            item
+            for item in self._items
+            if (item.source_key, item.episode_uid) not in self._recorded
+        ]
+
+    def _load_source_records(self, source_key: str) -> PackedRecords:
+        with self._packed_lock:
+            packed = self._packed.get(source_key)
+            if packed is None:
+                records = load_records(self.state_dir, source_key)
+                packed = PackedRecords({uid: _pack(rec) for uid, rec in records.items()})
+                self._packed[source_key] = packed
+            return packed
+
+    def _selection_episode_for(self, item: WorkItem) -> tuple[City, Episode]:
+        city, ep, _records = self._episode_for(item)
+        return city, ep
+
+    def _prefetch_stopped(self) -> bool:
+        """Stop claiming in time to commit everything before the VM is deleted."""
+        deadline = os.environ.get(DEADLINE_ENV)
+        near = bool(deadline) and (
+            datetime.now(UTC) >= datetime.fromisoformat(deadline) - DEADLINE_MARGIN
+        )
+        return near or super()._prefetch_stopped()
+
+    # --- committing --------------------------------------------------------------------------
+
+    def _queue_transcript_record(
+        self, item: WorkItem, ep: Episode, records: Any, *, ref_uid: str
+    ) -> None:
+        del ref_uid
+        record = episode_to_record(ep)
+        records[item.episode_uid] = record
+        self._pending_transcript_records.setdefault(item.source_key, {})[item.episode_uid] = record
+        self._recorded.add((item.source_key, item.episode_uid))
+        if self._pending_transcript_since is None:
+            self._pending_transcript_since = time.monotonic()
+        self._commit_if_due()
+
+    def _push_owned_transcript_record(
+        self, item: WorkItem, ep: Episode, records: Any, *, ref_uid: str
+    ) -> None:
+        # A quarantine or a retry delay: it joins the batch instead of rewriting the file alone.
+        self._queue_transcript_record(item, ep, records, ref_uid=ref_uid)
+
+    def _commit_if_due(self) -> None:
+        if self._commit is not None:
+            if not self._commit[0].done():
+                return  # keep collecting; the next batch is simply larger
+            if self._finish_commit():
+                self._settle_committed()
+        count = sum(len(uids) for uids in self._pending_transcript_records.values())
+        since = self._pending_transcript_since
+        max_records, max_seconds = (
+            (COMMIT_RECORDS, COMMIT_SECONDS)
+            if record_updates_enabled()
+            else (WHOLE_FILE_COMMIT_RECORDS, WHOLE_FILE_COMMIT_SECONDS)
+        )
+        if count >= max_records or (
+            count and since is not None and time.monotonic() - since >= max_seconds
+        ):
+            self._start_commit()
+
+    def _start_commit(self) -> None:
+        batch, self._pending_transcript_records = self._pending_transcript_records, {}
+        self._pending_transcript_since = None
+        self._send_telemetry()
+        self._commit = (self._launch_commit(batch), batch)
+
+    def _launch_commit(self, batch: dict[str, dict]) -> record_commit.Commit:
+        return record_commit.start(
+            batch,
+            lane=self._record_lane,
+            base_cache_dir=Path(self.state_dir),
+            site_config=self.site_config,
+        )
+
+    def _finish_commit(self) -> bool:
+        """Collect the running commit. Records of a failed one go back into the batch."""
+        assert self._commit is not None
+        (commit, batch), self._commit = self._commit, None
+        ok = commit.result()
+        if ok:
+            self._pending_lease_settles.extend(
+                (sk, uid) for sk, uids in batch.items() for uid in uids
+            )
+        else:
+            for source_key, uids in batch.items():
+                held = self._pending_transcript_records.setdefault(source_key, {})
+                for uid, record in uids.items():
+                    held.setdefault(uid, record)
+            self._pending_transcript_since = time.monotonic()
+        count = sum(len(uids) for uids in batch.values())
+        print(
+            f"[{self.config.backend}-worker] record-commit sources={len(batch)} records={count} "
+            f"ok={ok}",
+            flush=True,
+        )
+        return ok
+
+    def _flush_pending_transcripts(
+        self, *, ref_uid: str | None = None, raise_on_transient: bool = True
+    ) -> None:
+        """End of the run: wait for the running commit, then store everything left."""
+        started = time.monotonic()
+        if self._commit is not None:
+            self._finish_commit()
+        ok = True
+        if self._pending_transcript_records:
+            self._start_commit()
+            ok = self._finish_commit()
+        self._send_telemetry()
+        background, self._background = self._background, None
+        if background is not None:
+            background.shutdown(wait=True)
+        self.timings["commit_wait_s"] += time.monotonic() - started
+        if not ok and raise_on_transient:
+            where = f" for {ref_uid}" if ref_uid else ""
+            raise TransientStateSyncError(f"failed to commit batched records{where}")
+
+    def _runtime_seconds_per_audio_second(
+        self, item: WorkItem, metadata: dict[str, Any] | None = None
+    ) -> float:
+        """The learned rate, read once per run: the shared worker reads the ledger several times
+        per recording for it."""
+        key = self._runtime_estimate_key(item, metadata)
+        if key not in self._rates:
+            self._rates[key] = super()._runtime_seconds_per_audio_second(item, metadata)
+        return self._rates[key]
+
+    # --- telemetry and settlement ------------------------------------------------------------
+
+    def _persist_telemetry(self, sample: dict[str, Any]) -> bool:
+        self._telemetry.append(sample)
+        return True
+
+    def _send_telemetry(self) -> None:
+        from citypods.compute.worker_telemetry import append_worker_telemetry
+
+        samples, self._telemetry = self._telemetry, []
+        if not samples:
+            return
+
+        def send() -> None:
+            try:
+                append_worker_telemetry(self.storage, *samples)
+            except Exception as exc:  # noqa: BLE001 - telemetry must not break completed work
+                print(f"[external-worker] telemetry warning: {exc}", flush=True)
+
+        self._submit_background(send)
+
+    def _submit_background(self, job) -> None:
+        if self._background is None:
+            self._background = ThreadPoolExecutor(1, thread_name_prefix="citypods-settle")
+        self._background.submit(job)
+
+    def _after_claim(self, claim: CompletedClaim) -> None:
+        super()._after_claim(claim)
+        self._claims[(claim.item.source_key, claim.item.episode_uid)] = claim
+        self._claim_seconds += claim.actual_runtime_seconds
+
+    def _set_claim_seconds(self, item: WorkItem, seconds: float) -> None:
+        """Correct the time of a claim whose work ran after the claim loop let go of it."""
+        claim = self._claims.get((item.source_key, item.episode_uid))
+        if claim is not None:
+            self._claim_seconds += seconds - claim.actual_runtime_seconds
+            claim.actual_runtime_seconds = seconds
+
+    def _settle_committed(self) -> None:
+        """Settle the budget, then the leases, of the records just committed.
+
+        Waiting for the end of the run, as the shared worker does, would hold every reservation of
+        a run of hours, and lose its spending from the ledger when the VM is preempted. ``run``
+        settles every claim again at the end, which does nothing for the ones settled here."""
+        leases, self._pending_lease_settles = self._pending_lease_settles, []
+        policy = self._budget_policy()
+        spent = (time.monotonic() - self._run_started) * self._estimated_dollars_per_runtime_second(
+            policy
+        )
+        settlements = []
+        for key in leases:
+            claim = self._claims.pop(key, None)
+            if claim is None:
+                continue
+            settlements.append(
+                {
+                    "owner": claim.owner,
+                    "actual": spent * claim.actual_runtime_seconds / max(self._claim_seconds, 1e-9),
+                    "cycle": self._budget_cycle_key(policy),
+                    "estimate_key": self._runtime_estimate_key(claim.item, claim.metadata),
+                    "audio_seconds": self._audio_seconds(claim.item, claim.metadata),
+                    "actual_runtime_seconds": claim.actual_runtime_seconds,
+                    "estimated_runtime_seconds": claim.estimated_runtime_seconds,
+                }
+            )
+
+        def settle() -> None:
+            try:
+                settle_reservations(self.storage, self.config.backend, settlements)
+            except Exception as exc:  # noqa: BLE001 - the end of the run settles these again
+                print(f"[{self.config.backend}-worker] budget settle failed: {exc}", flush=True)
+                self._unsettled_leases.extend(leases)
+                return
+            self._release_leases(leases)
+
+        self._submit_background(settle)
+
+    def _settle_reservations(self, settlements: list[dict[str, Any]]) -> None:
+        settle_reservations(self.storage, self.config.backend, settlements)
+
+    def _settle_claims_done(self) -> None:
+        # The background thread has ended by now (``_flush_pending_transcripts``).
+        pending = self._pending_lease_settles + self._unsettled_leases
+        self._pending_lease_settles, self._unsettled_leases = [], []
+        self._release_leases(pending)
+
+    def _release_leases(self, pairs: list[tuple[str, str]]) -> None:
+        with ThreadPoolExecutor(_SETTLE_THREADS) as pool:
+            list(pool.map(lambda pair: self._settle_claim_lease(*pair), pairs))

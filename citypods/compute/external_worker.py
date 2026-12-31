@@ -1035,6 +1035,7 @@ class ExternalTranscribeWorker:
                         for claim in settled_claims
                         if claim.actual_runtime_seconds > 0
                     )
+                    settlements: list[dict[str, Any]] = []
                     for claim in settled_claims:
                         actual_dollars = None
                         if (
@@ -1050,17 +1051,20 @@ class ExternalTranscribeWorker:
                                 claim.actual_runtime_seconds
                                 * self._estimated_dollars_per_runtime_second()
                             )
-                        settle_reservation(
-                            self.storage,
-                            claim.owner,
-                            self.config.backend,
-                            actual=actual_dollars,
-                            cycle=summary.budget_cycle_key,
-                            estimate_key=self._runtime_estimate_key(claim.item, claim.metadata),
-                            audio_seconds=self._audio_seconds(claim.item, claim.metadata),
-                            actual_runtime_seconds=claim.actual_runtime_seconds,
-                            estimated_runtime_seconds=claim.estimated_runtime_seconds,
+                        settlements.append(
+                            {
+                                "owner": claim.owner,
+                                "actual": actual_dollars,
+                                "cycle": summary.budget_cycle_key,
+                                "estimate_key": self._runtime_estimate_key(
+                                    claim.item, claim.metadata
+                                ),
+                                "audio_seconds": self._audio_seconds(claim.item, claim.metadata),
+                                "actual_runtime_seconds": claim.actual_runtime_seconds,
+                                "estimated_runtime_seconds": claim.estimated_runtime_seconds,
+                            }
                         )
+                    self._settle_reservations(settlements)
                     summary.actual_spend_dollars = actual_spend_dollars
                     summary.actual_runtime_seconds = actual_runtime_seconds
                     summary.spend_source = spend_source
@@ -2058,6 +2062,11 @@ class ExternalTranscribeWorker:
         # records → budget → lease (see ``_settle_claims_done``).
         self._pending_lease_settles.extend(flushed)
 
+    def _settle_reservations(self, settlements: list[dict[str, Any]]) -> None:
+        for row in settlements:
+            row = dict(row)
+            settle_reservation(self.storage, row.pop("owner"), self.config.backend, **row)
+
     def _settle_claims_done(self) -> None:
         """Settle every claim whose record push landed — only once the budget has been settled.
 
@@ -2506,6 +2515,9 @@ class ExternalTranscribeWorker:
             "word_logprob_p10": getattr(artifacts, "word_logprob_p10", None),
         }
 
+    def _persist_telemetry(self, sample: dict[str, Any]) -> bool:
+        return append_worker_telemetry(self.storage, sample)
+
     def _append_telemetry_sample(
         self,
         *,
@@ -2546,7 +2558,7 @@ class ExternalTranscribeWorker:
             "gpu_vram_total_bytes": tracker.gpu_vram_total_bytes,
         }
         try:
-            if not append_worker_telemetry(self.storage, sample):
+            if not self._persist_telemetry(sample):
                 print(
                     "[external-worker] telemetry not persisted "
                     "(non-CAS backend or CAS retries exhausted)",
@@ -2866,6 +2878,24 @@ class InternalTranscribeWorker(ExternalTranscribeWorker):
             )
 
 
+def _warm_in_background(engine: Any, cities: list[City], backend: str) -> None:
+    """Load and compile a model that takes minutes while the project state downloads."""
+    warm = getattr(engine, "warm", None)
+    if warm is None:
+        return
+
+    def run() -> None:
+        started = time.monotonic()
+        try:
+            warm(cities)
+        except Exception as exc:  # noqa: BLE001 - the first recording loads it and reports why
+            print(f"[{backend}-worker] warm-up failed: {exc}", flush=True)
+        else:
+            print(f"[{backend}-worker] warm_s={time.monotonic() - started:.1f}", flush=True)
+
+    threading.Thread(target=run, name="citypods-warm", daemon=True).start()
+
+
 def run_worker(
     *,
     backend: str,
@@ -2907,30 +2937,36 @@ def run_worker(
         raise ValueError(f"unknown CITYPODS_ASR_ENGINE {asr_engine!r}")
     cities = load_city_configs(config_dir, site_config.get("defaults", {}))
     state_dir = resolve_state_dir(site_config, output)
-    pull_state(storage, state_dir)
+    engine: Any = None
     if cfg.work_class == "transcript-diarize":
         from citypods.compute.diarize_worker import ExternalDiarizeWorker, engine_from_env
 
+        engine = engine_from_env()
+    elif asr_engine == "tpu-jax":
+        from citypods.compute.tpu_asr import TpuAsrEngine
+        from citypods.compute.tpu_asr_worker import ExternalTpuAsrWorker
+
+        engine = TpuAsrEngine()
+    _warm_in_background(engine, cities, backend)
+    pull_state(storage, state_dir)
+    if cfg.work_class == "transcript-diarize":
         worker: ExternalTranscribeWorker = ExternalDiarizeWorker(
             config=cfg,
             site_config=site_config,
             cities=cities,
             state_dir=state_dir,
             storage=storage,
-            engine=engine_from_env(),
+            engine=engine,
             private_storage=private_storage,
         )
     elif asr_engine == "tpu-jax":
-        from citypods.compute.tpu_asr import TpuAsrEngine
-        from citypods.compute.tpu_asr_worker import ExternalTpuAsrWorker
-
         worker = ExternalTpuAsrWorker(
             config=cfg,
             site_config=site_config,
             cities=cities,
             state_dir=state_dir,
             storage=storage,
-            engine=TpuAsrEngine(),
+            engine=engine,
         )
     else:
         worker = ExternalTranscribeWorker(

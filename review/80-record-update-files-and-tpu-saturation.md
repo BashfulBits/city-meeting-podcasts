@@ -1,0 +1,113 @@
+# review/80: Record update files, and a TPU worker that keeps the chip busy
+
+**Status:** built 2026-12-31, record updates switched **off** (`statesync.RECORD_UPDATES_ENABLED`).
+**Follows:** [review/72](72-tpu-whisper-spot-transcription-plan.md) §14 and §16,
+[review/18](18-work-distribution-and-sharding.md), [review/76](76-diarization-sidecar-and-recut.md).
+
+## 1. What was wrong
+
+Measured on 2026-12-30 and 31, from Google's TPU metrics, worker logs and B2 object versions.
+
+| Finding | Number |
+|---|---|
+| Record files (`state/sources/<source>/episodes.json`) | 49 files, 2.92 GB; the largest 440 MB |
+| Typical change in one save of a 172 MiB file | about 2 KiB |
+| Uploaded by all lanes as whole record files | about 358 GiB a day |
+| Sent by the two transcription VMs in 18 h | about 170 GiB, against 2.55 GiB of transcripts |
+| Google's price for it (Premium tier, to B2) | $0.12/GiB; the Bandwidth Alliance does not cover it |
+| Transcription chip fully idle for 60 s or more | 31-37% of 10 h |
+| Diarization worker, per recording | the 440 MB file parsed 1-3 times, about 14 s each |
+
+Two causes. A save rewrites a whole source to change a few KB. And the thread that feeds the chip
+also parses those files, claims, reserves budget and writes telemetry. `json.loads` of a large file
+holds Python's global lock for seconds, so moving it to another thread does not help.
+
+## 2. Record update files
+
+`citypods/record_updates.py`:
+
+    state/sources/<source>/episodes.json             the base, plain JSON as before
+    state/record-updates/<source>/<seq>.json.gz      changes made after it, applied in order
+
+* The current records are the base with every update after its `updates_through` applied.
+* A save still takes the source's record write lock, reads the current records, and merges with the
+  same lane rules (`records.merge_preserving_foreign`). Only the last step differs: it uploads the
+  difference between what it read and what it merged.
+* A writer stores a new base after 64 updates or 24 MB of them. Workers whose uploads are billed pass
+  `compact=False` and never do; the GitHub lanes compact as part of their normal saves.
+* An update already in the base is deleted after 2 h, for a reader that listed it earlier. The newest
+  one always stays, so numbers are never reused.
+* Downloaded bases are kept in the state directory (`.record-base/`, checked by digest), so a push
+  does not download again what the run restored.
+
+On the 440 MB file with five edited records: 439.8 MB uploaded and 879.5 MB downloaded before, 0.0002 MB
+and 0 after; 16.6 s before, 10.6 s after.
+
+### 2.1 Turning it on
+
+Older code neither reads updates nor keeps `updates_through`: it would miss changes, and its whole-file
+save would erase them. So:
+
+1. Merge with the switch off. A save still reads updates, and folds them into the base.
+2. Wait until no run of older code is left. GitHub lanes run for hours; TPU VMs stay on their commit
+   for up to 24 h.
+3. Set `RECORD_UPDATES_ENABLED = True` in a separate change.
+
+To go back, set it to `False`: the next save of each source writes a whole base that contains the
+updates. Do not revert to code from before step 1 until every source has been saved that way.
+
+## 3. The TPU worker
+
+`citypods/compute/tpu_records.py` (transcription and diarization), `diarize_worker.py`:
+
+| Work | Before | Now |
+|---|---|---|
+| Building the queue | parsed every source in the worker | in its own process, once per run; the worker keeps only the queued records, as bytes |
+| Saving records | in the worker, between recordings | `record_commit`, a separate process |
+| Saves | every 5 records (diarization), once per run (transcription) | 256 records or 20 min with updates; 128 or 3 h without |
+| Quarantine and retry delays | a whole-file save each | part of the batch |
+| Budget settlement and leases | one by one at the end of the run | per batch, one ledger write, in the background |
+| Telemetry | a write per recording | a write per batch |
+| Model load and compile | after the state restore | during it |
+| Claims, budget, storage checks (diarization) | between two recordings on the chip | while the chip works |
+| Run length (transcription VMs) | 128 recordings | 512 with updates; the worker stops itself 10 min before the VM's deadline |
+
+**Chip hand-over (diarization).** The claim loop hands each decoded recording to a pool of four
+threads. One lock lets a single recording's device phase run at a time; clustering, turn voiceprints
+and the upload follow on the same thread, outside the lock. A device phase that fails is tried twice.
+
+**Voiceprints.** The turns' voiceprints were most of a diarization upload, as JSON numbers. They are
+stored as base64 float32 (`embedding_f32`), about a quarter of the size and exact. The schema number
+is unchanged because it is part of the spec hash. Old artifacts still read.
+
+**Lost work.** A VM that dies loses no transcript or diarization: artifacts are uploaded at once, and
+the next run adopts those whose records were not committed.
+
+**Measuring it.** `host-wait` at the end of a run prints `chip_s`, `run_s`, `commit_wait_s` and, for
+diarization, `chip_idle_s` and `chip_idle_max_s` between device phases. `chip_s` counts the time a
+recording held the chip, not device utilization; use the TPU duty cycle metric for that.
+
+## 4. Upload price
+
+Google offers no free path to B2 from a VM. The Standard network tier gives 200 GiB a month free per
+billing account, then $0.085/GiB. TPU VMs take no tier option; the project default should apply, which
+the billing report has to confirm. If it does not, the fallback is a bucket in the VM's region and a
+GitHub job that copies to B2 (100 GB a month free from US regions).
+
+## 5. Acceptance: one diarization run
+
+One Spot VM, at most $2, on the source with the 440 MB file:
+
+* the chip is busy at least 85% of the time after warm-up, with no idle gap of 60 s or more;
+* turns match the earlier results for the same recordings;
+* record uploads are close to nothing.
+
+Results: not run yet.
+
+## 6. Not done
+
+* The transcription worker still claims and uploads between recordings, a few seconds each of about 45.
+  Measure `chip_s` against `run_s` before changing it.
+* Restoring a VM still downloads every source. It costs time, not money.
+* Splitting `episodes.json` itself (review/72 §16) would help every lane's parsing; updates only
+  remove the uploads.

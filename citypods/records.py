@@ -1068,8 +1068,9 @@ def _write_json_record_file(path: Path, state_dir: Path, payload: str) -> None:
                 return
         except OSError:
             pass
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(encoded)
+    from citypods.record_updates import replace_file
+
+    replace_file(path, encoded)
     try:
         from citypods.statesync import mark_state_dirty  # local import breaks the module cycle
 

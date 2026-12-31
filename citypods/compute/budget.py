@@ -602,6 +602,17 @@ def settle_reservation(
     )
 
 
+def settle_reservations(storage, backend: str, settlements: list[dict], **retry) -> Budget:
+    """:func:`settle_reservation` for many claims of one worker in a single ledger write."""
+
+    def settle(budget: Budget) -> None:
+        for row in settlements:
+            row = dict(row)
+            budget.settle(row.pop("owner"), backend, row.pop("actual"), **row)
+
+    return mutate_budget(storage, settle, **retry)
+
+
 def observe_runtime_estimate(
     storage,
     key: str,

@@ -37,9 +37,9 @@ from pathlib import Path
 from citypods import embedded_chapters as embedded
 from citypods.config import load_city_configs, load_site_config
 from citypods.feeds import build_rss, chapters_json
-from citypods.records import load_records, record_to_episode, records_path, source_key
+from citypods.records import load_records, record_to_episode, save_records, source_key
 from citypods.state import resolve_state_dir
-from citypods.statesync import STATE_PREFIX
+from citypods.statesync import fetch_remote_records
 from citypods.storage import make_storage
 
 
@@ -47,9 +47,8 @@ def pull_sources(storage, state_dir: Path, keys: list[str]) -> list[str]:
     """Download each source's episodes.json; return the keys that were found."""
     found = []
     for key in sorted(set(keys)):
-        if storage.get_file(
-            f"{STATE_PREFIX}/sources/{key}/episodes.json", records_path(state_dir, key)
-        ):
+        if records := fetch_remote_records(storage, key):
+            save_records(state_dir, key, records)
             found.append(key)
     return found
 
