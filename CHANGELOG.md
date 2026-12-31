@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **The daily token-budget report finishes again.** It was cancelled at its time limit, so it now
+  reads the packet record ten objects at a time and may run for 20 minutes.
+
 - **Older transcripts are no longer redone automatically.** The last Google credit is kept for new
   work; `asr_refresh_stale_transcripts: true` turns the redo back on.
 
