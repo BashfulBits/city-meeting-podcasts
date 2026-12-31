@@ -40,6 +40,8 @@ The canonical worker env vars parsed here are:
 
 from __future__ import annotations
 
+import ctypes
+import gc
 import json
 import os
 import sys
@@ -2879,6 +2881,16 @@ class InternalTranscribeWorker(ExternalTranscribeWorker):
             )
 
 
+def _release_memory() -> None:
+    """Give freed memory back to the system. Loading and compiling a model leaves several GB of
+    it: unreachable objects in cycles, and pages the C allocator keeps for later."""
+    gc.collect()
+    try:
+        ctypes.CDLL(None).malloc_trim(0)
+    except (AttributeError, OSError, TypeError):
+        pass  # not glibc
+
+
 def _warm_in_background(engine: Any, cities: list[City], backend: str) -> None:
     """Load and compile a model that takes minutes while the project state downloads."""
     warm = getattr(engine, "warm", None)
@@ -2893,6 +2905,7 @@ def _warm_in_background(engine: Any, cities: list[City], backend: str) -> None:
             print(f"[{backend}-worker] warm-up failed: {exc}", flush=True)
         else:
             print(f"[{backend}-worker] warm_s={time.monotonic() - started:.1f}", flush=True)
+        _release_memory()
 
     threading.Thread(target=run, name="citypods-warm", daemon=True).start()
 

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import sys
+import types
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -209,3 +211,25 @@ def test_worker_defers_a_model_it_does_not_have(tmp_path, monkeypatch):
     with pytest.raises(ClaimDeferred):
         worker._run_item(items[0], ResourceTracker())
     worker._close_prefetch()
+
+
+def test_loading_compiles_the_decoder_and_the_alignment(monkeypatch):
+    """Compiled at the first recording instead, the decoder ran a VM out of memory."""
+    calls = []
+
+    class Whisper:
+        def __init__(self, **options):
+            calls.append(("load", options["num_beams"]))
+
+        def decode(self, chunks):
+            calls.append(("decode", [len(c) for c in chunks]))
+
+        def warm_align(self):
+            calls.append(("align",))
+
+    module = types.ModuleType("whisper_tpu")
+    module.TpuWhisper = Whisper
+    monkeypatch.setitem(sys.modules, "whisper_tpu", module)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    tpu_asr._load_whisper(model="large-v3-turbo", beam_size=5)
+    assert calls == [("load", 5), ("decode", [480000]), ("align",)]

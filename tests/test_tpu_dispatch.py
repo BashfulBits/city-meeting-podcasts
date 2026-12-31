@@ -291,6 +291,31 @@ def test_worker_run_streams_output_and_returns_the_summary(monkeypatch, tmp_path
     assert "working" in capsys.readouterr().out
 
 
+def test_a_worker_about_to_exhaust_memory_is_stopped(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(tpu_vm_agent, "_state_dir", lambda: tmp_path / "state")
+    monkeypatch.setattr(tpu_vm_agent, "MEMORY_CHECK_SECONDS", 0.01)
+    left = iter([8 * 1024**3, None, 1024**3])
+    monkeypatch.setattr(tpu_vm_agent, "_available_memory", lambda: next(left))
+    real = subprocess.Popen
+    monkeypatch.setattr(
+        tpu_vm_agent.subprocess,
+        "Popen",
+        lambda args, **kwargs: real(
+            [sys.executable, "-c", "import time; time.sleep(60)"], **kwargs
+        ),
+    )
+    status, summary = tpu_vm_agent.run_worker_once(60)
+    assert status != 0 and summary == {}
+    assert "1.0 GiB of memory left" in capsys.readouterr().out
+
+
+def test_available_memory_is_read_from_meminfo(tmp_path):
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text("MemTotal: 49000000 kB\nMemAvailable:   2048 kB\n")
+    assert tpu_vm_agent._available_memory(str(meminfo)) == 2048 * 1024
+    assert tpu_vm_agent._available_memory(str(tmp_path / "missing")) is None
+
+
 def test_failed_listing_changes_nothing(monkeypatch):
     storage = _store(_row("r1"))
 

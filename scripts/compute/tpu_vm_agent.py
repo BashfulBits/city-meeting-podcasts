@@ -40,6 +40,10 @@ BUDGET_RETRY_SECONDS = 60
 # How long to wait after each failed worker run in a row before trying again. A storage outage of a
 # few minutes should not end the VM; one more failure after the last wait does.
 FAILURE_RETRY_SECONDS = (300, 600, 1200)
+# Stop the worker when the VM has less memory than this left. Without swap the VM would freeze
+# instead, for hours, billed until its deadline: the kernel's own killer comes too late.
+MIN_AVAILABLE_BYTES = 2 * 1024**3
+MEMORY_CHECK_SECONDS = 0.5
 
 
 def load_environment() -> None:
@@ -72,6 +76,27 @@ def _state_dir() -> Path:
     return resolve_state_dir(load_site_config("config/site_config.yml"), Path("docs"))
 
 
+def _available_memory(path: str = "/proc/meminfo") -> int | None:
+    try:
+        for line in Path(path).read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) * 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def _guard_memory(process: subprocess.Popen, done: threading.Event) -> None:
+    while not done.wait(MEMORY_CHECK_SECONDS):
+        left = _available_memory()
+        if left is not None and left < MIN_AVAILABLE_BYTES:
+            process.kill()
+            print(
+                f"[tpu-agent] {left / 1024**3:.1f} GiB of memory left: worker stopped", flush=True
+            )
+            return
+
+
 def run_worker_once(timeout_seconds: float) -> tuple[int, dict]:
     """One worker run in its own process. Returns its exit status and summary."""
     # A state directory left by the previous run can keep a file that has changed since: the
@@ -84,6 +109,8 @@ def run_worker_once(timeout_seconds: float) -> tuple[int, dict]:
     )
     timer = threading.Timer(timeout_seconds, process.kill)
     timer.start()
+    done = threading.Event()
+    threading.Thread(target=_guard_memory, args=(process, done), daemon=True).start()
     summary: dict = {}
     try:
         # Streamed, so the boot log already holds the progress if the run dies.
@@ -99,6 +126,7 @@ def run_worker_once(timeout_seconds: float) -> tuple[int, dict]:
         status = process.wait()
     finally:
         timer.cancel()
+        done.set()
     return status, summary
 
 
