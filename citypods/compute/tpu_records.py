@@ -38,8 +38,9 @@ _RECORD_FILES = "sources/*/episodes.json"
 # With update files a commit uploads only the changed records, so it can run often.
 COMMIT_RECORDS = 256
 COMMIT_SECONDS = 20 * 60.0
-# Without them it uploads the whole file of every source it touches, and Google bills the upload.
-WHOLE_FILE_COMMIT_RECORDS = 128
+# Without them it uploads the whole file of every source it touches, and Google bills the upload:
+# in practice once, at the end of the run.
+WHOLE_FILE_COMMIT_RECORDS = 1024
 WHOLE_FILE_COMMIT_SECONDS = 3 * 3600.0
 _SETTLE_THREADS = 16
 DEADLINE_ENV = "CITYPODS_TPU_DEADLINE"

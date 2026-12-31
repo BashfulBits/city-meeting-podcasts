@@ -64,7 +64,7 @@ updates. Do not revert to code from before step 1 until every source has been sa
 |---|---|---|
 | Building the queue | parsed every source in the worker | in its own process, once per run; the worker keeps only the queued records, as bytes |
 | Saving records | in the worker, between recordings | `record_commit`, a separate process |
-| Saves | every 5 records (diarization), once per run (transcription) | 256 records or 20 min with updates; 128 or 3 h without |
+| Saves | every 5 records (diarization), once per run (transcription) | 256 records or 20 min with updates; 1,024 or 3 h without |
 | Quarantine and retry delays | a whole-file save each | part of the batch |
 | Budget settlement and leases | one by one at the end of the run | per batch, one ledger write, in the background |
 | Telemetry | a write per recording | a write per batch |
