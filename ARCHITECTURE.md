@@ -798,7 +798,8 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   `timeout-minutes` is re-labelled `timed_out` from its annotation and filed. Operator
   commands distinguish a designed deferral (exit 78, sysexits
   `EX_CONFIG`) from an unexpected failure (exit 1), and the heavy lanes treat a bare SIGTERM
-  (exit 143) as a runner reclaim rather than a failed shard.
+  (exit 143) as a runner reclaim rather than a failed shard. The ASR worker exits nonzero only
+  when nothing completed or more than one attempted recording in four failed; fewer is a warning.
 - **Blocked security upgrades** → `blocked-upgrades.yml` runs weekly
   (`scripts/check_blocked_upgrades.py`) and opens one issue per upgrade when the pin blocking it
   (WhisperX's `torch` and `huggingface-hub` bounds, review/22) is lifted. Blocked is a pass.
