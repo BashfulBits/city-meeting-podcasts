@@ -267,13 +267,14 @@ providers:
     ai_gateway_slug: custom-beatapi
     ai_gateway_chat_path: /chat/completions
     reset_timezone: UTC
-    rpm: 1
-    # This account is still 1/min (re-measured 2026-12-29, per key: the primary's calls do not
-    # count against it), and its minute runs from the END of the last successful call: after a
-    # 105 s call, a call 50 s after it ended was refused and one 62 s after was accepted.
-    rpm_counted_from: completion
+    # Re-measured 2026-12-31 with the Worker paused on the topped-up secondary account (abecoder,
+    # credit_balance: 12): 9 of 9 valid calls across three models succeeded in 14 s and the 10th
+    # refused "at most 10 successful requests per minute per account" (1 trailing call still in
+    # the 60 s window); four overlapping calls all succeeded. The 1/min, single-flight, and
+    # completion-counted minute limits no longer apply.
+    rpm: 10
     request_start_margin_seconds: 0.5
-    concurrency: 1
+    concurrency: 4
     structured_output_method: prompt_only
     # One upstream try per dispatch (2026-12-22). The gateway's default of 3 re-sent every
     # failed call, so one 524 cost three generations against a 1 call/min free account.
@@ -1574,9 +1575,9 @@ routes:
     input_context_limit: 128000
     output_context_limit: 65536
     account_id: primary
-    rpm: 1
+    rpm: 10
     rpd: 1000
-    concurrency: 1
+    concurrency: 4
     free: true
     input_per_token: 0.0
     output_per_token: 0.0
@@ -1607,7 +1608,7 @@ routes:
     input_context_limit: 128000
     output_context_limit: 65536
     account_id: primary
-    rpm: 1
+    rpm: 10
     # Un-paused 2026-12-03 after proving `reasoning_effort: low` cuts BeatAPI GLM calls well
     # below the ~125 s edge cutoff (6-meeting/30-ch bundle: 524 at 125.34 s default vs 26.31 s
     # with low). Previously stood down 2026-11-11 (review/58 WP3a) for 721 x HTTP 524 timeouts.
@@ -1616,7 +1617,7 @@ routes:
         reasoning_effort: "low"
       high:
         reasoning_effort: "high"
-    concurrency: 1
+    concurrency: 4
     free: true
     input_per_token: 0.0
     output_per_token: 0.0
@@ -1818,8 +1819,8 @@ routes:
     output_context_limit: 65536
     structured_output_method: json_object
     structured_output_verified_on: '2026-12-28'
-    rpm: 1
-    concurrency: 1
+    rpm: 10
+    concurrency: 4
     free: true
     response_timeout_seconds: 720
     # review/75: streamed past BeatAPI's ~125 s non-streaming edge cutoff (a 524 in the eval).
@@ -2100,8 +2101,8 @@ routes:
     hard_input_ceiling: 725893
     structured_output_method: json_schema
     structured_output_verified_on: '2026-12-01'
-    rpm: 1
-    concurrency: 1
+    rpm: 10
+    concurrency: 4
     free: true
     response_timeout_seconds: 720
     tier: backup
@@ -2274,8 +2275,8 @@ routes:
     # so the schema goes in the prompt; 36 of 36 locator meetings validated that way.
     structured_output_method: json_object
     structured_output_verified_on: '2026-12-27'
-    rpm: 1
-    concurrency: 1
+    rpm: 10
+    concurrency: 4
     free: true
     response_timeout_seconds: 720
     tier: backup
