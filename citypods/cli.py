@@ -1327,8 +1327,15 @@ def _compute_run_internal_worker(args) -> int:
         base_url=args.base_url,
     )
     print(json.dumps(summary, indent=2))
-    if summary.get("failed"):
+    # A failed recording is retried or settled by its own lease, so a few are a warning. A nonzero
+    # exit, which reaches the workflow-health issue, means nothing completed or failures are
+    # widespread (more than one attempt in four).
+    failed = summary.get("failed") or 0
+    completed = summary.get("completed") or 0
+    if failed and (not completed or failed * 4 > completed + failed):
         return 1
+    if failed:
+        print(f"::warning::asr-worker: {failed} of {completed + failed} recording(s) failed")
     if interrupt_requested():
         print("interrupted by signal — partial run persisted; exiting 143")
         return 143
