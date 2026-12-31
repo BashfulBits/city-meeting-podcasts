@@ -150,10 +150,15 @@ def is_transient_storage_error(
     return code in _TRANSIENT_S3_CODES or status in _TRANSIENT_S3_STATUS
 
 
+# Reads wait 1, 2, 4 and 8 s: a burst of B2 ``InternalError`` outlasted three tries on 2026-12-31
+# and failed six model-lane runs.
+_READ_ATTEMPTS = 5
+
+
 def _retry_storage_read(operation, *, key: str, deadline_at: datetime | None = None):
     """Run one idempotent S3 read with bounded retries for transient backend failures."""
     last_error = None
-    for attempt in range(3):
+    for attempt in range(_READ_ATTEMPTS):
         if deadline_at is not None and datetime.now(UTC) >= deadline_at:
             raise StorageReadUnavailable(key, TimeoutError("storage read deadline reached"))
         try:
@@ -164,7 +169,7 @@ def _retry_storage_read(operation, *, key: str, deadline_at: datetime | None = N
             if not is_transient_storage_error(exc):
                 raise
             last_error = exc
-            if attempt == 2:
+            if attempt == _READ_ATTEMPTS - 1:
                 raise StorageReadUnavailable(key, exc) from exc
             delay = 2**attempt
             if deadline_at is not None:

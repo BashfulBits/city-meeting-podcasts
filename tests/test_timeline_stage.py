@@ -12,6 +12,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from citypods.integrity import REPAIR_TIMELINE_REPLAN, set_timeline_audio_integrity
 from citypods.media import MaterializeStats, RateLimitedMediaFetchError
 from citypods.models import City, Episode
@@ -1160,3 +1162,107 @@ class TestTimelineStageSkipAndStop:
         )
         assert ep.timeline is None  # not planned this run
         assert stats.skipped == 1 and stats.ran == 0
+
+
+@pytest.mark.parametrize(("hours_since_check", "planned"), [(25, 1), (2, 0)])
+def test_a_new_missing_meeting_is_replanned_despite_its_failure_backoff(
+    tmp_path, hours_since_check, planned
+):
+    from citypods.availability import MediaAvailability
+
+    now = datetime.now(UTC)
+    ep = _ep()
+    ep.published = now - timedelta(days=3)
+    ep.materialize_attempts = 2
+    ep.materialize_last_attempt = (now - timedelta(hours=hours_since_check)).isoformat()
+    ep.materialize_error = "timeline-cache"
+    ep.media_availability = MediaAvailability(
+        state="missing", last_check=(now - timedelta(hours=hours_since_check)).isoformat()
+    )
+    planner = _CountingPlanner()
+
+    TimelineStage(planners=[planner]).process(FakeProvider(), _city(), [ep], _ctx(tmp_path))
+
+    assert planner.calls == planned
+
+
+@pytest.mark.parametrize("fails_again", [False, True])
+def test_a_recovered_missing_meeting_drops_its_old_failure(tmp_path, fails_again):
+    from citypods.availability import MediaAvailability
+    from citypods.media import record_materialize_failure
+
+    class _Recovering(_CountingPlanner):
+        def plan(self, provider, city, ep, ctx, current):
+            ep.media_availability = MediaAvailability(state="available")
+            if fails_again:
+                record_materialize_failure(ep, "timeline-plan-error")
+            return super().plan(provider, city, ep, ctx, current)
+
+    old = (datetime.now(UTC) - timedelta(days=40)).isoformat()
+    ep = _ep()
+    ep.materialize_attempts = 4
+    ep.materialize_last_attempt = old
+    ep.materialize_error = "timeline-cache"
+    ep.media_availability = MediaAvailability(state="missing", last_check=old)
+
+    TimelineStage(planners=[_Recovering()]).process(FakeProvider(), _city(), [ep], _ctx(tmp_path))
+
+    assert ep.materialize_error == ("timeline-plan-error" if fails_again else None)
+    assert ep.materialize_attempts == (5 if fails_again else 0)
+
+
+class TestSourceChanged:
+    """A publisher that replaces a file leaves a plan that cuts past its end."""
+
+    @staticmethod
+    def _ep() -> Episode:
+        ep = _ep()
+        ep.materialize_attempts = 8
+        ep.materialize_last_attempt = datetime.now(UTC).isoformat()
+        ep.materialize_error = "source-changed"
+        ep.timeline = Timeline(
+            version=_SilencePlanner.name + ":" + _SilencePlanner.version,
+            segments=(
+                Segment(
+                    served_start=0,
+                    served_end=90,
+                    kind="source",
+                    source_id="s0",
+                    source_start=200,
+                    source_end=290,
+                ),
+            ),
+        )
+        return ep
+
+    def test_it_is_planned_again_at_once_and_the_failure_cleared(self, tmp_path):
+        ep = self._ep()
+
+        TimelineStage(planners=[_SilencePlanner()]).process(
+            FakeProvider(), _city(), [ep], _ctx(tmp_path)
+        )
+
+        assert ep.timeline.segments[-1].source_end == 3600
+        assert ep.materialize_error is None
+        assert ep.materialize_attempts == 0
+
+    def test_a_planner_that_returns_nothing_keeps_the_plan_and_failure(self, tmp_path):
+        ep = self._ep()
+        before = ep.timeline
+
+        TimelineStage(planners=[_NoOpPlanner()]).process(
+            FakeProvider(), _city(), [ep], _ctx(tmp_path)
+        )
+
+        assert ep.timeline is before
+        assert ep.materialize_error == "source-changed"
+
+    def test_a_deferred_replan_keeps_the_failure(self, tmp_path):
+        ep = self._ep()
+
+        TimelineStage(planners=[_DeferredPlanner()]).process(
+            FakeProvider(), _city(), [ep], _ctx(tmp_path)
+        )
+
+        assert ep.materialize_error == "source-changed"
+        assert ep.timeline is not None

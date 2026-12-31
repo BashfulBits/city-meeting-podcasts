@@ -59,7 +59,8 @@ updates. Do not revert to code from before step 1 until every source has been sa
 
 ## 3. The TPU worker
 
-`citypods/compute/tpu_records.py` (transcription and diarization), `diarize_worker.py`:
+`citypods/compute/tpu_records.py` and `deferred_work.py` (transcription and diarization),
+`diarize_worker.py`, `tpu_asr_worker.py`:
 
 | Work | Before | Now |
 |---|---|---|
@@ -70,7 +71,7 @@ updates. Do not revert to code from before step 1 until every source has been sa
 | Budget settlement and leases | one by one at the end of the run | per batch, one ledger write, in the background |
 | Telemetry | a write per recording | a write per batch |
 | Model load and compile | after the state restore | during it |
-| Claims, budget, storage checks (diarization) | between two recordings on the chip | while the chip works |
+| Claims, budget, storage checks, uploads | between two recordings on the chip | while the chip works |
 | Run length (transcription VMs) | 128 recordings | 512 with updates; the worker stops itself 10 min before the VM's deadline |
 
 **Chip hand-over (diarization).** The claim loop hands each decoded recording to a pool of four
@@ -133,10 +134,68 @@ restoring the state, 2.5 reading the queue. The run ended because the ledger's 1
 reservations, shared by both TPU classes, were used up (983 held by the run, 17 stale). The limit is
 now 5,000, and with update files on a diarization run lasts as long as its VM.
 
+**Transcription overlap (2026-12-31).** The first working transcription VM (us-east1-c, 27 recordings
+in a row) kept the chip busy 88.9% of the time, with a typical gap of 3 s: upload, record, claim and
+budget for the next recording. `deferred_work.py` now holds what the diarization worker did about
+that, and both use it: the chip and the upload run on finisher threads, and the next recording is
+claimed and decoded meanwhile. At most two transcriptions are handed over at once, with 3 GB of
+decoded audio (`CITYPODS_ASR_FINISH_GB`). That is not a limit on total memory: the recording on the
+claim thread and the prefetched ones come on top, and one recording is let through above it. In a
+local simulation with a 3 s chip phase and 120 ms storage calls the idle time over 24 recordings went
+from 34 s to 0.
+
+Measured on VMs the same day, from the worker logs:
+
+| VM | Window | Work | Chip busy |
+|---|---|---|---|
+| Transcription 1 | 14:54-15:50 UTC | 189 recordings, 268 h of audio | 95.0% |
+| Transcription 1 | 15:48-16:50 UTC | 224 recordings, 290 h of audio | 95.6% |
+| Transcription 2 (hourly tick) | 16:47-17:10 UTC, from its first recording | 52 recordings, 84 h of audio | 90.6% |
+
+Transcription 2 lost 89 of its 129 idle seconds before its second and fourth recordings. The typical
+gap is now about 0.01 s. What remains is a few gaps of 15 to 50 s, mostly just before long recordings,
+probably while they were still being downloaded and decoded. Saves came to about 14 KB in the first
+window, and no VM uploaded a whole record file. The diarization VM finished about 1,000 recordings an
+hour in the same period; its chip was idle 1 to 2 s in 49 minutes by Google's metric.
+
 ## 6. Not done
 
-* The transcription worker still claims and uploads between recordings, a few seconds each of about 45.
-  Measure `chip_s` against `run_s` before changing it.
 * Restoring a VM still downloads every source. It costs time, not money.
 * Splitting `episodes.json` itself (review/72 §16) would help every lane's parsing; updates only
   remove the uploads.
+* Long recordings can still make the chip wait 15 to 50 s, probably while they are downloaded and
+  decoded.
+* A new VM spends about 15 minutes installing, compiling, restoring the state and reading the queue
+  before its first recording.
+* The network tier: the project default is Standard since 2026-12-31, and Cloud Monitoring's
+  `external_rtt` metric shows only Standard traffic since 08:00 UTC that day. The charge itself has
+  not been checked in the billing report. The plan if it is billed as Premium: VM to Cloud Storage,
+  then a GitHub job to B2.
+
+## 7. Finishing within the credit
+
+The credit expires 2027-01-06. The dispatcher creates no VM after 2027-01-05 18:00 UTC and none runs
+past 23:00 UTC. The `gcp-tpu` cap ($158 usable) counts VM time only; uploads draw on the same credit.
+Standard tier is free for the first 200 GiB a month per billing account, reset at midnight Pacific.
+
+`python -m scripts.compute.tpu_budget_report` prints the spending, the estimated credit left, the
+work left and what it would cost. A Paseo schedule runs it every 12 hours until the credit ends. It
+needs B2 and R2 read access and a logged-in `gcloud`. Its speeds are the ones measured on 2026-12-31.
+
+**Optional last step: 3,561 meetings waiting for provider alignment** (3,338 in San Antonio). They
+get a comparison transcript only after `provider-transcript-align`, which runs on GitHub at about 100
+a day and will not finish in time. Transcribing them on the TPU for comparison only needs a change in
+`citypods/ops/workqueue.py`: queue `transcript-asr-comparison` for an episode whose
+`provider-transcript-align` item is still queued, not only for a finished one. The result goes to
+`transcript.asr_comparison` and must not become the served transcript or mark the alignment done; a
+later alignment has to keep it. Do this only if the maintainer approves, once diarization and the
+new transcription are finished and the report shows room for it (`room_after`, `new_work_and_unaligned`
+above 0).
+
+**Old-recipe transcripts compete for the same money.** On 2026-12-31 7,182 transcripts (10,314 h) of
+recipe versions before 6 were waiting to be redone, about $17 of VM time. The budget does not cover
+both groups, so the maintainer turned the automatic redo off for every worker
+(`defaults.asr_refresh_stale_transcripts: false`). The older transcripts stay served. Turning it back
+on is safe at any time, at that cost.
+
+Cleanup after the campaign is listed in GH#3334, section C.

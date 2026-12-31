@@ -688,7 +688,9 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   successful silent fetches — a transport failure never confirms — and re-evaluation (detector version / source fingerprint / detect profile / operator
   override) is decoupled from `AUDIO_PIPELINE_VERSION`, so re-classifying never re-encodes (H16 PR3).
   A **confirmed-dead** verdict (`confirmed_empty`/`missing`/`invalid`) polls on a flat 30-day cadence
-  (`records.confirmed_dead_recheck_due`) rather than the exponential #120 backoff, and the audit
+  (`records.confirmed_dead_recheck_due`; daily for a `missing`/`invalid` meeting under 14 days old,
+  whose video may not be up yet; a failed attempt also restarts that clock, and a recording that
+  comes back drops its old failures) rather than the exponential #120 backoff, and the audit
   treats withheld media as terminal for timeline-audio repair — no `rendered-duration-mismatch`
   finding for a quarantined episode. A `timeline-replan` repair flag bypasses the exponential backoff
   for transient/broken-EDL episodes, but the flat confirmed-dead cadence takes precedence (the
@@ -794,9 +796,12 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   `neutral` runs are counted and named but never filed: they outnumber real failures by roughly
   30:1 here, and GitHub has no setting to hide them from the run list. `startup_failure` is
   reported separately because it
-  has no jobs and no log. Operator commands distinguish a designed deferral (exit 78, sysexits
+  has no jobs and no log. A cancelled run (outside pull requests) whose job hit
+  `timeout-minutes` is re-labelled `timed_out` from its annotation and filed. Operator
+  commands distinguish a designed deferral (exit 78, sysexits
   `EX_CONFIG`) from an unexpected failure (exit 1), and the heavy lanes treat a bare SIGTERM
-  (exit 143) as a runner reclaim rather than a failed shard.
+  (exit 143) as a runner reclaim rather than a failed shard. The ASR worker exits nonzero only
+  when nothing completed or more than one attempted recording in four failed; fewer is a warning.
 - **Blocked security upgrades** → `blocked-upgrades.yml` runs weekly
   (`scripts/check_blocked_upgrades.py`) and opens one issue per upgrade when the pin blocking it
   (WhisperX's `torch` and `huggingface-hub` bounds, review/22) is lifted. Blocked is a pass.
@@ -2313,6 +2318,18 @@ Hard-won facts that bite anyone adding/debugging providers:
   segments scraped from the `/videos/{id}` page JSON (multi-segment meetings go through the #122 concat
   planner). Newer meetings return a proper keyed object and are fine. Details in `swagit.py`'s module
   docstring.
+- **A migrated Swagit recording can have three copies.** The download bucket, Granicus's file
+  archive (`archive-video.granicus.com`) and the HLS stream the video page plays
+  (`archive-stream.granicus.com`) are tried in that order; only when all lack it is it removed. The
+  stream is used unless the archive is readable: GitHub runners are refused the stream (403), which
+  is never read as removed, while the archive's answer to them varies between requests. The
+  stream copy is verified by decoding it, because ffmpeg skips failed segments and exits 0, and a
+  copy that fails the check is never encoded straight from the URL.
+- **A publisher can replace or trim a video after it is planned.** When an unhosted single-source
+  plan cuts past the end of the fetched file, the audio step records `source-changed` and the
+  timeline stage plans the meeting again, ignoring its backoff. The source's header must agree with
+  the file, unless the file's bytes were verified complete. Hosted audio is never replaced by a
+  shorter source this way.
 - **Swagit's `/play/{id}/{t}` deep-link is a client-side SPA route** — the server `404`s it on a direct
   `HEAD`/`GET` (even the real chapter-anchor timestamps the watch page links), though it works in a
   browser. It's the correct user-facing format (the watch page's own anchors use it); just don't expect

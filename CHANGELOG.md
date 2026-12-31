@@ -15,6 +15,56 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Older transcripts are no longer redone automatically.** The last Google credit is kept for new
+  work; `asr_refresh_stale_transcripts: true` turns the redo back on.
+
+- **TPU budget report.** `scripts.compute.tpu_budget_report` prints what the TPU campaign has spent,
+  the estimated Google credit left, the work left and what finishing it would cost.
+
+- **A new meeting whose video was not ready is checked again the next day.** A `missing` or
+  `invalid` meeting under 14 days old used to wait 30 days for its next check.
+
+- **A runner's refusal no longer settles a meeting.** A migrated San Antonio recording is fetched
+  from its player stream unless the Granicus archive is readable, and a byte-verified copy can
+  show that a publisher replaced a video.
+
+- **The ASR worker job goes red only for widespread failures.** A few failed recordings are
+  now a warning, and the oversized provider-align notice no longer crowds out other warnings.
+
+- **City request workflows merged.** `r12-apply.yml` and `r12-discussions.yml` are now
+  `r12-city-requests.yml` ("Feeds: city requests"), and closed pull requests that touch no
+  configuration no longer start a skipped run (271 in the week to 2026-12-31).
+
+- **A stalled tokenizer download no longer hangs a model lane.** Loading gives up after two
+  minutes and jobs are sized from character counts, as when a tokenizer is unavailable.
+- **Storage reads try five times.** With three tries, a short burst of B2 server errors could
+  fail a run.
+
+- **Workflow health reports job timeouts.** A job that hits `timeout-minutes` concludes
+  `cancelled`, so it was counted with superseded runs and never filed.
+
+- **A decision with no vote counts as supported when its outcome is right.** The `decision`
+  judge's `supported` question (v4, shadow) no longer marks withdrawn, pulled or other non-vote
+  items false, and four gold verdicts are back to the maintainer's labels.
+
+- **TPU transcription overlap measured.** The chip was busy 91-96% of the time on two VMs, up from
+  89% before.
+
+- **Judge answers in two lists are kept.** An answer written into two reply lists is now read from
+  the list its question asks for, instead of being dropped. Nemotron copied `grade` answers into
+  `checks` to reach a list's minimum length (review/78 §9.2).
+
+- **A meeting whose video the publisher replaced is planned again.** When the stored cuts reach
+  past the end of the source, the audio step now records `source-changed` and the next run replans
+  the meeting, instead of encoding an empty file on every retry.
+
+- **Recordings the publisher still streams are no longer marked removed.** A migrated Swagit
+  recording missing from both the download bucket and Granicus's file archive is now fetched from
+  the HLS stream its video page plays. The copy is decoded to check for skipped segments.
+
+- **TPU transcription claims and uploads while the chip works.** The next recording waits decoded
+  and claimed when the chip becomes free, as in diarization; both workers share the code for it.
+
 - **TPU diarization no longer pauses between runs.** A VM works through one queue for its whole
   life, and both TPU jobs can hold 5,000 unsettled recordings instead of ending early at 1,000.
 

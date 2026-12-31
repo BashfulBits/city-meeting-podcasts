@@ -546,13 +546,13 @@ def _mark_provider_align_ineligible(ep: Episode, recipe: str, reason: str) -> No
     ep.provider_transcript = registry
 
 
-def _warn_oversized_alignment_section(backend: str, exc: BaseException) -> None:
+def _note_oversized_alignment_section(backend: str, exc: BaseException) -> None:
     """Emit an Actions annotation for the memory guard without affecting other backends."""
     message = str(exc)
     if backend != "github-actions" or "alignment section is too long" not in message:
         return
     encoded = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-    print(f"::warning title=Provider-align section too long::{encoded}", flush=True)
+    print(f"::notice title=Provider-align section too long::{encoded}", flush=True)
 
 
 def _is_deterministic_media_decode_error(exc: BaseException) -> bool:
@@ -2200,7 +2200,7 @@ class ExternalTranscribeWorker:
                             ep, align_spec, "alignment-window-or-coverage"
                         )
                         self._queue_transcript_record(item, ep, records, ref_uid=uid)
-                    _warn_oversized_alignment_section(self.config.backend, exc)
+                    _note_oversized_alignment_section(self.config.backend, exc)
                     print(
                         f"[{self.config.backend}-worker] provider-align ineligible "
                         f"{item.source_key}/{item.episode_uid}: {exc}",
@@ -2439,7 +2439,7 @@ class ExternalTranscribeWorker:
         else:
             with tempfile.TemporaryDirectory() as td:
                 audio_path = Path(td) / "audio.m4a"
-                self._fetch_audio(item, ep, audio_path)
+                _download_audio_file(ep.hosted_audio_url, audio_path)
                 tracker.record("after-audio-download")
                 artifacts = self._transcribe_fresh(
                     item,
@@ -2487,10 +2487,6 @@ class ExternalTranscribeWorker:
         # whatever remains at end of run, so this still lands durably even for a batch of one.
         self._queue_transcript_record(item, ep, records, ref_uid=uid)
         return adopted
-
-    def _fetch_audio(self, item: WorkItem, ep: Episode, audio_path: Path) -> None:
-        """Put *item*'s hosted audio at *audio_path* (a subclass may have fetched it already)."""
-        _download_audio_file(ep.hosted_audio_url, audio_path)
 
     def _store_asr_comparison(
         self,

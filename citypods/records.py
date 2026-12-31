@@ -36,6 +36,8 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from citypods.availability import (
+    INVALID,
+    MISSING,
     SUSPECTED_EMPTY,
     SUSPECTED_PARTIAL,
     WITHHELD_STATES,
@@ -87,6 +89,8 @@ BACKOFF_MAX = timedelta(days=30)
 # 30 (issue #3037). Permanent and unknown failures keep the 30-day cap above. This only
 # shortens waits; no stored record is invalidated or rewritten.
 TRANSIENT_BACKOFF_MAX = timedelta(days=7)
+# The plan no longer fits the source; the timeline stage replans it rather than backing off.
+SOURCE_CHANGED_ERROR = "source-changed"
 TRANSIENT_MATERIALIZE_CODES = frozenset({"truncated", "rate_limited", "timeout"})
 # After this many consecutive transient failures the backoff curve restarts from the base delay
 # (1 day, doubling again), so a long-stuck episode gets a prompt fresh try once the provider has
@@ -103,7 +107,7 @@ SETTLED_PERSISTENT_ATTEMPTS = 8
 # Bump when a change to how audio is fetched, planned or checked could let a failing recording
 # succeed. Each failure stored under an older value then gets one retry at once, instead of
 # waiting out its backoff (up to 30 days) or needing ``maintenance-resets.yml``.
-AUDIO_HANDLING_REVISION = "8"
+AUDIO_HANDLING_REVISION = "9"
 TRANSCRIPT_TIMEOUT_BACKOFF_BASE = timedelta(days=1)
 TRANSCRIPT_TIMEOUT_BACKOFF_MAX = timedelta(days=30)
 TRANSCRIPT_INVALID_WORDS_BACKOFF_BASE = timedelta(days=1)
@@ -121,6 +125,10 @@ MINUTES_TEXT_BACKOFF_MAX = timedelta(days=14)
 # full interval without escalating a cooldown or filing new findings (GH#795). ``suspected_empty``
 # stays on the exponential backoff so it can reach its second silent confirmation quickly.
 CONFIRMED_DEAD_RECHECK_INTERVAL = timedelta(days=30)
+# A meeting this new is often listed before its video is ready, so a ``missing`` or ``invalid``
+# verdict on it is rechecked daily (decided 2026-12-31). ``confirmed_empty`` keeps the flat cadence:
+# two independent decodes found its file silent.
+NEW_RECORDING_AGE = timedelta(days=14)
 
 # Audio shard planning uses recording seconds as its common cost proxy. A withheld recording still
 # reaches TimelineStage so it can recover, but it does not enter AudioStage; give that cheap recheck
@@ -317,15 +325,29 @@ def _in_backoff(ep: Episode, now: datetime) -> bool:
 def confirmed_dead_recheck_due(ep: Episode, now: datetime) -> bool:
     """True when a confirmed-dead episode is due for its periodic recheck.
 
-    Anchored on the availability verdict's ``last_check`` (stamped/refreshed every time the verdict
-    is recorded). A missing or unparseable anchor is treated as due, so a freshly-confirmed episode
-    rechecks once and then settles onto the flat cadence. Callers must gate on
-    ``media_availability.is_confirmed_dead()`` before consulting this."""
+    Anchored on the later of the availability verdict's ``last_check`` (stamped/refreshed every time
+    the verdict is recorded) and the last failed attempt, so a recheck that fails without reaching a
+    verdict is not repeated on every run. A missing or unparseable ``last_check`` is treated as due,
+    so a freshly-confirmed episode rechecks once and then settles onto the flat cadence. Callers
+    must gate on ``media_availability.is_confirmed_dead()`` before consulting this."""
     av = ep.media_availability
     last = _parse_iso_utc(av.last_check if av is not None else None)
     if last is None:
         return True
-    return now >= last + CONFIRMED_DEAD_RECHECK_INTERVAL
+    interval = CONFIRMED_DEAD_RECHECK_INTERVAL
+    if (
+        av is not None
+        and av.effective_state() in {MISSING, INVALID}
+        and ep.published is not None
+        and now - ep.published < NEW_RECORDING_AGE
+    ):
+        interval = BACKOFF_BASE
+    attempt = _parse_iso_utc(ep.materialize_last_attempt)
+    # Confirmed-dead media is never rendered, so its failures are failed rechecks. A partial
+    # recording's can be a render's, which says nothing about the source.
+    if attempt is not None and av is not None and av.is_confirmed_dead():
+        last = max(last, attempt)
+    return now >= last + interval
 
 
 def availability_recheck_due(ep: Episode, now: datetime) -> bool:

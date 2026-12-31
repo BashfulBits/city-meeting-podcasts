@@ -1193,13 +1193,13 @@ def test_provider_align_ineligible_routes_future_manifest_to_asr():
     assert candidate["align_spec_hash"] == "recipe"
 
 
-def test_oversized_provider_align_emits_actions_warning(capsys):
+def test_oversized_provider_align_emits_actions_notice(capsys):
     exc = ew.AlignmentQualityError("alignment section is too long: 601.0s > 600.0s")
 
-    ew._warn_oversized_alignment_section("github-actions", exc)
+    ew._note_oversized_alignment_section("github-actions", exc)
 
     assert (
-        "::warning title=Provider-align section too long::"
+        "::notice title=Provider-align section too long::"
         "alignment section is too long: 601.0s > 600.0s"
     ) in capsys.readouterr().out
 

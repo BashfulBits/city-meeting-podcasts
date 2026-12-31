@@ -799,14 +799,14 @@ def test_get_file_raises_after_exhausting_transfer_retries(tmp_path, monkeypatch
 
     store = _s3_with_fake_client()
     client = _FakeDownloadClient(
-        [ReadTimeoutError(endpoint_url="https://x", error="timeout") for _ in range(3)]
+        [ReadTimeoutError(endpoint_url="https://x", error="timeout") for _ in range(5)]
     )
     store._client = client
     monkeypatch.setattr("citypods.storage.s3.time.sleep", lambda _seconds: None)
 
     with pytest.raises(StorageReadUnavailable) as caught:
         store.get_file("state/k.json", tmp_path / "state.json")
-    assert client.calls == 3
+    assert client.calls == 5
     assert caught.value.key == "state/k.json"
     assert isinstance(caught.value.cause, ReadTimeoutError)
 
@@ -824,7 +824,7 @@ def test_get_file_preserves_existing_destination_after_exhausted_retry(tmp_path,
             super().download_file(bucket, key, path)
 
     store._client = _PartialDownloadClient(
-        [ReadTimeoutError(endpoint_url="https://x", error="timeout") for _ in range(3)]
+        [ReadTimeoutError(endpoint_url="https://x", error="timeout") for _ in range(5)]
     )
     monkeypatch.setattr("citypods.storage.s3.time.sleep", lambda _seconds: None)
 
@@ -923,13 +923,13 @@ def test_get_file_returns_false_only_for_absent_objects(tmp_path):
 
 def test_get_file_raises_non_absent_client_errors(tmp_path, monkeypatch):
     store = _s3_with_fake_client()
-    store._client = _FakeDownloadClient([_client_error("InternalError", 500) for _ in range(3)])
+    store._client = _FakeDownloadClient([_client_error("InternalError", 500) for _ in range(5)])
     monkeypatch.setattr("citypods.storage.s3.time.sleep", lambda _seconds: None)
 
     # Transient server errors are retried, but still surface after the bounded retry budget.
     with pytest.raises(StorageReadUnavailable, match="InternalError") as caught:
         store.get_file("state/k.json", tmp_path / "k.json")
-    assert store._client.calls == 3
+    assert store._client.calls == 5
     assert caught.value.key == "state/k.json"
 
 

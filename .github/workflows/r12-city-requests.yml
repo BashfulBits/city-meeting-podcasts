@@ -1,8 +1,16 @@
-name: R12 merged batch reconciliation
+name: "Feeds: city requests"
+
+# The two ends of a city request (R12): a "City requests" discussion becomes the tracked add-city
+# issue, and merging the reviewed batch PR marks its source issues applied.
 
 on:
+  discussion:
+    types: [created]
+  # The batch PR only ever writes under config/, so other closed PRs start no run.
   pull_request:
     types: [closed]
+    paths:
+      - "config/**"
 
 permissions:
   contents: read
@@ -10,9 +18,40 @@ permissions:
   issues: write
 
 jobs:
-  reconcile:
+  intake:
+    name: Intake a discussion
     if: >-
       ${{
+        github.event_name == 'discussion' &&
+        github.event.discussion.category.name == 'City requests'
+      }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install pinned gh CLI
+        uses: ./.github/actions/setup-gh-cli
+
+      - name: Create canonical add-city issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/r12_discussion_intake.py --event "$GITHUB_EVENT_PATH" --out issue-payload.json
+          gh api --method POST "repos/${{ github.repository }}/issues" \
+            --input issue-payload.json > issue.json
+          issue_url=$(jq -r .html_url issue.json)
+          discussion_id=$(jq -r .discussion.node_id "$GITHUB_EVENT_PATH")
+          gh api graphql \
+            -f query='mutation($discussionId:ID!,$body:String!){addDiscussionComment(input:{discussionId:$discussionId,body:$body}){comment{id}}}' \
+            -f discussionId="$discussion_id" \
+            -f body="Your request is now tracked in the canonical GitHub issue: $issue_url"
+
+  reconcile:
+    name: Reconcile a merged batch
+    if: >-
+      ${{
+        github.event_name == 'pull_request' &&
         github.event.pull_request.merged &&
         github.event.pull_request.head.ref == 'automation/r12-city-batch'
       }}

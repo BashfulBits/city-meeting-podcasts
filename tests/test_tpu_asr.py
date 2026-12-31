@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
 import types
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -85,8 +86,12 @@ def _engine(plan, loads):
 def test_engine_writes_the_production_word_sidecar_in_recording_time(tmp_path):
     loads: list = []
     engine = _engine([[(0, 10 * SR)], [(60 * SR, 70 * SR)]], loads)
-    artifacts = engine.transcribe(tmp_path / "a.m4a", model="large-v3-turbo", beam_size=1)
-    engine.transcribe(tmp_path / "b.m4a", model="large-v3-turbo", beam_size=1)
+    artifacts = engine.transcribe(
+        prepared=engine.prepare(tmp_path / "a.m4a"), model="large-v3-turbo", beam_size=1
+    )
+    engine.transcribe(
+        prepared=engine.prepare(tmp_path / "b.m4a"), model="large-v3-turbo", beam_size=1
+    )
     assert loads == [{"model": "large-v3-turbo", "beam_size": 1}]
     payload = json.loads(artifacts.words)
     assert payload["basis"] == "served"
@@ -98,11 +103,13 @@ def test_engine_writes_the_production_word_sidecar_in_recording_time(tmp_path):
 
 def test_engine_refuses_a_second_beam_width_and_unknown_models(tmp_path):
     engine = _engine([], [])
-    engine.transcribe(tmp_path / "a", model="large-v3-turbo", beam_size=1)
+    engine.transcribe(prepared=engine.prepare(tmp_path / "a"), model="large-v3-turbo", beam_size=1)
     with pytest.raises(ValueError, match="loaded for"):
-        engine.transcribe(tmp_path / "a", model="large-v3-turbo", beam_size=5)
+        engine.transcribe(
+            prepared=engine.prepare(tmp_path / "a"), model="large-v3-turbo", beam_size=5
+        )
     with pytest.raises(ValueError, match="supports"):
-        engine.transcribe(tmp_path / "a", model="small", beam_size=1)
+        engine.transcribe(prepared=engine.prepare(tmp_path / "a"), model="small", beam_size=1)
 
 
 # --- worker ------------------------------------------------------------------------------------
@@ -118,8 +125,8 @@ def _worker(tmp_path, monkeypatch, uids, *, asr_model="large-v3-turbo"):
         def prepare(self, path):
             return f"pcm:{path.read_bytes().decode()}"
 
-        def transcribe(self, audio_path, *, model, beam_size, prepared):
-            seen.append((audio_path.read_bytes().decode(), prepared, beam_size))
+        def transcribe(self, *, model, beam_size, prepared):
+            seen.append((prepared, beam_size))
             return TranscriptArtifacts(
                 vtt=b"WEBVTT\n",
                 words=json.dumps(
@@ -186,9 +193,9 @@ def test_worker_hands_prefetched_audio_to_the_engine_and_uploads(tmp_path, monke
     worker, items, eps, fetched, seen = _worker(tmp_path, monkeypatch, ["u1", "u2"])
     for item in worker._ordered(items):
         assert worker._run_item(item, ResourceTracker()) is False
-    worker._close_prefetch()
+    worker.close()
     assert sorted(fetched) == ["u1.m4a", "u2.m4a"]  # each downloaded once
-    assert sorted(seen) == [("u1.m4a", "pcm:u1.m4a", 1), ("u2.m4a", "pcm:u2.m4a", 1)]
+    assert sorted(seen) == [("pcm:u1.m4a", 1), ("pcm:u2.m4a", 1)]
     for uid, ep in eps.items():
         city = worker._episode_for(items[0])[0]
         assert ep.transcript_spec_hash == _asr_recipe_hash(city, ep, None), uid
@@ -198,19 +205,70 @@ def test_worker_hands_prefetched_audio_to_the_engine_and_uploads(tmp_path, monke
 def test_worker_adopts_without_downloading(tmp_path, monkeypatch):
     worker, items, _eps, fetched, seen = _worker(tmp_path, monkeypatch, ["u1"])
     worker._run_item(items[0], ResourceTracker())
+    worker._drain_deferred(block=True)
     fetched.clear()
     seen.clear()
     for item in worker._ordered(items):
         assert worker._run_item(item, ResourceTracker()) is True
-    worker._close_prefetch()
+    worker.close()
     assert fetched == [] and seen == []
+
+
+def test_the_next_recording_is_claimed_while_the_chip_works(tmp_path, monkeypatch):
+    worker, items, eps, _fetched, _seen = _worker(tmp_path, monkeypatch, ["u1", "u2"])
+    transcribe, release, started = worker.engine.transcribe, threading.Event(), []
+
+    def slow(**kwargs):
+        started.append(kwargs["prepared"])
+        assert release.wait(10)
+        return transcribe(**kwargs)
+
+    worker.engine.transcribe = slow
+    for item in items:  # both return although the first is still on the chip
+        assert worker._run_item(item, ResourceTracker()) is False
+    assert started in ([], ["pcm:u1.m4a"])  # one at a time on the chip
+    assert worker._pending_transcript_records == {}  # nothing is recorded before it is stored
+    release.set()
+    worker._drain_deferred(block=True)
+    assert set(worker._pending_transcript_records["src"]) == {"u1", "u2"}
+    assert all(ep.transcript_words_key for ep in eps.values())
+    assert len(worker._chip_gaps) == 1
+    worker.close()
+
+
+@pytest.mark.parametrize(
+    ("words", "reason"),
+    [({"segments": []}, "no-speech"), ({"segments": [{"words": [{"w": "a"}]}]}, "invalid-words")],
+)
+def test_a_refused_transcript_is_recorded_and_handed_back(tmp_path, monkeypatch, words, reason):
+    from citypods.compute import deferred_work
+
+    worker, items, eps, *_ = _worker(tmp_path, monkeypatch, ["u1"])
+    handed_back: list = []
+    monkeypatch.setattr(
+        deferred_work.work_leases, "abandon", lambda *a, **k: handed_back.append(k["owner"])
+    )
+    worker.engine.transcribe = lambda **k: TranscriptArtifacts(
+        vtt=b"WEBVTT\n", words=json.dumps({"schema": "2", **words}).encode()
+    )
+    worker._claim_owner_by_uid[("src", "u1")] = "owner"
+    worker._run_item(items[0], ResourceTracker())
+    worker._drain_deferred(block=True)
+    ep = eps["u1"]
+    assert handed_back == ["owner"] and worker._deferred_requeued == 1
+    assert not ep.transcript_key and not list(worker.storage.list_objects("transcripts/"))
+    if reason == "no-speech":
+        assert ep.transcript_media_error == "no-speech"
+    else:
+        assert ep.transcript_invalid_words_attempts == 1
+    worker.close()
 
 
 def test_worker_defers_a_model_it_does_not_have(tmp_path, monkeypatch):
     worker, items, *_ = _worker(tmp_path, monkeypatch, ["u1"], asr_model="small")
     with pytest.raises(ClaimDeferred):
         worker._run_item(items[0], ResourceTracker())
-    worker._close_prefetch()
+    worker.close()
 
 
 def test_loading_compiles_the_decoder_and_the_alignment(monkeypatch):

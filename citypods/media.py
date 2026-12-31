@@ -24,6 +24,7 @@ FLAC, then applies final linear EBU R128 normalization in a bounded-memory secon
 from __future__ import annotations
 
 import collections
+import functools
 import hashlib
 import json
 import os
@@ -39,12 +40,14 @@ from datetime import UTC, datetime
 from fractions import Fraction
 from pathlib import Path
 from typing import Protocol
+from urllib.parse import urlsplit
 
 from citypods.chapters import episode_served_chapters
 from citypods.durations import episode_source_duration_seconds, set_served_duration_seconds
 from citypods.granicus_chunked import ChunkedDownloadError, download_verified
 from citypods.granicus_proxy import redact_worker_endpoint, worker_fallback_command
 from citypods.http import (
+    GRANICUS_STREAM_HOST,
     HOST_LIMITER,
     USER_AGENT,
     StopRequested,
@@ -60,6 +63,7 @@ from citypods.provider_transport import ProviderTransportTelemetry
 from citypods.providers.base import ProviderError
 from citypods.records import (
     AUDIO_HANDLING_REVISION,
+    SOURCE_CHANGED_ERROR,
     _in_backoff,
     audio_spec_hash,
     source_key,
@@ -110,6 +114,8 @@ _TRUNCATION_MIN_RATIO = 0.5
 # priming packets and header rounding.
 _CUT_OFF_MIN_SECONDS = 30.0
 _CUT_OFF_MIN_FRACTION = 0.005
+# Decoding a nine-hour meeting's audio takes a few minutes on a runner.
+_STREAM_DECODE_TIMEOUT_S = 1800.0
 # When a single-source timeline was measured on the decoded sample clock, the render is
 # expected to reproduce the planned EDL to within a frame or two, so a larger shortfall means the
 # fetched bytes ran out early. The ratio above cannot see that: a meeting cut 40s short of a 224s
@@ -280,6 +286,18 @@ class TruncatedAudioError(ProviderError):
         self.probed_seconds = probed_seconds
         self.declared_seconds = declared_seconds
         self.size_bytes = size_bytes
+
+
+class SourceChangedError(ProviderError):
+    """The plan cuts past the end of the source as it is now: the publisher replaced or trimmed the
+    file after it was planned. The timeline stage plans such an episode again."""
+
+    code = SOURCE_CHANGED_ERROR
+
+    def __init__(self, message: str, *, probed_seconds: float, declared_seconds: float) -> None:
+        super().__init__(message)
+        self.probed_seconds = probed_seconds
+        self.declared_seconds = declared_seconds
 
 
 class UnusableAudioError(ProviderError):
@@ -501,6 +519,66 @@ def _has_single_decoded_source(ep: Episode) -> bool:
     measured on, so a complete recording with a timestamp gap can legitimately render short.
     """
     return len(ep.sources or ()) == 1 and (ep.sources[0].duration_basis or "").startswith("decoded")
+
+
+def _guard_against_replaced_source(
+    ep: Episode,
+    local: Path,
+    source_url: str,
+    ffmpeg_binary: str,
+    *,
+    whole: bool = False,
+    stop: Callable[[], bool] | None = None,
+) -> None:
+    """Raise :class:`SourceChangedError` when the single-source plan reaches past the file as the
+    publisher now serves it.
+
+    A cut-off download is also short, but its source still declares the full length, so the
+    source's own header has to agree with the copy. ``whole`` says every byte of the file is known
+    to have arrived, which settles that without the header (GitHub runners are refused it).
+
+    Only for an episode with nothing hosted: hosted audio is never replaced by a shorter source
+    without a person looking.
+    """
+    if ep.hosted_audio_url or ep.timeline is None or len(ep.sources or ()) != 1:
+        return
+    planned_end = max(
+        (s.source_end for s in ep.timeline.segments if s.kind == "source" and s.source_end),
+        default=0.0,
+    )
+    actual = _probe_duration_secs(local, ffmpeg_binary)
+    if actual is None or planned_end <= actual + _EDL_SHORTFALL_TOLERANCE_S:
+        return
+    if not whole and not _source_declares_copy_length(
+        source_url, ffmpeg_binary, planned_end=planned_end, actual=actual, stop=stop
+    ):
+        return  # not shown to have changed; the render's truncation checks decide
+    raise SourceChangedError(
+        f"the plan cuts up to {planned_end:.1f}s but the source now holds {actual:.1f}s",
+        probed_seconds=actual,
+        declared_seconds=planned_end,
+    )
+
+
+def _source_declares_copy_length(
+    source_url: str,
+    ffmpeg_binary: str,
+    *,
+    planned_end: float,
+    actual: float,
+    stop: Callable[[], bool] | None,
+) -> bool:
+    """Whether the source's own header says it ends before the plan and no later than the copy."""
+    with (
+        HOST_LIMITER.slots((source_url,), stop=stop),
+        DISTRIBUTED_PROVIDER_LEASES.slots((source_url,), stop=stop),
+    ):
+        declared = _probe_remote_audio_secs(source_url, ffmpeg_binary)
+    return (
+        declared is not None
+        and planned_end > declared + _EDL_SHORTFALL_TOLERANCE_S
+        and actual >= declared - _EDL_SHORTFALL_TOLERANCE_S
+    )
 
 
 def _guard_against_truncated_audio(
@@ -931,6 +1009,7 @@ def _download_audio(
     max_media_bytes: int | None = None,
     expected_duration: float | None = None,
     on_verified_short: Callable[[], None] | None = None,
+    on_verified_whole: Callable[[], None] | None = None,
 ) -> bool:
     """Copy the source audio stream from *url* to *dest* without re-encoding.
 
@@ -1006,8 +1085,19 @@ def _download_audio(
         )
         succeeded = dest.exists() and dest.stat().st_size > 0
         if succeeded and not max_seconds:
-            actual_duration = _probe_duration_secs(dest, ffmpeg_binary)
-            if expected_duration and (
+            # An HLS copy that skipped segments keeps their timestamps, so only decoding it shows
+            # the loss. ffmpeg exits 0 either way.
+            streamed = _granicus_stream_url(url)
+            if streamed:
+                measure = functools.partial(
+                    _decoded_audio_secs, memory_floor_bytes=memory_floor_bytes, stop=stop
+                )
+            else:
+                measure = _probe_duration_secs
+            actual_duration = measure(dest, ffmpeg_binary)
+            if streamed and actual_duration is None:
+                succeeded = False  # nothing shows the stream copy is whole
+            elif expected_duration and (
                 actual_duration is None
                 or actual_duration < _TRUNCATION_MIN_RATIO * expected_duration
             ):
@@ -1032,6 +1122,7 @@ def _download_audio(
                         dest,
                         actual_duration,
                         floor,
+                        measure=measure,
                         ffmpeg_binary=ffmpeg_binary,
                         log=log,
                         timeout=timeout,
@@ -1062,6 +1153,7 @@ def _download_audio(
                     stop=stop,
                     log=log,
                     on_verified_short=on_verified_short,
+                    on_verified_whole=on_verified_whole,
                 )
     except StopRequested:
         # A follow-up check can run out of budget after the copy was written. Nothing has
@@ -1090,6 +1182,7 @@ def _download_audio(
                 log=log,
                 max_seconds=max_seconds,
                 on_verified_short=on_verified_short,
+                on_verified_whole=on_verified_whole,
                 full_length_floor=full_length_floor,
             )
             if worker_result:
@@ -1134,8 +1227,62 @@ def _granicus_archive_url(url: str) -> bool:
     return proxy_url is not None and proxy_url.startswith(f"{fallback.base_url}/v1/archive/")
 
 
+def _granicus_stream_url(url: str) -> bool:
+    return urlsplit(url).hostname == GRANICUS_STREAM_HOST
+
+
+def _decoded_audio_secs(
+    path: Path,
+    ffmpeg_binary: str = "ffmpeg",
+    *,
+    memory_floor_bytes: int | None = None,
+    stop: Callable[[], bool] | None = None,
+) -> float | None:
+    """How much audio ``path`` really decodes to, counting samples rather than timestamps."""
+    progress = path.with_name(f"{path.name}.progress")
+    cmd = [
+        ffmpeg_binary,
+        "-nostdin",
+        # Nothing on the pipes: the guarded runner reads them only once ffmpeg exits, so a noisy
+        # decode would fill one and hang.
+        "-loglevel",
+        "quiet",
+        "-nostats",
+        "-progress",
+        str(progress),
+        "-i",
+        str(path),
+        "-vn",
+        "-af",
+        "asetpts=N/SR/TB",
+        "-f",
+        "null",
+        "-",
+    ]
+    try:
+        _run_ffmpeg_guarded(
+            cmd,
+            phase="stream-check",
+            timeout=_STREAM_DECODE_TIMEOUT_S,
+            memory_floor_bytes=memory_floor_bytes,
+            stop=stop,
+            allow_worker_fallback=False,
+            raise_rate_limited=False,
+        )
+        report = progress.read_text(errors="replace")
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError, OSError):
+        return None
+    finally:
+        progress.unlink(missing_ok=True)
+    ends = [int(us) for us in re.findall(r"^out_time_us=(\d+)$", report, re.MULTILINE)]
+    return max(ends) / 1_000_000 if ends and max(ends) > 0 else None
+
+
 def _probe_remote_audio_secs(url: str, ffmpeg_binary: str) -> float | None:
-    """The duration the source's header gives its first audio stream, or ``None``."""
+    """The duration the source's header gives its first audio stream, or ``None``.
+
+    An HLS playlist gives its streams none, so the Granicus stream copy uses the playlist total.
+    """
     ffprobe = "ffprobe".join(ffmpeg_binary.rsplit("ffmpeg", 1))
     try:
         out = subprocess.run(
@@ -1151,7 +1298,7 @@ def _probe_remote_audio_secs(url: str, ffmpeg_binary: str) -> float | None:
                 "-select_streams",
                 "a:0",
                 "-show_entries",
-                "stream=duration",
+                "format=duration" if _granicus_stream_url(url) else "stream=duration",
                 "-of",
                 "default=nw=1:nk=1",
                 url,
@@ -1206,6 +1353,7 @@ def _retry_cut_off_copy(
     actual: float,
     floor: float,
     *,
+    measure: Callable[[Path, str], float | None],
     ffmpeg_binary: str,
     log: Callable[[str], None] | None,
     **run_options,
@@ -1225,7 +1373,7 @@ def _retry_cut_off_copy(
             raise_rate_limited=False,
             **run_options,
         )
-        again = _probe_duration_secs(candidate, ffmpeg_binary)
+        again = measure(candidate, ffmpeg_binary)
         if again is None:
             return False
         keep = again >= floor or abs(again - actual) <= 1.0
@@ -1251,19 +1399,28 @@ def _is_partial_length(actual: float, expected: float) -> bool:
 def _replace_with_verified_copy(url: str, dest: Path, **options) -> None:
     """Swap ``dest`` for a size-verified Worker copy, leaving it alone if none can be had."""
     on_verified_short = options.pop("on_verified_short")
+    on_verified_whole = options.pop("on_verified_whole", None)
     verified_short: list[bool] = []
+    verified_whole: list[bool] = []
+
+    def swap() -> None:
+        candidate.replace(dest)
+        if verified_whole and on_verified_whole is not None:
+            on_verified_whole()
+
     candidate = dest.with_name(f"{dest.stem}.verify{dest.suffix}")
     try:
         ok = _download_granicus_audio_fallback(
             url,
             candidate,
             on_verified_short=lambda: verified_short.append(True),
+            on_verified_whole=lambda: verified_whole.append(True),
             **options,
         )
         if not ok:
             return
         if verified_short:
-            candidate.replace(dest)
+            swap()
             on_verified_short()
             return
         # Without size proof the copy wins only by being longer: the direct read was cut off.
@@ -1271,7 +1428,7 @@ def _replace_with_verified_copy(url: str, dest: Path, **options) -> None:
         longer = _probe_duration_secs(candidate, ffmpeg_binary)
         direct = _probe_duration_secs(dest, ffmpeg_binary)
         if longer is not None and direct is not None and longer > direct:
-            candidate.replace(dest)
+            swap()
     finally:
         candidate.unlink(missing_ok=True)
 
@@ -1292,6 +1449,7 @@ def _download_granicus_audio_fallback(
     max_seconds: int | None = None,
     on_verified_short: Callable[[], None] | None = None,
     full_length_floor: float | None = None,
+    on_verified_whole: Callable[[], None] | None = None,
 ) -> bool | None:
     """Fetch only failed Granicus archive audio through the Worker, with exact byte checks.
 
@@ -1465,6 +1623,8 @@ def _download_granicus_audio_fallback(
         if worker_ok and full_length_floor and not size_verified:
             refetched = _probe_duration_secs(dest, ffmpeg_binary)
             worker_ok = refetched is not None and refetched >= full_length_floor
+        if worker_ok and size_verified and not max_seconds and on_verified_whole is not None:
+            on_verified_whole()
         resolved = True
         return worker_ok
     except StopRequested:
@@ -1681,6 +1841,7 @@ class SourceCache:
         self._tmpdir = tempfile.TemporaryDirectory(prefix="citypods_src_")
         self._paths: dict[str, Path] = {}
         self._verified_short: set[str] = set()
+        self._verified_whole: set[str] = set()
         self._locks: dict[str, threading.Lock] = collections.defaultdict(threading.Lock)
         self._guard = threading.Lock()
         self.ffmpeg_binary = ffmpeg_binary
@@ -1729,6 +1890,11 @@ class SourceCache:
         """Whether *uid*'s whole file arrived and still holds less audio than declared."""
         with self._guard:
             return uid in self._verified_short
+
+    def is_verified_whole(self, uid: str) -> bool:
+        """Whether every byte of *uid*'s file is known to have arrived."""
+        with self._guard:
+            return uid in self._verified_whole
 
     def release(self, uid: str) -> None:
         """Release all temporary source files owned by *uid*.
@@ -1785,6 +1951,7 @@ class SourceCache:
                 max_media_bytes=self.max_media_bytes,
                 expected_duration=expected_duration,
                 on_verified_short=lambda: self._verified_short.add(uid),
+                on_verified_whole=lambda: self._verified_whole.add(uid),
             ):
                 with self._guard:
                     self._paths[uid] = dest
@@ -4026,6 +4193,20 @@ def materialize_audio(
                         result="hit" if local is not None else "miss",
                         seconds=f"{time.perf_counter() - cache_started:.1f}",
                     )
+                    if local is None and _granicus_stream_url(source_url):
+                        # ffmpeg drops failed HLS segments and exits 0, so only the checked
+                        # copy may be encoded.
+                        raise TruncatedAudioError("player stream copy failed its check")
+                    if local is not None:
+                        is_whole = getattr(source_cache, "is_verified_whole", lambda _uid: False)
+                        _guard_against_replaced_source(
+                            ep,
+                            local,
+                            source_url,
+                            ffmpeg_binary,
+                            whole=is_whole(ep.uid),
+                            stop=stop,
+                        )
                     by_id = _sources_by_id(ep, str(local) if local is not None else source_url)
                 elif source_cache is not None and ep.uid and multi_source:
                     cache_started = time.perf_counter()

@@ -28,6 +28,9 @@ _LOCK = threading.Lock()
 _ENCODERS: dict[str, Callable[[str], int] | None] = {}
 _COUNTS: dict[tuple[str, bytes], int] = {}
 _MAX_CACHED_COUNTS = 4096
+# A tokenizer file is a few megabytes. A download that has not finished by now has stalled: on
+# 2026-12-30 one hung every worker thread until the agenda lane's 225-minute step timeout.
+_LOAD_TIMEOUT_SECONDS = 120.0
 # Learned positive under-count per canonical model from Worker calibration preflight; used only
 # for local packet sizing/splitting, never added to the raw counts sent with jobs (the Worker adds
 # it once on receipt).
@@ -109,11 +112,32 @@ def _load(spec: Mapping[str, Any]) -> Callable[[str], int]:
     return lambda text: len(tokenizer.encode(text, add_special_tokens=False).ids)
 
 
+def _load_within(spec: Mapping[str, Any], seconds: float) -> Callable[[str], int]:
+    """:func:`_load` with a deadline; a stalled load is abandoned on its daemon thread."""
+    outcome: list[tuple[Callable[[str], int] | None, BaseException | None]] = []
+
+    def load() -> None:
+        try:
+            outcome.append((_load(spec), None))
+        except BaseException as exc:  # noqa: BLE001 -- re-raised on the calling thread
+            outcome.append((None, exc))
+
+    thread = threading.Thread(target=load, name="tokenizer-load", daemon=True)
+    thread.start()
+    thread.join(seconds)
+    if not outcome:
+        raise TimeoutError(f"tokenizer not loaded within {seconds:.0f}s")
+    encoder, error = outcome[0]
+    if error is not None:
+        raise error
+    return encoder
+
+
 def _encoder(family: str, spec: Mapping[str, Any]) -> Callable[[str], int] | None:
     with _LOCK:
         if family not in _ENCODERS:
             try:
-                _ENCODERS[family] = _load(spec)
+                _ENCODERS[family] = _load_within(spec, _LOAD_TIMEOUT_SECONDS)
             except Exception as exc:  # noqa: BLE001 -- counting is optional; say why once
                 print(
                     f"::warning title=Tokenizer unavailable::{family}: {type(exc).__name__}",
