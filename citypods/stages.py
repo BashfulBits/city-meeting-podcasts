@@ -5558,10 +5558,11 @@ class TimelineStage:
                 not force_replan
                 and (_is_timeline_failure(ep.materialize_error) or _needs_part_replan(ep))
                 and _in_backoff(ep, now)
-                # A suspected verdict is confirmed a day later, not after the failure's backoff.
+                # A due verdict recheck keeps its own clock, not the failure's backoff: a suspected
+                # verdict is confirmed a day later, and new missing media is asked for daily.
                 and not (
                     availability is not None
-                    and availability.is_suspected_partial()
+                    and (availability.is_suspected_partial() or availability.is_confirmed_dead())
                     and recheck_availability
                 )
             ):

@@ -12,6 +12,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from citypods.integrity import REPAIR_TIMELINE_REPLAN, set_timeline_audio_integrity
 from citypods.media import MaterializeStats, RateLimitedMediaFetchError
 from citypods.models import City, Episode
@@ -1160,3 +1162,25 @@ class TestTimelineStageSkipAndStop:
         )
         assert ep.timeline is None  # not planned this run
         assert stats.skipped == 1 and stats.ran == 0
+
+
+@pytest.mark.parametrize(("hours_since_check", "planned"), [(25, 1), (2, 0)])
+def test_a_new_missing_meeting_is_replanned_despite_its_failure_backoff(
+    tmp_path, hours_since_check, planned
+):
+    from citypods.availability import MediaAvailability
+
+    now = datetime.now(UTC)
+    ep = _ep()
+    ep.published = now - timedelta(days=3)
+    ep.materialize_attempts = 2
+    ep.materialize_last_attempt = (now - timedelta(hours=hours_since_check)).isoformat()
+    ep.materialize_error = "timeline-cache"
+    ep.media_availability = MediaAvailability(
+        state="missing", last_check=(now - timedelta(hours=hours_since_check)).isoformat()
+    )
+    planner = _CountingPlanner()
+
+    TimelineStage(planners=[planner]).process(FakeProvider(), _city(), [ep], _ctx(tmp_path))
+
+    assert planner.calls == planned
