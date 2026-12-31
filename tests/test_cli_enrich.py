@@ -86,17 +86,17 @@ def test_compute_run_internal_worker_routes_to_dedicated_entrypoint(monkeypatch)
 
 
 @pytest.mark.parametrize(
-    ("completed", "failed", "code"),
-    [(94, 11, 0), (3, 1, 0), (2, 1, 1), (0, 1, 1), (0, 0, 0)],
+    ("completed", "adopted", "failed", "code"),
+    [(94, 3, 11, 0), (3, 0, 1, 0), (2, 0, 1, 1), (3, 3, 1, 1), (0, 0, 1, 1), (0, 0, 0, 0)],
 )
 def test_internal_worker_exits_nonzero_only_when_failures_are_widespread(
-    monkeypatch, capsys, completed, failed, code
+    monkeypatch, capsys, completed, adopted, failed, code
 ):
     monkeypatch.setattr(cli, "install_signal_handlers", lambda: None)
     monkeypatch.setattr(cli, "interrupt_requested", lambda: False)
     monkeypatch.setattr(
         "citypods.compute.external_worker.run_internal_worker",
-        lambda **_kw: {"completed": completed, "failed": failed},
+        lambda **_kw: {"completed": completed, "adopted": adopted, "failed": failed},
     )
 
     assert cli.main(["compute", "run-internal-worker", "--owner", "o"]) == code

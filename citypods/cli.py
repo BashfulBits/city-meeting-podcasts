@@ -1331,7 +1331,8 @@ def _compute_run_internal_worker(args) -> int:
     # exit, which reaches the workflow-health issue, means nothing completed or failures are
     # widespread (more than one attempt in four).
     failed = summary.get("failed") or 0
-    completed = summary.get("completed") or 0
+    # Adopting an already-stored transcript is not an attempt, so it cannot offset a failure.
+    completed = (summary.get("completed") or 0) - (summary.get("adopted") or 0)
     if failed and (not completed or failed * 4 > completed + failed):
         return 1
     if failed:
