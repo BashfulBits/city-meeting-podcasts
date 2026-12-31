@@ -24,10 +24,11 @@ from citypods.statesync import record_updates_enabled
 from scripts.compute import gcp_tpu
 
 DEFAULT_WORK_CLASS = "transcript-asr"
-# Items per worker run. Each run restores the project state again, which takes minutes, but also
-# sees recordings published since the last one. With record update files (review/80) records are
-# committed during the run; without them only at its end, so the run is kept shorter.
-CLAIMS_PER_RUN = {"transcript-asr": 512, "transcript-diarize": 3000}
+# Items per worker run. A new run sees recordings published since the last one, but the chip idles
+# about 10 minutes while the state and the queue are read again. With record update files
+# (review/80) records are committed during the run, so diarization makes one run of the VM's whole
+# life (about 700 recordings an hour); without them only at its end, so runs are kept shorter.
+CLAIMS_PER_RUN = {"transcript-asr": 512, "transcript-diarize": 20000}
 WHOLE_FILE_CLAIMS_PER_RUN = {"transcript-asr": 128, "transcript-diarize": 1000}
 # A run needs this long to restore the state and be worth starting. The worker itself stops
 # claiming shortly before the deadline.
