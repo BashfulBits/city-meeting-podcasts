@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **TPU transcription no longer runs out of memory.** The decoder is compiled during warm-up and the
+  memory that frees is returned; a worker about to exhaust its VM is stopped instead of freezing it.
+
 - **Record saves upload only what changed.** `statesync.RECORD_UPDATES_ENABLED` is now on
   (review/80): a save stores a small update file, not the whole `episodes.json` (up to 440 MB).
 
