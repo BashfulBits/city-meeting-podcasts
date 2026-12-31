@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **A stalled tokenizer download no longer hangs a model lane.** Loading gives up after two
+  minutes and jobs are sized from character counts, as when a tokenizer is unavailable.
+- **Storage reads try five times.** With three tries, a short burst of B2 server errors could
+  fail a run.
+
 - **Workflow health reports job timeouts.** A job that hits `timeout-minutes` concludes
   `cancelled`, so it was counted with superseded runs and never filed.
 
