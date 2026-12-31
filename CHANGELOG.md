@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **TPU transcription commits records once per run.** Each commit rewrites the whole
+  `episodes.json` of every source in the batch, about 12 files per 32 transcripts, and Google
+  bills the upload. The batch is now 128 records or 3 hours, which covers one worker run. A
+  preempted VM loses no transcripts: they are already stored and the next run adopts them.
+
 - **A failure before the send no longer ends an LLM job at once.** An unreadable payload is retried
   up to ten times, a route with a missing key or setting stands down while the job waits, a request
   a route cannot take uses only that route's turn, and only a missing payload fails immediately.
