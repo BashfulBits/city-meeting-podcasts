@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Workflow health reports job timeouts.** A job that hits `timeout-minutes` concludes
+  `cancelled`, so it was counted with superseded runs and never filed.
+
 - **A decision with no vote counts as supported when its outcome is right.** The `decision`
   judge's `supported` question (v4, shadow) no longer marks withdrawn, pulled or other non-vote
   items false, and four gold verdicts are back to the maintainer's labels.
