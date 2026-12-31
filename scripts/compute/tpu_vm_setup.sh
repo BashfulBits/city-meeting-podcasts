@@ -10,7 +10,11 @@ WHISPER_JAX_REPO=https://github.com/engineerbharath12/whisper-tpu-google
 # Reviewed commit. Git verifies the content against this hash; setup.py is never run.
 WHISPER_JAX_COMMIT=e2bf707deb8c54af1ed8f17238142aadd3cfb2a3
 
-sudo apt-get update -qq >/dev/null
+# Google's regional Ubuntu mirrors were all down on 2026-12-31; the main archive was not.
+sudo apt-get update -qq >/dev/null || {
+    sudo sed -i -E 's#//[a-z0-9-]+\.gce\.archive\.ubuntu\.com#//archive.ubuntu.com#' /etc/apt/sources.list
+    sudo apt-get update -qq >/dev/null
+}
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg git python3.11 python3.11-venv >/dev/null
 
 mkdir -p "$REPO_DIR"

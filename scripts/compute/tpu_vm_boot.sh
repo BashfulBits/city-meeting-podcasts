@@ -48,7 +48,11 @@ for _ in $(seq 60); do
     fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1 || break
     sleep 5
 done
-apt-get update -qq >/dev/null
+# Google's regional Ubuntu mirrors were all down on 2026-12-31; the main archive was not.
+apt-get update -qq >/dev/null || {
+    sed -i -E 's#//[a-z0-9-]+\.gce\.archive\.ubuntu\.com#//archive.ubuntu.com#' /etc/apt/sources.list
+    apt-get update -qq >/dev/null
+}
 DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git >/dev/null
 
 checkout=$HOME/checkout
