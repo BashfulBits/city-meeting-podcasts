@@ -1197,15 +1197,16 @@ class TestSourceChanged:
         assert ep.materialize_error is None
         assert ep.materialize_attempts == 0
 
-    def test_the_old_plan_is_dropped_when_nothing_needs_cutting(self, tmp_path):
+    def test_a_planner_that_returns_nothing_keeps_the_plan_and_failure(self, tmp_path):
         ep = self._ep()
+        before = ep.timeline
 
         TimelineStage(planners=[_NoOpPlanner()]).process(
             FakeProvider(), _city(), [ep], _ctx(tmp_path)
         )
 
-        assert ep.timeline is None
-        assert ep.materialize_error is None
+        assert ep.timeline is before
+        assert ep.materialize_error == "source-changed"
 
     def test_a_deferred_replan_keeps_the_failure(self, tmp_path):
         ep = self._ep()

@@ -5499,8 +5499,9 @@ class TimelineStage:
             ep.timeline_defer_reason = ""
             # Already planned by this exact planner set+versions → don't recompute. A stale
             # signature (older set) falls through and re-plans.
-            source_changed = ep.materialize_error == SOURCE_CHANGED_ERROR
-            force_replan = source_changed or needs_timeline_audio_repair(ep, REPAIR_TIMELINE_REPLAN)
+            force_replan = ep.materialize_error == SOURCE_CHANGED_ERROR or (
+                needs_timeline_audio_repair(ep, REPAIR_TIMELINE_REPLAN)
+            )
             stale_source_basis = (
                 require_decoded_source_basis and not self._has_healthy_decoded_source_basis(ep)
             )
@@ -5636,13 +5637,11 @@ class TimelineStage:
                     )
                     return
 
-                if source_changed:
-                    # Planned (or found to need no cuts) against the file as it is now. Clear the
-                    # failure so the audio stage encodes it this run, and drop the old plan.
-                    clear_materialize_failure(ep)
-                    if not changed:
-                        ep.timeline = None
-                        ep.sources = []
+                # Only a new plan answers a changed source (planners return an identity plan when
+                # there is nothing to cut). A planner that failed quietly, or recorded another
+                # failure, leaves the old plan and the failure for a later run.
+                if changed and ep.materialize_error == SOURCE_CHANGED_ERROR:
+                    clear_materialize_failure(ep)  # so the audio stage encodes it this run
 
                 if changed and current is not None:
                     # Stamp the planner-set signature so a future run can detect staleness.

@@ -4062,7 +4062,19 @@ def materialize_audio(
                         seconds=f"{time.perf_counter() - cache_started:.1f}",
                     )
                     if local is not None:
-                        _guard_against_replaced_source(ep, local, ffmpeg_binary)
+                        try:
+                            _guard_against_replaced_source(ep, local, ffmpeg_binary)
+                        except SourceChangedError:
+                            # A cut-off download looks the same, so read it once more first.
+                            source_cache.release(ep.uid)
+                            local = source_cache.get_or_fetch(
+                                ep.uid,
+                                source_url,
+                                expected_duration=episode_source_duration_seconds(ep),
+                            )
+                            if local is None:
+                                raise
+                            _guard_against_replaced_source(ep, local, ffmpeg_binary)
                     by_id = _sources_by_id(ep, str(local) if local is not None else source_url)
                 elif source_cache is not None and ep.uid and multi_source:
                     cache_started = time.perf_counter()
