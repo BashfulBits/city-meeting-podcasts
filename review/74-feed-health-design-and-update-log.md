@@ -512,7 +512,7 @@ in that day's entry below.
 
 | Added | Follow-on | How to check | Done when |
 |---|---|---|---|
-| 2026-12-31 | Prove the stream relay from a runner (#3886) | After it merges and the maintainer sets the Worker's `ANALYTICS_API_TOKEN` and `ACCOUNT_ID`, find `stream relay ok` in an Audio run. A 503 `usage check` means the values are missing; Cloudflare error 1102 means the 10 ms CPU limit, so lower the batch size | A San Antonio stream copy is hosted |
+| 2026-12-31 | Get the stream relay working (#3886) | It answered 503 to all 128 in run 53048655457; the maintainer is checking the Worker's secrets (`wrangler secret list`). Then the 128 need a retry: they next come due about 2027-01-04. Find `stream relay ok` in an Audio run | A San Antonio stream copy is hosted |
 | 2026-12-31 | San Antonio streams get hosted | 128 records were `rate_limited` after run 52989273825; `0116367ccfe55e16` is one of the set probed | A stream copy is hosted |
 | 2026-12-31 | A runner's refusal no longer marks a recording `missing` (#3880) | Count San Antonio records that are `missing` with `timeline-cache`: 15 before the merge. `0e78caf10aaa464f` is one | The count does not rise across two Audio runs started after 2026-12-31 19:19 UTC |
 | 2026-12-31 | San Antonio recordings already `missing` come back | 14 have a stream, e.g. `21267b763a59586d` and `0e78caf10aaa464f`. Reset them only once a stream copy is hosted | They are hosted |
@@ -582,6 +582,14 @@ Worker relays one segment per request. Joining several segments per request woul
 **Decided 2026-12-31: build the relay, batched and paced.** The maintainer's condition: it must not
 use up the request allowance the dispatcher Workers share, so it backs off above 90% of the
 straight-line pace. The account had used 9,592 requests on 2026-12-30.
+
+**First relayed run (53048655457): nothing hosted.** All 128 recordings got 503. In the window the
+Worker took about 378 requests that made no outbound call, which is what a missing
+`ANALYTICS_API_TOKEN` or `ACCOUNT_ID` does; a failed usage query makes one call each. CPU time was
+about 1 ms, so the 10 ms limit was not the cause and is still untested under a real relay. The 128
+are now `rate_limited` at 3 tries, so `publisher-refused` should file for San Antonio at the next
+audit: that is expected until the relay works. No further records were marked `missing` (15, as
+before).
 
 **Suggested follow-ons, not started** (they need the maintainer's go-ahead):
 
