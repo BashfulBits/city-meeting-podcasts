@@ -794,7 +794,9 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   `neutral` runs are counted and named but never filed: they outnumber real failures by roughly
   30:1 here, and GitHub has no setting to hide them from the run list. `startup_failure` is
   reported separately because it
-  has no jobs and no log. Operator commands distinguish a designed deferral (exit 78, sysexits
+  has no jobs and no log. A cancelled run (outside pull requests) whose job hit
+  `timeout-minutes` is re-labelled `timed_out` from its annotation and filed. Operator
+  commands distinguish a designed deferral (exit 78, sysexits
   `EX_CONFIG`) from an unexpected failure (exit 1), and the heavy lanes treat a bare SIGTERM
   (exit 143) as a runner reclaim rather than a failed shard.
 - **Blocked security upgrades** → `blocked-upgrades.yml` runs weekly
