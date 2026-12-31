@@ -4515,3 +4515,53 @@ def test_decoded_audio_secs_ignores_timestamp_gaps_under_the_memory_guard(tmp_pa
 
     assert media._decoded_audio_secs(path, memory_floor_bytes=1) == pytest.approx(4.0, abs=0.3)
     assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.parametrize(
+    ("actual", "declared", "hosted", "raises"),
+    [
+        (103.0, 103.0, None, True),
+        (327.0, 327.0, None, False),
+        (326.0, 326.0, None, False),
+        # A cut-off download: the source still declares the full length.
+        (103.0, 362.0, None, False),
+        (103.0, None, None, False),
+        (103.0, 200.0, None, False),
+        (103.0, 103.0, "https://x/a", False),
+    ],
+)
+def test_a_plan_past_the_end_of_the_source_is_a_changed_source(
+    monkeypatch, tmp_path, actual, declared, hosted, raises
+):
+    import citypods.media as media
+    from citypods.timeline import Segment, SourceMedia, Timeline
+
+    monkeypatch.setattr(media, "_probe_duration_secs", lambda *_a: actual)
+    monkeypatch.setattr(media, "_probe_remote_audio_secs", lambda *_a: declared)
+    ep = Episode(
+        guid="g",
+        title="Meeting",
+        published=datetime(2026, 12, 1, tzinfo=UTC),
+        video_url="https://example.com/v.mp4",
+    )
+    ep.hosted_audio_url = hosted
+    source = SourceMedia(
+        id="s0", provider="g", ref="u", media_kind="direct", duration=362.0, watch_url=None
+    )
+    ep.sources = [source]
+    cut = Segment(
+        served_start=0,
+        served_end=45.7,
+        kind="source",
+        source_id="s0",
+        source_start=281.5,
+        source_end=327.2,
+    )
+    ep.timeline = Timeline(version="v", segments=(cut,))
+    args = (ep, tmp_path / "s.mka", "https://example.com/v.mp4", "ffmpeg")
+
+    if raises:
+        with pytest.raises(media.SourceChangedError):
+            media._guard_against_replaced_source(*args)
+    else:
+        media._guard_against_replaced_source(*args)
