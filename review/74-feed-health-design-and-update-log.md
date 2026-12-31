@@ -508,7 +508,7 @@ in that day's entry below.
 
 | Added | Follow-on | How to check | Done when |
 |---|---|---|---|
-| 2026-12-31 | Run the Cloudflare stream test the maintainer chose on 2026-12-31 | Ask for its output, or whether it was run (command in that day's entry). 200s mean a Worker relay can work: plan it and confirm the 100k requests a day limit. 403s mean ask again how to get the streams | The result is recorded and the next step decided |
+| 2026-12-31 | Decide whether to build a stream relay in the Granicus Worker | Cloudflare can read the streams (that day's entry). Ask the maintainer; if yes, confirm the Worker plan's limits first | A relay is planned or declined |
 | 2026-12-31 | San Antonio streams get hosted | 128 records were `rate_limited` after run 52989273825; `0116367ccfe55e16` is one of the set probed | A stream copy is hosted |
 | 2026-12-31 | A runner's refusal no longer marks a recording `missing` (#3880) | Count San Antonio records that are `missing` with `timeline-cache`: 15 before the merge. `0e78caf10aaa464f` is one | The count does not rise across two Audio runs started after 2026-12-31 19:19 UTC |
 | 2026-12-31 | San Antonio recordings already `missing` come back | 14 have a stream, e.g. `21267b763a59586d` and `0e78caf10aaa464f`. Reset them only once a stream copy is hosted | They are hosted |
@@ -566,11 +566,14 @@ or make a refusal lead to a retry and never to a verdict.
 403 from anywhere; with `http.USER_AGENT`, which the pipeline sends, a laptop gets 200. Runners are
 refused even with it. Test with the pipeline's user agent.
 
-**Decided 2026-12-31: test one route through Cloudflare before building a relay.** Not yet run: the
-laptop's `citypods-env` Cloudflare token cannot create a Worker preview and lists no Workers. The
-maintainer can run it with their own login, from a three-file probe that reads only fixed addresses
-and deploys nothing: `cd ~/.cache/citypods/stream-probe && wrangler dev --remote --port 8799`, then
-open `http://127.0.0.1:8799`. Relaying all the recordings would be about 340 GB and 420k requests.
+**Cloudflare can read the streams (tested 2026-12-31).** From a `wrangler dev --remote` preview on
+the maintainer's login, three recordings answered 200 for the playlist, chunklist, and first and
+last segments. Nothing was deployed. A preview can run at a different Cloudflare location than a
+runner's request reaches, so the first relayed recording still needs proof from a runner.
+
+Each recording has one variant (320x240 video with audio, at most 628 kbps, no audio-only) and about
+4,800 segments. For about 130 recordings that is up to 340 GB, and about 630,000 requests if the
+Worker relays one segment per request. Joining several segments per request would cut the count.
 
 **Suggested follow-ons, not started** (they need the maintainer's go-ahead):
 
