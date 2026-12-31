@@ -1186,12 +1186,16 @@ def test_a_new_missing_meeting_is_replanned_despite_its_failure_backoff(
     assert planner.calls == planned
 
 
-def test_a_recovered_missing_meeting_drops_its_old_failure(tmp_path):
+@pytest.mark.parametrize("fails_again", [False, True])
+def test_a_recovered_missing_meeting_drops_its_old_failure(tmp_path, fails_again):
     from citypods.availability import MediaAvailability
+    from citypods.media import record_materialize_failure
 
     class _Recovering(_CountingPlanner):
         def plan(self, provider, city, ep, ctx, current):
             ep.media_availability = MediaAvailability(state="available")
+            if fails_again:
+                record_materialize_failure(ep, "timeline-plan-error")
             return super().plan(provider, city, ep, ctx, current)
 
     old = (datetime.now(UTC) - timedelta(days=40)).isoformat()
@@ -1203,8 +1207,8 @@ def test_a_recovered_missing_meeting_drops_its_old_failure(tmp_path):
 
     TimelineStage(planners=[_Recovering()]).process(FakeProvider(), _city(), [ep], _ctx(tmp_path))
 
-    assert ep.materialize_error is None
-    assert ep.materialize_attempts == 0
+    assert ep.materialize_error == ("timeline-plan-error" if fails_again else None)
+    assert ep.materialize_attempts == (5 if fails_again else 0)
 
 
 class TestSourceChanged:

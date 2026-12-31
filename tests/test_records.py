@@ -2799,6 +2799,12 @@ def test_a_failed_recheck_is_not_repeated_on_the_next_run():
     assert not confirmed_dead_recheck_due(ep, now)
     assert confirmed_dead_recheck_due(ep, now + timedelta(days=30))
 
+    # A partial recording's failure can be a render's, so it does not move the recheck.
+    ep.media_availability = MediaAvailability(
+        state="confirmed_partial", last_check=ep.media_availability.last_check
+    )
+    assert confirmed_dead_recheck_due(ep, now)
+
 
 def test_availability_recheck_due_by_verdict():
     from citypods.availability import (

@@ -343,7 +343,9 @@ def confirmed_dead_recheck_due(ep: Episode, now: datetime) -> bool:
     ):
         interval = BACKOFF_BASE
     attempt = _parse_iso_utc(ep.materialize_last_attempt)
-    if attempt is not None:
+    # Confirmed-dead media is never rendered, so its failures are failed rechecks. A partial
+    # recording's can be a render's, which says nothing about the source.
+    if attempt is not None and av is not None and av.is_confirmed_dead():
         last = max(last, attempt)
     return now >= last + interval
 
