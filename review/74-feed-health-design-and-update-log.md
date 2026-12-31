@@ -508,10 +508,12 @@ in that day's entry below.
 
 | Added | Follow-on | How to check | Done when |
 |---|---|---|---|
-| 2026-12-31 | Give runners a way to read San Antonio's player streams (a maintainer decision) | 128 records were `rate_limited` after run 52989273825; `0116367ccfe55e16` is one of the set probed | A stream copy is hosted |
-| 2026-12-31 | A runner's refusal no longer marks a recording `missing` (`fix/runner-blind-spots`) | After it merges, count San Antonio records that are `missing` with `timeline-cache`: 15 on 2026-12-31. `0e78caf10aaa464f` is one | The count does not rise across two Audio runs |
+| 2026-12-31 | Decide whether to build a stream relay in the Granicus Worker | Cloudflare can read the streams (that day's entry). Ask the maintainer; if yes, confirm the Worker plan's limits first | A relay is planned or declined |
+| 2026-12-31 | San Antonio streams get hosted | 128 records were `rate_limited` after run 52989273825; `0116367ccfe55e16` is one of the set probed | A stream copy is hosted |
+| 2026-12-31 | A runner's refusal no longer marks a recording `missing` (#3880) | Count San Antonio records that are `missing` with `timeline-cache`: 15 before the merge. `0e78caf10aaa464f` is one | The count does not rise across two Audio runs started after 2026-12-31 19:19 UTC |
 | 2026-12-31 | San Antonio recordings already `missing` come back | 14 have a stream, e.g. `21267b763a59586d` and `0e78caf10aaa464f`. Reset them only once a stream copy is hosted | They are hosted |
-| 2026-12-31 | The replaced Fort Worth video is replanned (`fix/runner-blind-spots`) | Record `c9431d49f1b24d5a`; it next retries about 2027-01-06 | It is hosted, before an 8th `truncated` try files `deferred-audio` |
+| 2026-12-31 | The replaced Fort Worth video is replanned (#3880) | Record `c9431d49f1b24d5a`; it next retries about 2027-01-06 | It is hosted, before an 8th `truncated` try files `deferred-audio` |
+| 2026-12-31 | New meetings marked `missing` are rechecked daily (#3881) | Dallas `e2c4d7329299c2d4`: its `last_check` should move and it should host | It is hosted |
 
 **Decided 2026-12-29: no report goes to Austin** about its 37 broken 2008–09 video pages (ids
 45360–45396 on `austintx.new.swagit.com`). Instead #3817 adds an on-demand record of what is
@@ -553,11 +555,31 @@ GitHub's runners, which are refused things that answer a laptop:
 - The `source-changed` guard did not fire for Fort Worth `c9431d49f1b24d5a`: it asked the file's
   header, which the runner is refused.
 
-`fix/runner-blind-spots` takes the stream unless the archive answers that the file is there, and
-accepts a byte-verified Worker copy in place of the header.
+#3880 takes the stream unless the archive answers that the file is there, and accepts a
+byte-verified Worker copy in place of the header. #3880 and #3881 (the daily recheck) merged the
+same day; neither has production proof yet.
 
 **Rule for new fallbacks:** a probe that worked from a laptop is not proof. Confirm it from a runner,
 or make a refusal lead to a retry and never to a verdict.
+
+**The stream host refuses non-browser user agents.** A request with `Lavf/…` or curl's default gets
+403 from anywhere; with `http.USER_AGENT`, which the pipeline sends, a laptop gets 200. Runners are
+refused even with it. Test with the pipeline's user agent.
+
+**Cloudflare can read the streams (tested 2026-12-31).** From a `wrangler dev --remote` preview on
+the maintainer's login, three recordings answered 200 for the playlist, chunklist, and first and
+last segments. Nothing was deployed. A preview can run at a different Cloudflare location than a
+runner's request reaches, so the first relayed recording still needs proof from a runner.
+
+Each recording has one variant (320x240 video with audio, at most 628 kbps, no audio-only) and about
+4,800 segments. For about 130 recordings that is up to 340 GB, and about 630,000 requests if the
+Worker relays one segment per request. Joining several segments per request would cut the count.
+
+**Suggested follow-ons, not started** (they need the maintainer's go-ahead):
+
+- A report-only line in the daily audit when first-time failures jump, so a fault like the 130 San
+  Antonio ones shows before any ticket.
+- Triage the Dependabot alerts on `main` (about 30, 15 high). This is outside feed health.
 
 ### 2026-12-30, evening: the absent archive files are recorded as missing
 
@@ -1019,4 +1041,5 @@ Rules for entries:
 | 2026-12-30 | An archive URL that names no file is `gone`; the Worker's own 404 is not | `probe_source_media`, `AUDIO_HANDLING_REVISION` 8 | #3852 | Fort Worth clips with no file settle as `missing`. Stored failures retry once; hosted audio is not re-encoded |
 | 2026-12-31 | A migrated Swagit recording missing from both file copies is fetched from the player's HLS stream, checked by decoding | Swagit resolver, source cache, `AUDIO_HANDLING_REVISION` 9 | #3864 | Such recordings host instead of becoming `missing`. Stored failures retry once; `missing` ones wait for their 30-day recheck; hosted audio is not re-encoded |
 | 2026-12-31 | A plan that cuts past the end of an unhosted recording's file, as its own header confirms, is `source-changed` and replanned | Audio encode, timeline stage | #3868 | Stops an endless `truncated` retry that would file `deferred-audio`. New error code, counted like other non-transient codes; no backfill |
-| 2026-12-31 | A `missing` or `invalid` meeting under 14 days old is rechecked daily | `records.confirmed_dead_recheck_due` | this PR | A meeting listed before its video is ready publishes within a day of it. No stored data change; verdicts already due are rechecked on the next Audio run |
+| 2026-12-31 | A `missing` or `invalid` meeting under 14 days old is rechecked daily | `records.confirmed_dead_recheck_due` | #3881 | A meeting listed before its video is ready publishes within a day of it. No stored data change; verdicts already due are rechecked on the next Audio run |
+| 2026-12-31 | A migrated recording is taken from its stream unless the archive answers `ok`; a byte-verified copy stands in for the header in the `source-changed` check | Swagit resolver, source cache, audio encode | #3880 | A runner's refusal stays a retry and no longer becomes `missing`. It does not get the streams hosted |
