@@ -131,6 +131,24 @@ def test_tick_creates_one_labelled_vm_with_a_startup_script(monkeypatch):
     assert subprocess.run(["bash", "-n"], input=script, text=True).returncode == 0
 
 
+def test_a_zone_that_just_took_a_vm_is_tried_last():
+    def run(run_id, zone, hours_ago, reason):
+        ended = NOW - timedelta(hours=hours_ago)
+        row = TpuRun(run_id, "vm", zone, "abc", (ended - timedelta(hours=1)).isoformat())
+        row.end(ended, reason)
+        return row
+
+    rows = [
+        run("r1", "a", 1, tpu_runs.PREEMPTED),
+        run("r2", "b", 2, tpu_runs.LOST),
+        run("r3", "c", 1, tpu_runs.DRAINED),
+        run("r4", "d", 7, tpu_runs.PREEMPTED),  # long enough ago
+    ]
+    runs = {row.run_id: row for row in rows}
+    ordered = tpu_dispatch.order_zones(("a", "b", "c", "d", "e"), runs, NOW)
+    assert ordered == ("c", "d", "e", "b", "a")
+
+
 def test_tick_falls_back_to_the_next_zone(monkeypatch):
     storage = _store()
     gcloud = FakeGcloud(create_errors=["no capacity"])

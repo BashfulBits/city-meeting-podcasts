@@ -1309,6 +1309,10 @@ still caps claims.
 leased and record commits merge, so two can run side by side. `gcp-tpu`'s cap is $160 (taken from
 `gcp-batch`, which never ran). A new VM's deadline leaves room for what a running one may still spend.
 
+**Zone order (2026-12-31).** A tick tries `DEFAULT_ZONES` in order, but zones that took a VM away in
+the last 6 h go last. That day us-west4-a and us-south1-a each took a new VM back 8 to 10 minutes
+after it was created, about when it starts to work, while us-east1-c had kept one for 22 h.
+
 **No time-of-day window.** The design of 2026-12-23 started VMs at night and weekends. The measured
 rate (§14.3) needs about 134 VM-hours for the backlog, so a VM has to run most of the time. Revisit
 with the run log's preemptions per zone and hour.

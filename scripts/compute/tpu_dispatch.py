@@ -66,6 +66,8 @@ MIN_VM_HOURS = 0.5
 # Kept short because an outage that has passed would otherwise idle the campaign.
 FAILURE_LIMIT = 3
 FAILURE_HOLD = timedelta(hours=3)
+# How long a zone that took a VM away is tried only after the others.
+RECLAIMED_ZONE_BACKOFF = timedelta(hours=6)
 
 
 class DispatchError(RuntimeError):
@@ -220,6 +222,23 @@ def _ended(runs: dict[str, TpuRun]) -> list[TpuRun]:
         (r for r in runs.values() if not r.open and r.end_reason != tpu_runs.CREATE_FAILED),
         key=lambda run: run.ended_at or "",
     )
+
+
+def order_zones(zones: tuple[str, ...], runs: dict[str, TpuRun], now: datetime) -> tuple[str, ...]:
+    """*zones* with those that recently took a VM away last, the longest ago first.
+
+    A new VM needs 5 to 7 minutes before it works, so going straight back to a zone that has just
+    reclaimed one tends to pay for a start and get nothing."""
+    lost_at: dict[str, datetime] = {}
+    for run in _ended(runs):  # oldest first, so the latest loss stays
+        ended = datetime.fromisoformat(run.ended_at)
+        if (
+            run.end_reason in (tpu_runs.PREEMPTED, tpu_runs.LOST)
+            and now - ended < RECLAIMED_ZONE_BACKOFF
+        ):
+            lost_at[run.zone] = ended
+    never = datetime.min.replace(tzinfo=now.tzinfo)
+    return tuple(sorted(zones, key=lambda zone: lost_at.get(zone, never)))
 
 
 def is_failing(runs: dict[str, TpuRun]) -> bool:
@@ -449,7 +468,7 @@ def _maybe_create(
         return
     zone = create_vm(
         storage,
-        zones=zones,
+        zones=order_zones(zones, runs, now),
         sha=sha,
         now=now,
         budget_hours=(cap - committed) / rate,
