@@ -163,3 +163,38 @@ hour in the same period; its chip was idle 1 to 2 s in 49 minutes by Google's me
 * Restoring a VM still downloads every source. It costs time, not money.
 * Splitting `episodes.json` itself (review/72 §16) would help every lane's parsing; updates only
   remove the uploads.
+* Long recordings can still make the chip wait 15 to 50 s, probably while they are downloaded and
+  decoded.
+* A new VM spends about 15 minutes installing, compiling, restoring the state and reading the queue
+  before its first recording.
+* The network tier: the project default is Standard since 2026-12-31, and Cloud Monitoring's
+  `external_rtt` metric shows only Standard traffic since 08:00 UTC that day. The charge itself has
+  not been checked in the billing report. The plan if it is billed as Premium: VM to Cloud Storage,
+  then a GitHub job to B2.
+
+## 7. Finishing within the credit
+
+The credit expires 2027-01-06. The dispatcher creates no VM after 2027-01-05 18:00 UTC and none runs
+past 23:00 UTC. The `gcp-tpu` cap ($158 usable) counts VM time only; uploads draw on the same credit.
+Standard tier is free for the first 200 GiB a month per billing account, reset at midnight Pacific.
+
+`python -m scripts.compute.tpu_budget_report` prints the spending, the estimated credit left, the
+work left and what it would cost. A Paseo schedule runs it every 12 hours until the credit ends. It
+needs B2 and R2 read access and a logged-in `gcloud`. Its speeds are the ones measured on 2026-12-31.
+
+**Optional last step: 3,561 meetings waiting for provider alignment** (3,338 in San Antonio). They
+get a comparison transcript only after `provider-transcript-align`, which runs on GitHub at about 100
+a day and will not finish in time. Transcribing them on the TPU for comparison only needs a change in
+`citypods/ops/workqueue.py`: queue `transcript-asr-comparison` for an episode whose
+`provider-transcript-align` item is still queued, not only for a finished one. The result goes to
+`transcript.asr_comparison` and must not become the served transcript or mark the alignment done; a
+later alignment has to keep it. Do this only if the maintainer approves, once diarization and the
+new transcription are finished and the report shows room for it (`room_after`, `new_work_and_unaligned`
+above 0).
+
+**Old-recipe transcripts compete for the same money.** On 2026-12-31 7,182 transcripts (10,314 h) of
+recipe versions before 6 were waiting to be redone. The transcription VMs start on them without being
+asked, once new transcription and the ready comparisons are finished
+(`defaults.asr_refresh_stale_transcripts`). The budget does not cover both groups.
+
+Cleanup after the campaign is listed in GH#3334, section C.
