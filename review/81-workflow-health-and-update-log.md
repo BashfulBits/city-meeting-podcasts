@@ -33,7 +33,7 @@ A Paseo schedule, `citypods-workflow-health`, runs at 09:00 America/Chicago. Its
 | What failed | Issue #3059, or `scripts/workflow_health.py --days 7 --dry-run --result <file>` | Compare each failure date with later merges before tracing it |
 | Why one job failed | `gh api repos/{owner}/{repo}/check-runs/<job id>/annotations` | Names a timeout or lost runner when the log does not |
 | The log itself | `gh api --allow-escape-sequences repos/{owner}/{repo}/actions/jobs/<job id>/logs` | Without the flag it writes nothing |
-| Hidden timeouts | `cancelled` runs with "exceeded the maximum execution time" | Reported by the health script once #3871 merges |
+| Hidden timeouts | `cancelled` runs with "exceeded the maximum execution time" | The health script reports these (#3871) |
 | Noisy warnings | `warning` annotations on recent successful runs | The same one in most green runs should be a notice |
 | Runtime and clutter | Run durations and `skipped` counts per workflow | A job near its timeout; a trigger that mostly skips |
 
@@ -46,6 +46,7 @@ Do not reopen these without new evidence.
 | 2026-12-31 | The TPU dispatcher stays red while its breaker is open | Failed VMs need a person |
 | 2026-12-31 | `llm-deferred-full-prune.yml` is not merged into `llm-deferred-sweep.yml` | The sweep's schedule guard would read a successful prune as a successful sweep and skip |
 | 2026-12-31 | The six model-lane workflows stay separate | Separate concurrency groups and failure signals |
+| 2026-12-31 | `swagit-probe` keeps its run history, and branch `feat/swagit-transport-probe` its code | A reusable diagnostic for a Swagit block; the other one-off probes were not reusable |
 
 Earlier consolidations (#3729, #3758, #3762, #3805, #3806, #3844, #3877) are in the git history.
 
@@ -56,10 +57,7 @@ When one is done, delete its row and record the result in that day's entry.
 | Added | Follow-on | Done when |
 |---|---|---|
 | 2026-12-31 | `LLM: daily reports` budget job timed out on 12-30 and 12-31; #3865 targets it | The job succeeds two days running |
-| 2026-12-31 | Merge #3871, #3872, #3876 and #3877 (maintainer) | Merged |
-| 2026-12-31 | After #3871, check that the health report's extra lookups stay within the token's rate limit | A scheduled run succeeds with `cancelled_unchecked` 0 |
 | 2026-12-31 | Model-lane logs show `state/run_events/` files back to June being restored on each run; downloads are billed. Confirm, then limit or prune | Measured, and fixed or ruled out |
-| 2026-12-31 | Nine probe workflows no longer on `main` are still listed in Actions (22 runs). Deleting the runs loses their logs; `swagit-probe` is a reusable diagnostic whose code is only on `feat/swagit-transport-probe` (#1011, closed unmerged) | Maintainer has decided |
 | 2026-12-31 | review/11's "Swagit tenant-page Worker fallback" row cites the probe script and workflow from #1011, which never merged | The row says so |
 | 2026-12-31 | ASR transcribe lost runners three times on 12-25 to 12-27 (memory or disk); none since | A week with none, or traced |
 | 2026-12-31 | `granicus-probe.yml` is manual and had no run in the week; ask whether it is still needed | Kept or removed |
@@ -87,3 +85,8 @@ storage reads try five times (#3872); ASR worker jobs are red only for widesprea
 provider-align guard is a notice (#3876); the two city-request workflows are one (#3877).
 
 Left to its owner: the dispatch Worker's stuck queue (#3527) belongs to review/79.
+
+Later the same day, with maintainer approval: #3871, #3872, #3876 and #3877 merged, and the 21 runs
+of eight one-off probe workflows were deleted (`swagit-probe` kept). A dry run of the health script
+on `main` read the whole window with `cancelled_unchecked` 0. Check next: the four changes in
+scheduled runs, and `LLM: daily reports`.
