@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+### Documentation
+
+- Correct the diarization and `gcp-batch` docs: the TPU worker is running, a pre-cutover
+  Cloud Batch job ran until 2026-12-28 (the docs said it never ran), and the open diarization gaps
+  are tracked in GH#3894 and GH#3895.
+
 - **A blocked publisher now files a ticket.** The daily audit flags a feed with many never-hosted
   recordings that its publisher keeps refusing.
 
