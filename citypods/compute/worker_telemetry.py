@@ -309,13 +309,12 @@ def _backend_summary(samples: list[dict[str, Any]]) -> dict[str, dict[str, Any]]
 
 def append_worker_telemetry(
     storage,
-    sample: dict[str, Any],
-    *,
+    *new_samples: dict[str, Any],
     max_samples: int = DEFAULT_MAX_SAMPLES,
     max_attempts: int = 8,
     sleep: Callable[[float], None] = time.sleep,
 ) -> bool:
-    """Append one sample to the CAS telemetry object. Returns False when CAS is unavailable."""
+    """Append samples to the CAS telemetry object in one write. False when CAS is unavailable."""
 
     if not getattr(storage, "cas_capable", False):
         return False
@@ -336,7 +335,7 @@ def append_worker_telemetry(
         if not isinstance(samples, list):
             samples = []
         rows = [s for s in samples if isinstance(s, dict)]
-        rows.append(dict(sample))
+        rows.extend(dict(sample) for sample in new_samples)
         rows = sorted(rows, key=_sort_key)[-max_samples:]
         body = {
             "schema_version": TELEMETRY_SCHEMA_VERSION,

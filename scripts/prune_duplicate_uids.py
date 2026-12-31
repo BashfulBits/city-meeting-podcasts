@@ -65,6 +65,7 @@ from citypods.statesync import (
     fetch_remote_records,
     publish_manifest_entries,
     pull_state,
+    put_remote_records,
     record_pruned_uids,
     record_write_lock,
 )
@@ -466,16 +467,8 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 for item in fresh_plan:
                     remote.pop(item.uid, None)
-                with tempfile.TemporaryDirectory() as scratch:
-                    scratch_dir = Path(scratch)
-                    save_records(scratch_dir, sk, remote)
-                    staged = records_path(scratch_dir, sk)
-                    assert_held()
-                    storage.put_file(
-                        f"{STATE_PREFIX}/{rel}",
-                        staged,
-                        "application/json",
-                    )
+                assert_held()
+                put_remote_records(storage, sk, remote)
                 save_records(state_dir, sk, remote)
                 if not publish_manifest_entries(storage, state_dir, [rel, pruned_rel], log=print):
                     manifest_failed = True

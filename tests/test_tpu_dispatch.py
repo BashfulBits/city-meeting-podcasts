@@ -369,7 +369,7 @@ def test_agent_runs_until_drained_and_records_totals():
         ([_ok(completed=0), _ok(completed=0)], {}, "error"),
         ([_ok(claimed=0, completed=0, budget_declined=1)] * 4, {}, "budget"),
         ([_ok()], {"max_iterations": 1}, "iteration-limit"),
-        # One hour per run: a second run would not fit in the half hour left.
+        # Too little time is left to be worth restoring the state again.
         ([_ok()], {"deadline_hours": 1.5}, "deadline"),
     ],
 )

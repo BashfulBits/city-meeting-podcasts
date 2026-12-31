@@ -14,7 +14,12 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from citypods.diarize_engine import EngineArtifact, EngineKeys, parse_engine_artifact
+from citypods.diarize_engine import (
+    EngineArtifact,
+    EngineKeys,
+    pack_embeddings,
+    parse_engine_artifact,
+)
 from citypods.diarize_sidecar import DiarizeSidecar
 
 
@@ -37,7 +42,7 @@ class EngineStore:
                 self.storage.put_file(keys.sidecar, path, "application/octet-stream")
                 artifact = {**artifact, "sidecar": keys.sidecar}
             path = Path(directory) / "engine.json"
-            path.write_text(json.dumps(artifact, separators=(",", ":")))
+            path.write_text(json.dumps(pack_embeddings(artifact), separators=(",", ":")))
             self.storage.put_file(keys.artifact, path, "application/json")
 
     def get(self, keys: EngineKeys) -> EngineArtifact | None:

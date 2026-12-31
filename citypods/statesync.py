@@ -38,6 +38,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 from posixpath import normpath
 
+from citypods import record_updates
 from citypods.speaker_store import LEGACY_EVALUATION, LEGACY_REGISTRY, LEGACY_TURN_EVIDENCE
 
 STATE_PREFIX = "state"
@@ -86,8 +87,42 @@ _MANIFEST_CAS_ATTEMPTS = 3
 _JOURNAL_LOCK = threading.Lock()
 
 
+# Whether a record save stores a small update file (review/80) or a whole new base. Every reader
+# must understand update files before this is on: turning it on is a separate change, made once no
+# run of older code is left. Off, a save still reads existing updates and folds them into the base.
+RECORD_UPDATES_ENABLED = False
+
+
+def record_updates_enabled() -> bool:
+    raw = os.environ.get("CITYPODS_RECORD_UPDATES")
+    if raw is None:
+        return RECORD_UPDATES_ENABLED
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
 # A source's records. Missing locally, they read as "this source has none".
 _RECORD_FILE = re.compile(r"sources/[^/]+/(?:episodes|calendar)\.json")
+_EPISODES_FILE = re.compile(r"sources/([^/]+)/episodes\.json")
+# ``{source_key: seq}``: the last stored update each local ``episodes.json`` contains.
+RECORD_SEQS_NAME = ".record-seqs"
+
+
+def _read_record_seqs(state_dir: Path) -> dict[str, int]:
+    try:
+        data = json.loads((Path(state_dir) / RECORD_SEQS_NAME).read_text())
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _note_record_seqs(state_dir: Path, seqs: dict[str, int]) -> None:
+    with _JOURNAL_LOCK:
+        held = _read_record_seqs(state_dir)
+        if any(held.get(sk, 0) != seq for sk, seq in seqs.items()):
+            held.update(seqs)
+            record_updates.replace_file(
+                Path(state_dir) / RECORD_SEQS_NAME, json.dumps(held, sort_keys=True).encode()
+            )
 
 
 class TransientStateSyncError(RuntimeError):
@@ -442,6 +477,43 @@ def _read_stamps(state_dir: Path) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def _list_record_updates(storage, state_dir: Path, requested_paths, prefixes) -> dict:
+    """Stored record updates for the sources a pull covers. A failed listing is not "none" while
+    saves store updates, or where this directory has already seen some: the pull would hand back
+    records that silently miss the latest work."""
+    from citypods.storage.base import StorageReadUnavailable
+
+    if requested_paths is not None:
+        wanted = [m[1] for rel in requested_paths if (m := _EPISODES_FILE.fullmatch(rel))]
+        if not wanted:
+            return {}
+    elif prefixes is not None:
+        if not any(p.startswith("sources/") or "sources/".startswith(p) for p in prefixes):
+            return {}
+    for attempt in range(3):
+        try:
+            found = record_updates.list_updates(storage)
+            break
+        except Exception as exc:  # noqa: BLE001
+            if attempt == 2 and (
+                record_updates_enabled() or any(_read_record_seqs(state_dir).values())
+            ):
+                raise StorageReadUnavailable(record_updates.UPDATES_PREFIX, exc) from exc
+            if attempt == 2:
+                print(f"state: WARNING could not list record updates ({exc})", flush=True)
+                return {}
+            time.sleep(0.5 * 2**attempt)
+    if requested_paths is not None:
+        return {sk: files for sk, files in found.items() if sk in wanted}
+    if prefixes is not None:
+        return {
+            sk: files
+            for sk, files in found.items()
+            if f"sources/{sk}/episodes.json".startswith(prefixes)
+        }
+    return found
+
+
 def pull_state(
     storage,
     state_dir: Path,
@@ -565,6 +637,11 @@ def pull_state(
         keys = [k for k in keys if (k[len(STATE_PREFIX) + 1 :]).startswith(prefixes)]
     keys = [k for k in keys if k[len(STATE_PREFIX) + 1 :] not in PRIVATE_STATE_PATHS]
 
+    # The update files stored on top of each source's records (review/80), from one listing.
+    updates = _list_record_updates(storage, state_dir, requested_paths, prefixes)
+    seqs = {sk: files[-1].seq for sk, files in updates.items()}
+    stamps: dict[str, list] = {}
+
     # Materialize the key list first (a single paginated LIST on fallback), then fan the per-object
     # GETs out across a bounded pool. Filtering here keeps the pool doing only real work.
     if manifest is not None:
@@ -580,6 +657,11 @@ def pull_state(
         stamps = _remote_stamps(storage, listed, log=emit)
         unlistable = stamps is None
         stamps = stamps or {}
+        base_stamps = {rel: list(stamp) for rel, stamp in stamps.items()}
+        for sk, seq in seqs.items():
+            # A new update makes the local copy as stale as a new base does.
+            if (rel := f"sources/{sk}/episodes.json") in stamps:
+                stamps[rel] = [*stamps[rel], seq]
         seen = _read_stamps(state_dir)
         objects = manifest["objects"]
 
@@ -619,6 +701,25 @@ def pull_state(
             _write_local_manifest(state_dir, manifest)
         return 0
 
+    base_cache = record_updates.BaseCache(state_dir)
+
+    def _fetch(key: str, dest: Path) -> bool:
+        match = _EPISODES_FILE.fullmatch(key[len(STATE_PREFIX) + 1 :])
+        if match and match[1] in updates:
+            try:
+                remote = record_updates.read_remote(storage, match[1], cache=base_cache)
+            except record_updates.RecordsUnreadable as exc:
+                raise StorageReadUnavailable(key, exc) from exc
+            if not remote.exists:
+                return False
+            record_updates.replace_file(dest, record_updates.base_bytes(remote.records, 0))
+            _note_record_seqs(state_dir, {match[1]: remote.last_seq})
+            return True
+        got = bool(storage.get_file(key, dest))
+        if got and match and manifest is not None:
+            base_cache.adopt(match[1], base_stamps.get(key[len(STATE_PREFIX) + 1 :]), dest)
+        return got
+
     def _restore_one(key: str) -> bool:
         rel = key[len(STATE_PREFIX) + 1 :]
         dest = _safe_state_destination(state_dir, rel)
@@ -626,9 +727,9 @@ def pull_state(
             emit(f"state: WARNING skipping unconfined key {key}")
             return False
         try:
-            return bool(storage.get_file(key, dest))
+            return _fetch(key, dest)
         except Exception as exc:
-            if not is_transient_storage_error(exc):
+            if not (isinstance(exc, StorageReadUnavailable) or is_transient_storage_error(exc)):
                 raise
             # A single key that keeps failing transiently keeps its existing local copy (the
             # bucket is canonical, so it self-heals next run) rather than aborting the whole
@@ -649,7 +750,9 @@ def pull_state(
         # A record file with nothing to fall back on: once more, after the burst of parallel
         # reads, and fail rather than let the run treat the source as having no records.
         try:
-            results[index] = bool(storage.get_file(key, dest))
+            results[index] = _fetch(key, dest)
+        except StorageReadUnavailable:
+            raise
         except Exception as exc:
             if not is_transient_storage_error(exc):
                 raise
@@ -813,9 +916,17 @@ def push_state(
         # what proves unchanged objects were safely reconciled without PUTs.
         return len(changed) if journal_driven else len(candidates)
     emit(f"state: pushing {len(changed)} file(s) to durable storage")
+    record_seqs = _read_record_seqs(state_dir)
 
     def _push_one(rel: str) -> None:
         emit(f"state: pushing {rel}")
+        match = _EPISODES_FILE.fullmatch(rel)
+        if match and (through := record_seqs.get(match[1], 0)):
+            # Say which updates this copy contains, so that readers do not apply them again.
+            from citypods.records import load_records
+
+            record_updates.put_base(storage, match[1], load_records(state_dir, match[1]), through)
+            return
         storage.put_file(f"{STATE_PREFIX}/{rel}", state_dir / rel, "application/json")
 
     if changed:
@@ -1003,21 +1114,17 @@ def fetch_remote_records(storage, src_key: str) -> dict | None:
     treated as skip). No-op (``None``) for backends without sync support."""
     if not _supported(storage):
         return None
-    key = f"{STATE_PREFIX}/sources/{src_key}/episodes.json"
-    # Existence via list_objects (not get_file): get_file swallows backend errors as "absent",
-    # which would let a transient failure masquerade as a first write and clobber the remote.
-    present = any(k == key for k, _ in storage.list_objects(f"{STATE_PREFIX}/sources/{src_key}/"))
-    if not present:
-        return {}
-    with tempfile.TemporaryDirectory() as td:
-        dest = Path(td) / "episodes.json"
-        if not storage.get_file(key, dest):
-            return None  # listed but unreadable → transient; skip rather than clobber
-        try:
-            data = json.loads(dest.read_text())
-        except (OSError, ValueError):
-            return None
-    return data.get("episodes", {}) if isinstance(data, dict) else {}
+    try:
+        return record_updates.read_remote(storage, src_key).records
+    except record_updates.RecordsUnreadable:
+        return None
+
+
+def put_remote_records(storage, src_key: str, records: dict) -> None:
+    """Replace a source's stored records whole. The caller holds the source's write lock and
+    derived ``records`` from what is stored now, so every stored update is contained."""
+    through = record_updates.last_stored_seq(storage, src_key)
+    record_updates.put_base(storage, src_key, records, through)
 
 
 # UIDs removed from a source's records on purpose (scripts/prune_duplicate_uids.py). A run that
@@ -1236,9 +1343,7 @@ def push_record_changes(
                 save_records(Path(scratch), sk, remote)
                 staged = records_path(Path(scratch), sk)
                 assert_held()
-                storage.put_file(
-                    f"{STATE_PREFIX}/sources/{sk}/episodes.json", staged, "application/json"
-                )
+                put_remote_records(storage, sk, remote)
                 uploaded_digest = _digest(staged)
                 # The baseline is what was uploaded, not whatever the workspace holds by now; and a
                 # workspace edited since it was read is left alone, still an edit to push.
@@ -1271,6 +1376,8 @@ def push_records_merged(
     maintenance_lease=None,
     log=None,
     raise_on_transient: bool = False,
+    compact: bool = True,
+    base_cache_dir: Path | None = None,
 ) -> int:
     """Foreign-block-preserving scoped push of owned ``sources/<key>/episodes.json`` files.
 
@@ -1301,7 +1408,12 @@ def push_records_merged(
     own ``RESET_GUARDED_AGENDA_LINK_KEYS`` values as pulled at the start of this run, before any
     stage touched them. Lets ``merge_preserving_foreign`` tell "this run's local value is a stale
     carry-over" apart from "this run actually (re)derived it", so a concurrent agenda/chapter
-    maintenance reset's tombstone landing mid-run is never resurrected — see its docstring."""
+    maintenance reset's tombstone landing mid-run is never resurrected — see its docstring.
+
+    With :func:`record_updates_enabled`, what the merge changed is stored as a small update file
+    instead of a new copy of the whole source (review/80). ``compact=False`` never stores a whole
+    copy of an existing source: for workers whose uploads are billed. ``base_cache_dir`` is the
+    state directory whose downloaded bases may be reused, by default ``state_dir``."""
     from citypods.records import (
         load_records,
         merge_preserving_foreign,
@@ -1331,27 +1443,47 @@ def push_records_merged(
             ),
         )
 
-    def _already_durable(sk: str) -> bool:
-        """True when merging this lane's records into the current remote changes nothing.
+    def _diagnose(sk: str, remote: dict, local: dict, merged: dict) -> None:
+        # DIAGNOSTIC (agenda-extraction storage-recall investigation -- see the matching
+        # checkpoints in run.py's persist_source and stages.py's _store_document/AgendaTextStage):
+        # whether a fresh links[*_artifact_key] mutation survives the merge. Bounded to artifact
+        # keys the remote does not hold. Remove once root-caused.
+        for uid, local_rec in local.items():
+            remote_links = (remote.get(uid) or {}).get("links") or {}
+            added = {
+                k: v
+                for k, v in (local_rec.get("links") or {}).items()
+                if k.endswith("_artifact_key") and remote_links.get(k) != v
+            }
+            if added:
+                merged_links = (merged.get(uid) or {}).get("links") or {}
+                actual = {k: merged_links.get(k) for k in added}
+                emit(
+                    f"[push_records_merged] checkpoint=merged-pre-push source={sk} uid={uid} "
+                    f"expected={added} actual={actual} match={actual == added}"
+                )
 
-        Most pushes are like this (88% of record uploads in the week before this check were byte-
-        identical to the version already stored), and a write that adds nothing cannot be what
-        preserves anyone's work, so it needs neither the lock nor an upload. Any doubt falls
-        through to the locked path, which reports its own errors.
-        """
+    cache = record_updates.BaseCache(base_cache_dir or state_dir)
+
+    def _read_and_merge(sk: str) -> tuple[record_updates.RemoteRecords, dict]:
+        """The stored records and what they become with this run's. Any failure is transient."""
         try:
-            remote = fetch_remote_records(storage, sk)
-            if remote is None:
-                return False
-            local = _without_pruned(storage, sk, remote, load_records(state_dir, sk))
-            merged = _merge(sk, remote, local)
-            if merged != remote:
-                return False
-        except Exception:  # noqa: BLE001 — let the locked path handle and report it
-            return False
-        del remote
+            remote = record_updates.read_remote(storage, sk, cache=cache)
+            local = _without_pruned(storage, sk, remote.records, load_records(state_dir, sk))
+        except TransientStateSyncError:
+            raise
+        except Exception as exc:  # noqa: BLE001 — any backend error → never push over the unknown
+            raise TransientStateSyncError(f"remote read failed for source {sk}: {exc}") from exc
+        merged = _merge(sk, remote.records, local)
+        if merged != remote.records:
+            _diagnose(sk, remote.records, local, merged)
+        return remote, merged
+
+    def _keep_local(sk: str, merged: dict, seq: int) -> None:
         # Keep the on-disk copy equal to what is durable, and stop re-queuing this file.
         save_records(state_dir, sk, merged)
+        if seq:
+            _note_record_seqs(state_dir, {sk: seq})
         record_path = records_path(state_dir, sk)
         _mark_source_file_clean(
             state_dir,
@@ -1359,112 +1491,66 @@ def push_records_merged(
             record_path,
             uploaded_digest=_digest(record_path) if record_path.is_file() else None,
         )
-        return True
 
     def _push_one(sk: str) -> int:
-        if _already_durable(sk):
-            return 1
         try:
+            # Most pushes change nothing (88% of record uploads in the week before this check were
+            # byte-identical to the stored version). A write that adds nothing cannot be what
+            # preserves anyone's work, so it needs neither the lock nor an upload.
+            remote, merged = _read_and_merge(sk)
+            # With updates switched off again, a save folds the stored ones into the base even when
+            # it changes nothing else: older code reads only the base.
+            fold = compact and bool(remote.pending) and not record_updates_enabled()
+            if remote.exists and merged == remote.records and not fold:
+                _keep_local(sk, merged, remote.last_seq)
+                return 1
             with record_write_lock(storage, sk, log=emit) as assert_held:
-                return _merge_and_upload(sk, assert_held)
-        except TransientStateSyncError as exc:
-            if raise_on_transient:
-                raise
-            emit(f"state: WARNING {exc} for source {sk}; skipping push")
-            return 0
-
-    def _merge_and_upload(sk: str, assert_held) -> int:
-        try:
-            remote = fetch_remote_records(storage, sk)
-        except Exception as exc:  # noqa: BLE001 — any backend listing error → fail safe (skip)
-            if raise_on_transient:
-                raise TransientStateSyncError(f"remote read failed for source {sk}: {exc}") from exc
-            emit(f"state: WARNING remote read failed for source {sk}: {exc}; skipping push")
-            return 0
-        if remote is None:
-            if raise_on_transient:
-                raise TransientStateSyncError(f"remote record for source {sk} unreadable")
-            emit(f"state: WARNING remote record for source {sk} unreadable; skipping push")
-            return 0
-        try:
-            local = _without_pruned(storage, sk, remote, load_records(state_dir, sk))
+                # Read again only if someone wrote since: the first read is still current otherwise.
+                try:
+                    current = record_updates.stored_version(storage, sk)
+                except Exception as exc:  # noqa: BLE001 — unknown is not unchanged
+                    raise TransientStateSyncError(f"cannot check source {sk}: {exc}") from exc
+                if current != remote.version:
+                    del remote, merged
+                    remote, merged = _read_and_merge(sk)
+                seq = _store(sk, remote, merged, assert_held)
+            del remote
+            _keep_local(sk, merged, seq)
+            return 1
         except TransientStateSyncError as exc:
             if raise_on_transient:
                 raise
             emit(f"state: WARNING {exc}; skipping push for source {sk}")
             return 0
-        # DIAGNOSTIC (agenda-extraction storage-recall investigation -- see the matching
-        # checkpoints in run.py's persist_source and stages.py's _store_document/AgendaTextStage):
-        # a fresh links[*_artifact_key] mutation is confirmed present at persist_source's
-        # "combined" checkpoint (i.e. in the local on-disk episodes.json this reads via
-        # load_records above) but was not found in the remote B2 record afterward. This
-        # checkpoint confirms whether it's still here just before the remote-preserving merge, and
-        # whether merge_preserving_foreign is what drops it. Bounded to genuinely new artifact
-        # keys this run. Remove once root-caused.
-        _diag_new_artifact_keys: dict[str, dict[str, str]] = {}
-        for uid, local_rec in local.items():
-            local_links = local_rec.get("links") or {}
-            remote_links = (remote.get(uid) or {}).get("links") or {}
-            added = {
-                k: v
-                for k, v in local_links.items()
-                if k.endswith("_artifact_key") and remote_links.get(k) != v
-            }
-            if added:
-                _diag_new_artifact_keys[uid] = added
+
+    def _store(sk: str, remote: record_updates.RemoteRecords, merged: dict, assert_held) -> int:
+        """Store the merge and return the last update number it includes."""
+
+        def _still_held() -> None:
+            assert_held()
+            if maintenance_lease is not None:
+                maintenance_lease.assert_held()  # it may have lapsed while this waited
+
+        if remote.exists and record_updates_enabled():
+            change = record_updates.diff(remote.records, merged)
+            if not change:
+                return remote.last_seq
+            data = record_updates.encode_update(change, lane=lane)
+            if not (compact and record_updates.should_compact(remote, len(data))):
+                _still_held()
+                record_updates.put_update(storage, sk, remote.last_seq + 1, data)
                 emit(
-                    f"[push_records_merged] checkpoint=local-pre-merge source={sk} uid={uid} "
-                    f"new_artifact_keys={added}"
+                    f"state: stored update {remote.last_seq + 1} for source {sk} "
+                    f"records={len(change.get('in', {})) + len(change.get('set', {}))} "
+                    f"bytes={len(data)}"
                 )
-        merged = _merge(sk, remote, local)
-        for uid, added in _diag_new_artifact_keys.items():
-            merged_links = (merged.get(uid) or {}).get("links") or {}
-            actual = {k: merged_links.get(k) for k in added}
-            emit(
-                f"[push_records_merged] checkpoint=merged-pre-push source={sk} uid={uid} "
-                f"expected={added} actual={actual} match={actual == added}"
-            )
-        # Release parsed remote/local catalogs before writing or uploading so each worker holds at
-        # most one serialized payload rather than three full episode dicts concurrently.
-        del remote, local
-        save_records(state_dir, sk, merged)
-        del merged
-        record_path = records_path(state_dir, sk)
-        uploaded_digest = _digest(record_path) if record_path.is_file() else None
-        assert_held()
-        if maintenance_lease is not None:
-            maintenance_lease.assert_held()  # it may have lapsed while this waited for the lock
-        storage.put_file(
-            f"{STATE_PREFIX}/sources/{sk}/episodes.json",
-            record_path,
-            "application/json",
-        )
-        # DIAGNOSTIC (agenda-extraction storage-recall investigation): every prior checkpoint
-        # (persist_source's "fresh"/"combined", this function's "local-pre-merge"/
-        # "merged-pre-push") has matched, in two independent runs, yet the artifact key is still
-        # missing from the remote record afterward. The one thing none of them verify is whether
-        # the actual upload above landed with the content this run intended -- a stale read, a
-        # backend-side overwrite race with a sibling job, or a genuinely bad `put_file` are all
-        # still on the table. Re-fetch the object we just wrote, in-process, immediately after the
-        # upload, and compare. Remove once root-caused.
-        if _diag_new_artifact_keys:
-            readback = fetch_remote_records(storage, sk)
-            for uid, added in _diag_new_artifact_keys.items():
-                readback_links = (readback or {}).get(uid, {}).get("links") or {}
-                actual = {k: readback_links.get(k) for k in added}
-                emit(
-                    f"[push_records_merged] checkpoint=post-push-readback source={sk} uid={uid} "
-                    f"expected={added} actual={actual} match={actual == added} "
-                    f"readback_is_none={readback is None}"
-                )
-            del readback
-        _mark_source_file_clean(
-            state_dir,
-            f"sources/{sk}/episodes.json",
-            record_path,
-            uploaded_digest=uploaded_digest,
-        )
-        return 1
+                return remote.last_seq + 1
+        payload = record_updates.base_bytes(merged, remote.last_seq)
+        _still_held()
+        record_updates.put_base_bytes(storage, sk, payload)
+        emit(f"state: stored base for source {sk} through={remote.last_seq} bytes={len(payload)}")
+        record_updates.delete_spent_updates(storage, remote.listed, remote.last_seq, log=emit)
+        return remote.last_seq
 
     dirty_source_keys = _select_dirty_source_keys(state_dir, source_keys, "episodes.json")
     if not dirty_source_keys:

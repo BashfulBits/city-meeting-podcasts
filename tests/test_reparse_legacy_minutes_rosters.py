@@ -158,6 +158,9 @@ def test_main_apply_writes_updated_record_and_manifest(tmp_path, monkeypatch) ->
     written: dict[str, bytes] = {}
 
     class _CaptureStorage(_FakeStorage):
+        def list_objects(self, prefix=""):
+            return []
+
         def put_file(self, key: str, path, content_type: str) -> str:
             written[key] = Path(path).read_bytes()
             return super().put_file(key, path, content_type)

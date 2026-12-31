@@ -178,15 +178,9 @@ def _plan_note(plan: asr_repair.RepairPlan, segs: list[dict]) -> dict:
 
 def _remote_transcript_key(storage, sk: str, episode: str) -> str | None:
     """The transcript key the canonical record holds right now (not the one pulled at start)."""
-    with tempfile.TemporaryDirectory() as tmp:
-        dest = Path(tmp) / "episodes.json"
-        if not storage.get_file(f"state/sources/{sk}/episodes.json", dest):
-            return None
-        try:
-            data = json.loads(dest.read_text())
-        except (OSError, ValueError):
-            return None
-    rec = (data.get("episodes") or {}).get(episode) if isinstance(data, dict) else None
+    from citypods.statesync import fetch_remote_records
+
+    rec = (fetch_remote_records(storage, sk) or {}).get(episode)
     tr = rec.get("transcript") if isinstance(rec, dict) else None
     return tr.get("key") if isinstance(tr, dict) else None
 

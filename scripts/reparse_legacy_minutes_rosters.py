@@ -38,7 +38,6 @@ from citypods.config import load_city_configs, load_site_config
 from citypods.records import (
     load_records,
     record_to_episode,
-    records_path,
     save_records,
     source_key,
 )
@@ -53,10 +52,10 @@ from citypods.stages import (
     stage_input_fingerprint,
 )
 from citypods.statesync import (
-    STATE_PREFIX,
     fetch_remote_records,
     publish_manifest_entries,
     pull_state,
+    put_remote_records,
     record_write_lock,
 )
 from citypods.storage import make_storage
@@ -405,12 +404,7 @@ def main(argv: list[str] | None = None) -> int:
                         _print_plan(plan)
                     rel = f"sources/{sk}/episodes.json"
                     assert_held()
-                    with tempfile.TemporaryDirectory() as scratch:
-                        scratch_dir = Path(scratch)
-                        save_records(scratch_dir, sk, remote)
-                        staged = records_path(scratch_dir, sk)
-                        assert_held()
-                        storage.put_file(f"{STATE_PREFIX}/{rel}", staged, "application/json")
+                    put_remote_records(storage, sk, remote)
                     # publish_manifest_entries hashes the local copy, not the uploaded file.
                     save_records(state_dir, sk, remote)
                     if not publish_manifest_entries(storage, state_dir, [rel], log=print):

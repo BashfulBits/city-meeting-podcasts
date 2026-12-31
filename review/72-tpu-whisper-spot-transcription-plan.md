@@ -1356,7 +1356,8 @@ Dispatcher VMs now claim 128 per run, and `max_inflight` is 1000 so preempted VM
 **One commit per run (2026-12-31).** Records were committed every 32 items. Items are ordered newest
 first across cities, so each commit rewrote about 12 cities' files; one transcription VM sent about
 90 GiB in 18 hours, billed by Google at $0.12/GiB, for about 1 KiB of changes per file. Records are
-now committed once per 128-item run, until workers write small update files instead.
+now committed once per 128-item run, until workers write small update files instead
+([review/80](80-record-update-files-and-tpu-saturation.md)).
 
 **After the campaign,** remove the workflow, the dispatcher account, the WIF provider and the role
 (GH#3334).
