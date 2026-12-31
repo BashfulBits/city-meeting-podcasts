@@ -497,6 +497,10 @@ them in the update log.
 
 What recurring tickets traced back to, so the next pass can start from here. Newest first.
 
+A Paseo schedule, `citypods-feed-health`, runs a pass daily at 06:00 America/Chicago; its workspace
+title is `MM-DD Feed health`. Each pass records what it did and what should follow here, including
+passes with nothing to do, in a `docs/` pull request that it merges itself once CI is green.
+
 ### Open follow-ons
 
 Check these at the start of each triage pass. When one is done, delete its row and record the result

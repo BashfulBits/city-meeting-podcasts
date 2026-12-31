@@ -40,6 +40,8 @@ Worker job id (health, gateway, record), route id (all four), lane, named `purpo
 ## 3. Daily session
 
 A Paseo schedule, `citypods-llm-dispatch`, runs at 07:00 America/Chicago, after the health report.
+Its workspace title is `MM-DD LLM dispatch`. The log entry goes in a `docs/` pull request that the
+session merges itself once CI is green.
 
 1. Read this log, then the open health and budget issues, live `/v2/stats`, and open PRs.
 2. Run `/usr/local/bin/citypods-env python3 scripts/llm_packing_report.py` (review/78 §10.4). Work
