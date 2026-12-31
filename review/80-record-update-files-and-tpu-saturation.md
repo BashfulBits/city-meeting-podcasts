@@ -127,6 +127,12 @@ first recording needs up to 17 GB more for a few seconds. The old worker did the
 10 GB. The VM has no swap, so it froze rather than failing. Warm-up now compiles both steps, freed
 memory is returned to the system, and the VM agent stops a worker with less than 2 GB left.
 
+**First full diarization run (2026-12-31, us-east1-c, update files still off):** 982 recordings in
+90 min, longest chip gap 4.4 s. Then the chip idled about 9 min: 3 min saving whole record files, 4
+restoring the state, 2.5 reading the queue. The run ended because the ledger's 1,000 unsettled
+reservations, shared by both TPU classes, were used up (983 held by the run, 17 stale). The limit is
+now 5,000, and with update files on a diarization run lasts as long as its VM.
+
 ## 6. Not done
 
 * The transcription worker still claims and uploads between recordings, a few seconds each of about 45.

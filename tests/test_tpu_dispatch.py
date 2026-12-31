@@ -554,4 +554,4 @@ def test_agent_runs_the_class_its_vm_was_created_for(monkeypatch, tmp_path):
     tpu_vm_agent.load_environment()
     assert env["CITYPODS_WORKER_WORK_CLASS"] == "transcript-diarize"
     assert env["CITYPODS_DIARIZE_ENGINE"] == "tpu-jax" and "CITYPODS_ASR_ENGINE" not in env
-    assert env["CITYPODS_WORKER_MAX_CLAIMS"] == "3000"
+    assert env["CITYPODS_WORKER_MAX_CLAIMS"] == "20000"

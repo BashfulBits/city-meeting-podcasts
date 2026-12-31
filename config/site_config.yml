@@ -966,7 +966,9 @@ defaults:
         estimated_dollars_per_runtime_second: 0.00011    # $0.3773/h Spot v5litepod-1 + ~5% pad
         unit_label: dollar
       dispatch:
-        max_inflight: 1000             # a preempted VM holds up to 128 until its leases expire
+        # Shared by both TPU classes. A slot is held until its record is committed, and by a
+        # preempted VM until its leases expire. The dollar cap above is what limits spending.
+        max_inflight: 5000
         min_claims_per_run: 1
         max_claims_per_run: 32
         preferred_days: all
