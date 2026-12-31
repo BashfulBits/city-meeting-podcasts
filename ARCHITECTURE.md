@@ -2313,6 +2313,11 @@ Hard-won facts that bite anyone adding/debugging providers:
   segments scraped from the `/videos/{id}` page JSON (multi-segment meetings go through the #122 concat
   planner). Newer meetings return a proper keyed object and are fine. Details in `swagit.py`'s module
   docstring.
+- **A migrated Swagit recording can have three copies.** The download bucket, Granicus's file
+  archive (`archive-video.granicus.com`) and the HLS stream the video page plays
+  (`archive-stream.granicus.com`) are tried in that order; only when all lack it is it removed. The
+  stream copy is verified by decoding it, because ffmpeg skips failed segments and exits 0, and a
+  copy that fails the check is never encoded straight from the URL.
 - **A publisher can replace or trim a video after it is planned.** When an unhosted single-source
   plan cuts past the end of the fetched file, the audio step records `source-changed` and the
   timeline stage plans the meeting again, ignoring its backoff. Hosted audio is never replaced by a

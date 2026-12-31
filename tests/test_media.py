@@ -4423,6 +4423,101 @@ def test_a_many_cut_filter_is_accepted_by_ffmpeg(tmp_path, cuts):
 
 
 @pytest.mark.parametrize(
+    ("decoded", "kept"),
+    [
+        # Skipped segments keep their timestamps; the two reads disagree.
+        ((900.0, 940.0), False),
+        ((900.0, 1000.0), True),
+        # Two reads that agree show that is all the stream holds.
+        ((900.0, 900.0), True),
+        ((999.0,), True),
+    ],
+)
+def test_a_player_stream_copy_is_measured_by_decoding_it(monkeypatch, tmp_path, decoded, kept):
+    import citypods.media as media
+
+    reads = iter(decoded)
+    monkeypatch.setattr(
+        media, "_run_ffmpeg_guarded", lambda cmd, **_k: Path(cmd[-1]).write_bytes(b"audio")
+    )
+    monkeypatch.setattr(media, "_decoded_audio_secs", lambda *_a, **_k: next(reads))
+    monkeypatch.setattr(media, "_probe_remote_audio_secs", lambda *_a: 1000.0)
+    source = (
+        "https://archive-stream.granicus.com/OnDemand/_definst_/swagitVideo/"
+        "sanantonio/x.mp4/playlist.m3u8"
+    )
+
+    assert media._download_audio(source, tmp_path / "source.mka") is kept
+
+
+def test_a_stream_copy_that_cannot_be_decoded_is_rejected(monkeypatch, tmp_path):
+    import citypods.media as media
+
+    monkeypatch.setattr(
+        media, "_run_ffmpeg_guarded", lambda cmd, **_k: Path(cmd[-1]).write_bytes(b"audio")
+    )
+    monkeypatch.setattr(media, "_decoded_audio_secs", lambda *_a, **_k: None)
+    source = "https://archive-stream.granicus.com/OnDemand/x.mp4/playlist.m3u8"
+
+    assert media._download_audio(source, tmp_path / "source.mka") is False
+    assert not (tmp_path / "source.mka").exists()
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
+def test_decoded_audio_secs_counts_samples(tmp_path):
+    import citypods.media as media
+
+    path = tmp_path / "tone.mka"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=duration=3",
+            "-c:a",
+            "aac",
+            str(path),
+        ],
+        check=True,
+    )
+
+    assert media._decoded_audio_secs(path) == pytest.approx(3.0, abs=0.2)
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
+def test_decoded_audio_secs_ignores_timestamp_gaps_under_the_memory_guard(tmp_path):
+    """The guarded runner path, on a file whose timestamps claim more audio than it holds."""
+    import citypods.media as media
+
+    path = tmp_path / "gap.mka"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=duration=4",
+            "-af",
+            "asetpts='if(gt(T,2),PTS+5/TB,PTS)'",
+            "-c:a",
+            "aac",
+            str(path),
+        ],
+        check=True,
+    )
+
+    assert media._decoded_audio_secs(path, memory_floor_bytes=1) == pytest.approx(4.0, abs=0.3)
+    assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.parametrize(
     ("actual", "declared", "hosted", "raises"),
     [
         (103.0, 103.0, None, True),
