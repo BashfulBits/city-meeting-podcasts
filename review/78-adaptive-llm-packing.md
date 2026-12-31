@@ -627,7 +627,7 @@ Older requests are left out below.
   Adjudicator: 14 of 709 invalid (12 DeepSeek, 2 GLM, each matching a rejected reply in the logs),
   98.7% answered. Older requests: 0 of 36 sibling and 6 of 118 adjudicator jobs invalid.
 
-**Two-list answers checked 2026-12-31; the parser change is built separately.** 117 answers sat in
+**Two-list answers checked 2026-12-31; the parser change merged in #3874.** 117 answers sat in
 two lists with a usable entry in the `answer_with` list.
 
 - All 17 `grade`, `validate` and `gate` ones read by hand were consistent with their reason. The

@@ -140,6 +140,8 @@ def prepare_audio(audio_path: Path) -> PreparedAudio:
 def _load_whisper(*, model: str, beam_size: int):
     import sys
 
+    import numpy as np
+
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "tpu"))
     from whisper_tpu import TpuWhisper  # type: ignore[import-not-found]
 
@@ -149,6 +151,10 @@ def _load_whisper(*, model: str, beam_size: int):
         max_length=MAX_TOKENS,
         num_beams=beam_size,
     )
+    # Compiling either step needs up to 17 GB of host memory for a few seconds. Do both here,
+    # before the worker holds a queue and decoded audio: left to the first recording, compiling the
+    # decoder ran a VM out of memory.
+    whisper.decode([np.zeros(int(CHUNK_SECONDS * SAMPLE_RATE), np.float32)])
     whisper.warm_align()
     return whisper
 
@@ -189,11 +195,10 @@ class TpuAsrEngine:
 
     def transcribe(
         self,
-        audio_path: Path,
         *,
         model: str,
         beam_size: int,
-        prepared: PreparedAudio | None = None,
+        prepared: PreparedAudio,
     ):
         """``TranscriptArtifacts`` for one recording, shaped as ``citypods.asr.transcribe``."""
         import numpy as np
@@ -201,7 +206,6 @@ class TpuAsrEngine:
         from citypods.asr import artifacts_from_segments, sentence_cues
 
         whisper = self._model(model, beam_size)
-        prepared = prepared or self.prepare(audio_path)
         chunks = [
             np.concatenate([prepared.audio[start:end] for start, end in spans])
             for spans in prepared.plan

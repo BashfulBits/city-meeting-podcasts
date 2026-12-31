@@ -15,6 +15,29 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **A meeting whose video the publisher replaced is planned again.** When the stored cuts reach
+  past the end of the source, the audio step now records `source-changed` and the next run replans
+  the meeting, instead of encoding an empty file on every retry.
+
+- **Recordings the publisher still streams are no longer marked removed.** A migrated Swagit
+  recording missing from both the download bucket and Granicus's file archive is now fetched from
+  the HLS stream its video page plays. The copy is decoded to check for skipped segments.
+
+- **TPU transcription claims and uploads while the chip works.** The next recording waits decoded
+  and claimed when the chip becomes free, as in diarization; both workers share the code for it.
+
+- **TPU diarization no longer pauses between runs.** A VM works through one queue for its whole
+  life, and both TPU jobs can hold 5,000 unsettled recordings instead of ending early at 1,000.
+
+- **TPU transcription no longer runs out of memory.** The decoder is compiled during warm-up and the
+  memory that frees is returned; a worker about to exhaust its VM is stopped instead of freezing it.
+
+- **Record saves upload only what changed.** `statesync.RECORD_UPDATES_ENABLED` is now on
+  (review/80): a save stores a small update file, not the whole `episodes.json` (up to 440 MB).
+
+- **TPU dispatcher avoids zones that just reclaimed a VM.** For 6 hours after Google takes a Spot VM
+  away, its zone is tried only after the others.
+
 - **The TPU dispatcher also runs diarization.** One Spot VM works on `transcript-diarize` next to
   the two for transcription, which are offered capacity and budget first. A preempted VM's
   spending is no longer counted twice (review/72 §16).

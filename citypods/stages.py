@@ -146,6 +146,7 @@ from citypods.media import (
     RateLimitedMediaFetchError,
     SourceCache,
     _probe_served_duration_secs,
+    clear_materialize_failure,
     materialize_audio,
     record_materialize_failure,
 )
@@ -154,6 +155,7 @@ from citypods.ops.workqueue import BacklogPolicy, WorkItem, sort_key_for, workit
 from citypods.progress import PROGRESS
 from citypods.records import (
     AUDIO_PIPELINE_VERSION,
+    SOURCE_CHANGED_ERROR,
     _capped_exponential_backoff,
     _in_backoff,
     _parse_iso_utc,
@@ -1242,7 +1244,9 @@ def stage_is_dirty(
     if stage.name == "audio" and ep.materialize_error:
         return True
     if stage.name == "timeline" and (
-        _is_timeline_failure(ep.materialize_error) or _needs_part_replan(ep)
+        _is_timeline_failure(ep.materialize_error)
+        or _needs_part_replan(ep)
+        or ep.materialize_error == SOURCE_CHANGED_ERROR
     ):
         return True
     if stage.name == "judge":
@@ -5495,7 +5499,9 @@ class TimelineStage:
             ep.timeline_defer_reason = ""
             # Already planned by this exact planner set+versions → don't recompute. A stale
             # signature (older set) falls through and re-plans.
-            force_replan = needs_timeline_audio_repair(ep, REPAIR_TIMELINE_REPLAN)
+            force_replan = ep.materialize_error == SOURCE_CHANGED_ERROR or (
+                needs_timeline_audio_repair(ep, REPAIR_TIMELINE_REPLAN)
+            )
             stale_source_basis = (
                 require_decoded_source_basis and not self._has_healthy_decoded_source_basis(ep)
             )
@@ -5630,6 +5636,12 @@ class TimelineStage:
                         ep, "timeline-plan-error", detail=f"{type(exc).__name__}: {exc}"
                     )
                     return
+
+                # Only a new plan answers a changed source (planners return an identity plan when
+                # there is nothing to cut). A planner that failed quietly, or recorded another
+                # failure, leaves the old plan and the failure for a later run.
+                if changed and ep.materialize_error == SOURCE_CHANGED_ERROR:
+                    clear_materialize_failure(ep)  # so the audio stage encodes it this run
 
                 if changed and current is not None:
                     # Stamp the planner-set signature so a future run can detect staleness.

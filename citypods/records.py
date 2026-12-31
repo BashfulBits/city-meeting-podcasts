@@ -87,6 +87,8 @@ BACKOFF_MAX = timedelta(days=30)
 # 30 (issue #3037). Permanent and unknown failures keep the 30-day cap above. This only
 # shortens waits; no stored record is invalidated or rewritten.
 TRANSIENT_BACKOFF_MAX = timedelta(days=7)
+# The plan no longer fits the source; the timeline stage replans it rather than backing off.
+SOURCE_CHANGED_ERROR = "source-changed"
 TRANSIENT_MATERIALIZE_CODES = frozenset({"truncated", "rate_limited", "timeout"})
 # After this many consecutive transient failures the backoff curve restarts from the base delay
 # (1 day, doubling again), so a long-stuck episode gets a prompt fresh try once the provider has
@@ -103,7 +105,7 @@ SETTLED_PERSISTENT_ATTEMPTS = 8
 # Bump when a change to how audio is fetched, planned or checked could let a failing recording
 # succeed. Each failure stored under an older value then gets one retry at once, instead of
 # waiting out its backoff (up to 30 days) or needing ``maintenance-resets.yml``.
-AUDIO_HANDLING_REVISION = "8"
+AUDIO_HANDLING_REVISION = "9"
 TRANSCRIPT_TIMEOUT_BACKOFF_BASE = timedelta(days=1)
 TRANSCRIPT_TIMEOUT_BACKOFF_MAX = timedelta(days=30)
 TRANSCRIPT_INVALID_WORDS_BACKOFF_BASE = timedelta(days=1)

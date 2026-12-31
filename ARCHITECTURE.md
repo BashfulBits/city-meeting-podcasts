@@ -215,7 +215,7 @@ fetch→merge→upload also runs under a per-source CAS lease on R2 (`statesync.
 `maintenance-leases/record-write/<source>.json`); without it a write landing inside another's window
 was erased. A push whose merge changes nothing (most of them) takes no lock and uploads nothing. A busy or unavailable lock skips that source's push (or raises for callers that ask), and
 maintenance scripts replay only their own field changes (`statesync.push_record_changes`). With
-`statesync.RECORD_UPDATES_ENABLED` (off until no older code runs) a save uploads only what it changed,
+`statesync.RECORD_UPDATES_ENABLED` (on) a save uploads only what it changed,
 as `state/record-updates/<source>/<seq>.json.gz` over the base `episodes.json`; reads always apply such
 updates, so read records through `statesync.fetch_remote_records`, never the object itself
 (`record_updates.py`, [review/80](review/80-record-update-files-and-tpu-saturation.md)). A manual
@@ -2313,6 +2313,15 @@ Hard-won facts that bite anyone adding/debugging providers:
   segments scraped from the `/videos/{id}` page JSON (multi-segment meetings go through the #122 concat
   planner). Newer meetings return a proper keyed object and are fine. Details in `swagit.py`'s module
   docstring.
+- **A migrated Swagit recording can have three copies.** The download bucket, Granicus's file
+  archive (`archive-video.granicus.com`) and the HLS stream the video page plays
+  (`archive-stream.granicus.com`) are tried in that order; only when all lack it is it removed. The
+  stream copy is verified by decoding it, because ffmpeg skips failed segments and exits 0, and a
+  copy that fails the check is never encoded straight from the URL.
+- **A publisher can replace or trim a video after it is planned.** When an unhosted single-source
+  plan cuts past the end of the fetched file, the audio step records `source-changed` and the
+  timeline stage plans the meeting again, ignoring its backoff. Hosted audio is never replaced by a
+  shorter source this way.
 - **Swagit's `/play/{id}/{t}` deep-link is a client-side SPA route** — the server `404`s it on a direct
   `HEAD`/`GET` (even the real chapter-anchor timestamps the watch page links), though it works in a
   browser. It's the correct user-facing format (the watch page's own anchors use it); just don't expect

@@ -504,11 +504,55 @@ in that day's entry below.
 
 | Added | Follow-on | How to check | Done when |
 |---|---|---|---|
-| 2026-12-30 | Confirm the Actions cache stays under its cap once #3837 merges | A day after the merge, `gh api repos/BashfulBits/city-meeting-podcasts/actions/cache/usage`, and check that scheduled `prune-state-cache.yml` runs succeed | Usage is under 10 GB |
+| 2026-12-31 | Give runners a way to read San Antonio's player streams (a maintainer decision) | 128 records were `rate_limited` after run 52989273825; `0116367ccfe55e16` is one of the set probed | A stream copy is hosted |
+| 2026-12-31 | A runner's refusal no longer marks a recording `missing` (`fix/runner-blind-spots`) | After it merges, count San Antonio records that are `missing` with `timeline-cache`: 15 on 2026-12-31. `0e78caf10aaa464f` is one | The count does not rise across two Audio runs |
+| 2026-12-31 | San Antonio recordings already `missing` come back | 14 have a stream, e.g. `21267b763a59586d` and `0e78caf10aaa464f`. Reset them only once a stream copy is hosted | They are hosted |
+| 2026-12-31 | The replaced Fort Worth video is replanned (`fix/runner-blind-spots`) | Record `c9431d49f1b24d5a`; it next retries about 2027-01-06 | It is hosted, before an 8th `truncated` try files `deferred-audio` |
 
 **Decided 2026-12-29: no report goes to Austin** about its 37 broken 2008–09 video pages (ids
 45360–45396 on `austintx.new.swagit.com`). Instead #3817 adds an on-demand record of what is
 missing anywhere (§6, `availability-report.yml`).
+
+### 2026-12-31 (no open ticket; survey of every record store)
+
+No feed-health issue was open and the last audit (run 52826947569) filed and held nothing. Reading
+every record store showed two tickets on the way. #3864 and #3868 merged the same day.
+
+| Found by | Root cause | Outcome |
+|---|---|---|
+| 130 San Antonio `timeline-cache` failures, all first tries in the past day, mostly 2007-2011 meetings | Absent from the Swagit bucket and `archive-video.granicus.com`, but the video page streams them from `archive-stream.granicus.com`. The pipeline knew two of the three copies, and would have marked them `missing` on the second try | #3864 falls back to the stream |
+| Fort Worth `c9431d49f1b24d5a`, `truncated` 7 times | Its cuts were planned from a 362s file; the publisher's file is now 103s, so every encode was empty. It would have filed `deferred-audio` at the 8th try, about 2027-01-06 | #3868 records `source-changed` and replans |
+
+Of 142 failing San Antonio recordings, 140 had a playable stream. Of the recordings already
+`missing` elsewhere: the Denton, Fort Worth and Pflugerville ones sampled have none (the stream host
+answers 404), so those verdicts stand. Their player pages were checked, not only file addresses.
+
+**Rule for removals:** before a recording counts as removed, try every copy the publisher's own
+player uses. Read the player page; a file address that answers 404 or `AccessDenied` is one copy.
+
+The follow-on for the Actions cache passed: 7.95 GB in use on 2026-12-31, and the scheduled prune
+runs succeed.
+
+**Open question.** A new Dallas TIF meeting (`e2c4d7329299c2d4`, 2026-12-18) was marked `missing`
+the day it was published, because the video was not ready, and a `missing` verdict is rechecked only
+after 30 days. Its download works now. No ticket is filed for this.
+
+**After the merges (Audio run 52989273825).** #3864 and #3868 did not do all they were meant to on
+GitHub's runners, which are refused things that answer a laptop:
+
+- `archive-stream.granicus.com` answers a runner 403. One recording hosted (`df74b0a4954d3c15`);
+  128 are `rate_limited`, which settles without a ticket on meetings this old.
+- Three recordings were still marked `missing` (e.g. `0e78caf10aaa464f`). The resolver's archive
+  check did not say `gone`, so it kept the archive address, and a later check of that address did.
+  A runner gets a different answer from the archive on different requests.
+- The `source-changed` guard did not fire for Fort Worth `c9431d49f1b24d5a`: it asked the file's
+  header, which the runner is refused.
+
+`fix/runner-blind-spots` takes the stream unless the archive answers that the file is there, and
+accepts a byte-verified Worker copy in place of the header.
+
+**Rule for new fallbacks:** a probe that worked from a laptop is not proof. Confirm it from a runner,
+or make a refusal lead to a retry and never to a verdict.
 
 ### 2026-12-30, evening: the absent archive files are recorded as missing
 
@@ -548,7 +592,7 @@ schedule triages open tickets.
 
 No feed-health issue was open, and the latest audit (run 52604978287) filed and held nothing. A
 survey of all 49 record stores found only known kinds of audio failure. Two follow-ons failed their
-check. The PRs in this section were open when written.
+check. #3864 and #3868 merged the same day.
 
 | Found by | Root cause | Outcome |
 |---|---|---|
@@ -575,7 +619,7 @@ Pflugerville finding was gone. The fixes are in #3795, open when written.
 ### 2026-12-29 (no open ticket)
 
 Both tickets open on 2026-12-28 (#2781, #3755) closed on that evening's audit (run 52402546525).
-The PRs in this section were open when written.
+#3864 and #3868 merged the same day.
 
 | Found by | Root cause | Outcome |
 |---|---|---|
@@ -607,7 +651,7 @@ pipeline resolver; a URL with its signature stripped answers `Access Denied` for
 
 ### 2026-12-28, second pass (#2781, the only open ticket)
 
-The PRs in this section were open when written.
+#3864 and #3868 merged the same day.
 
 | Population (228 in the last audit) | Root cause | Outcome |
 |---|---|---|
@@ -641,7 +685,7 @@ Denton reads Legistar and its Granicus boards page; Pflugerville reads Legistar 
 
 ### 2026-12-27 (#3581, #3582, #2781)
 
-The PRs in this section were open when written.
+#3864 and #3868 merged the same day.
 
 | Ticket | Root cause | Outcome |
 |---|---|---|
@@ -804,7 +848,7 @@ settling rule; they are not settled sooner or treated as missing.
 
 ### 2026-12-23 (#3437, #3322, #2781, #3457)
 
-The PRs in this section were open when written.
+#3864 and #3868 merged the same day.
 
 | Ticket | Root cause | Outcome |
 |---|---|---|
@@ -968,3 +1012,5 @@ Rules for entries:
 | 2026-12-30 | A 403 from Granicus's archive that does not show `AccessDenied` is asked again through the Granicus Worker | `probe_source_media`, source cache, silence planner, `AUDIO_HANDLING_REVISION` 7 | #3836 | Absent archive files can settle as `missing` from GitHub runners. Stored failures retry once; hosted audio is not re-encoded |
 | 2026-12-30 | The cache prune also removes superseded CodeQL overlay databases | `prune-state-cache.yml` | #3837 | No feed-health finding changes |
 | 2026-12-30 | An archive URL that names no file is `gone`; the Worker's own 404 is not | `probe_source_media`, `AUDIO_HANDLING_REVISION` 8 | #3852 | Fort Worth clips with no file settle as `missing`. Stored failures retry once; hosted audio is not re-encoded |
+| 2026-12-31 | A migrated Swagit recording missing from both file copies is fetched from the player's HLS stream, checked by decoding | Swagit resolver, source cache, `AUDIO_HANDLING_REVISION` 9 | #3864 | Such recordings host instead of becoming `missing`. Stored failures retry once; `missing` ones wait for their 30-day recheck; hosted audio is not re-encoded |
+| 2026-12-31 | A plan that cuts past the end of an unhosted recording's file, as its own header confirms, is `source-changed` and replanned | Audio encode, timeline stage | #3868 | Stops an endless `truncated` retry that would file `deferred-audio`. New error code, counted like other non-transient codes; no backfill |

@@ -40,6 +40,8 @@ The canonical worker env vars parsed here are:
 
 from __future__ import annotations
 
+import ctypes
+import gc
 import json
 import os
 import sys
@@ -2437,7 +2439,7 @@ class ExternalTranscribeWorker:
         else:
             with tempfile.TemporaryDirectory() as td:
                 audio_path = Path(td) / "audio.m4a"
-                self._fetch_audio(item, ep, audio_path)
+                _download_audio_file(ep.hosted_audio_url, audio_path)
                 tracker.record("after-audio-download")
                 artifacts = self._transcribe_fresh(
                     item,
@@ -2485,10 +2487,6 @@ class ExternalTranscribeWorker:
         # whatever remains at end of run, so this still lands durably even for a batch of one.
         self._queue_transcript_record(item, ep, records, ref_uid=uid)
         return adopted
-
-    def _fetch_audio(self, item: WorkItem, ep: Episode, audio_path: Path) -> None:
-        """Put *item*'s hosted audio at *audio_path* (a subclass may have fetched it already)."""
-        _download_audio_file(ep.hosted_audio_url, audio_path)
 
     def _store_asr_comparison(
         self,
@@ -2879,6 +2877,16 @@ class InternalTranscribeWorker(ExternalTranscribeWorker):
             )
 
 
+def _release_memory() -> None:
+    """Give freed memory back to the system. Loading and compiling a model leaves several GB of
+    it: unreachable objects in cycles, and pages the C allocator keeps for later."""
+    gc.collect()
+    try:
+        ctypes.CDLL(None).malloc_trim(0)
+    except (AttributeError, OSError, TypeError):
+        pass  # not glibc
+
+
 def _warm_in_background(engine: Any, cities: list[City], backend: str) -> None:
     """Load and compile a model that takes minutes while the project state downloads."""
     warm = getattr(engine, "warm", None)
@@ -2893,6 +2901,7 @@ def _warm_in_background(engine: Any, cities: list[City], backend: str) -> None:
             print(f"[{backend}-worker] warm-up failed: {exc}", flush=True)
         else:
             print(f"[{backend}-worker] warm_s={time.monotonic() - started:.1f}", flush=True)
+        _release_memory()
 
     threading.Thread(target=run, name="citypods-warm", daemon=True).start()
 

@@ -685,7 +685,7 @@ def test_an_array_reply_keeps_its_good_answers_and_drops_conflicts():
             ],
         }
     )
-    assert sorted(answer.id for answer in reply.answers) == ["c", "g", "v"]
+    assert sorted(answer.id for answer in reply.answers) == ["c", "g", "v", "x", "x"]
     for empty in ({"checks": [], "grades": [], "picks": []}, {"answers": []}):
         with pytest.raises(ValueError):
             contract.model_validate(empty)
@@ -721,6 +721,36 @@ def test_chat_judge_reads_each_kind_from_its_own_array():
     backend = ChatJudgeBackend(max_total_tokens=1, max_items=3)
     rows = backend.parse(packet, {"choices": [{"message": {"content": json.dumps(content)}}]})
     assert [row["value"] for _, row in rows] == [False, 1, "s1", "s1"]
+
+
+def test_an_id_in_two_lists_is_read_from_the_list_its_question_asks_for():
+    """Padding a list to its minimum, Nemotron copied grade answers into checks."""
+    ensure_contract()
+    subject = (Subject("moment", "s0", "ep", "g", None, {}),)
+    grade = QuestionSpec("usefulness", "grade", "x", levels=("low", "high"))
+    validate = QuestionSpec("supported", "validate", "x")
+    items = tuple(
+        Item(spec, "T1", make_evidence("T1", text), subject)
+        for spec, text in ((grade, "a"), (validate, "b"), (grade, "c"))
+    )
+    packet = Packet("judge:sibling", "sibling", "google/gemma-4-31b-it", items)
+    content = {
+        "checks": [
+            {"id": "q1", "reason": "e", "verdict": False},  # the copy
+            {"id": "q2", "reason": "e", "verdict": True},
+            {"id": "q3", "reason": "e", "verdict": True},  # wrong list only: unanswered
+        ],
+        "grades": [{"id": "q1", "reason": "e", "level": 1}],
+        "picks": [],
+    }
+    backend = ChatJudgeBackend(max_total_tokens=1, max_items=3)
+    rows = backend.parse(packet, {"choices": [{"message": {"content": json.dumps(content)}}]})
+    assert [(row["kind"], row["value"]) for _, row in rows] == [("grade", 1), ("validate", True)]
+
+    # Two answers in the question's own list still conflict, whatever the other list says.
+    content["grades"].append({"id": "q1", "reason": "e", "level": 0})
+    rows = backend.parse(packet, {"choices": [{"message": {"content": json.dumps(content)}}]})
+    assert [(row["kind"], row["value"]) for _, row in rows] == [("validate", True)]
 
 
 def test_one_malformed_answer_does_not_lose_the_packet():

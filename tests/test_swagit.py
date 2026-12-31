@@ -452,7 +452,64 @@ def test_resolve_missing_migrated_object_uses_granicus_archive(monkeypatch, key,
     archive = f"https://archive-video.granicus.com/{tenant}/{name}"
     assert url == (archive if expected == "archive" else presigned)
     migrated = name.startswith(f"{tenant}_")
-    assert probes == ([presigned] if migrated else [])
+    assert probes[:1] == ([presigned] if migrated else [])
+
+
+@pytest.mark.parametrize(
+    ("archive_status", "stream_status", "expected"),
+    [
+        (403, 200, "stream"),
+        # A stream that cannot be told is tried, so it can never settle as removed.
+        (403, 403, "stream"),
+        (403, 404, "archive"),
+        (200, 200, "archive"),
+    ],
+)
+def test_resolve_falls_back_to_the_player_stream(
+    monkeypatch, archive_status, stream_status, expected
+):
+    presigned = f"{BUCKET}/sanantoniotx/sanantonio/{MIGRATED}?X-Amz=1"
+
+    class _Object:
+        def __init__(self, status):
+            self.status_code = status
+            self.headers = {"Content-Length": "200000000"}
+
+        def iter_content(self, chunk_size):
+            return iter(
+                [
+                    b"<Error><Code>AccessDenied</Code></Error>"
+                    if self.status_code == 403
+                    else b"#EXTM3U"
+                ]
+            )
+
+        def close(self):
+            pass
+
+    class _Keyed(_RouteSession):
+        def get(self, url, timeout=None, allow_redirects=True, headers=None, stream=False):
+            if url.endswith("/download"):
+                return _Resp(302, presigned)
+            if url == presigned:
+                return _Object(404)
+            if url.startswith("https://archive-video.granicus.com/"):
+                return _Object(archive_status)
+            assert url.startswith("https://archive-stream.granicus.com/")
+            return _Object(stream_status)
+
+    monkeypatch.delenv("GRANICUS_PROXY_BASE_URL", raising=False)
+    monkeypatch.setattr("citypods.providers.swagit.make_session", lambda: _Keyed(b""))
+    monkeypatch.setattr("citypods.providers.swagit.validate_source_url", lambda *a, **kw: None)
+    ep = parse_list(SAMPLE, ORIGIN)[0]
+    url = SwagitProvider().resolve_media_url(ep, {"list_url": f"{ORIGIN}/x"})
+
+    urls = {
+        "archive": f"https://archive-video.granicus.com/sanantonio/{MIGRATED}",
+        "stream": "https://archive-stream.granicus.com/OnDemand/_definst_/swagitVideo/"
+        f"sanantonio/{MIGRATED}/playlist.m3u8",
+    }
+    assert url == urls[expected]
 
 
 def test_migrated_archive_copy_can_be_relayed_by_the_worker():

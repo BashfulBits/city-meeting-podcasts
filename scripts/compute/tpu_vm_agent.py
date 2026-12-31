@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -23,10 +24,11 @@ from citypods.statesync import record_updates_enabled
 from scripts.compute import gcp_tpu
 
 DEFAULT_WORK_CLASS = "transcript-asr"
-# Items per worker run. Each run restores the project state again, which takes minutes, but also
-# sees recordings published since the last one. With record update files (review/80) records are
-# committed during the run; without them only at its end, so the run is kept shorter.
-CLAIMS_PER_RUN = {"transcript-asr": 512, "transcript-diarize": 3000}
+# Items per worker run. A new run sees recordings published since the last one, but the chip idles
+# about 10 minutes while the state and the queue are read again. With record update files
+# (review/80) records are committed during the run, so diarization makes one run of the VM's whole
+# life (about 700 recordings an hour); without them only at its end, so runs are kept shorter.
+CLAIMS_PER_RUN = {"transcript-asr": 512, "transcript-diarize": 20000}
 WHOLE_FILE_CLAIMS_PER_RUN = {"transcript-asr": 128, "transcript-diarize": 1000}
 # A run needs this long to restore the state and be worth starting. The worker itself stops
 # claiming shortly before the deadline.
@@ -40,6 +42,10 @@ BUDGET_RETRY_SECONDS = 60
 # How long to wait after each failed worker run in a row before trying again. A storage outage of a
 # few minutes should not end the VM; one more failure after the last wait does.
 FAILURE_RETRY_SECONDS = (300, 600, 1200)
+# Stop the worker when the VM has less memory than this left. Without swap the VM would freeze
+# instead, for hours, billed until its deadline: the kernel's own killer comes too late.
+MIN_AVAILABLE_BYTES = 2 * 1024**3
+MEMORY_CHECK_SECONDS = 0.5
 
 
 def load_environment() -> None:
@@ -72,6 +78,36 @@ def _state_dir() -> Path:
     return resolve_state_dir(load_site_config("config/site_config.yml"), Path("docs"))
 
 
+def _available_memory(path: str = "/proc/meminfo") -> int | None:
+    try:
+        for line in Path(path).read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) * 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def _kill(process: subprocess.Popen) -> None:
+    """Stop the worker and its helper processes: one left behind would keep the output open, and
+    this agent waiting on it."""
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+def _guard_memory(process: subprocess.Popen, done: threading.Event) -> None:
+    while not done.wait(MEMORY_CHECK_SECONDS):
+        left = _available_memory()
+        if left is not None and left < MIN_AVAILABLE_BYTES:
+            _kill(process)
+            print(
+                f"[tpu-agent] {left / 1024**3:.1f} GiB of memory left: worker stopped", flush=True
+            )
+            return
+
+
 def run_worker_once(timeout_seconds: float) -> tuple[int, dict]:
     """One worker run in its own process. Returns its exit status and summary."""
     # A state directory left by the previous run can keep a file that has changed since: the
@@ -81,9 +117,13 @@ def run_worker_once(timeout_seconds: float) -> tuple[int, dict]:
         [sys.executable, "-m", "scripts.compute.gcp_tpu_app"],
         stdout=subprocess.PIPE,
         text=True,
+        start_new_session=True,  # its own process group, for ``_kill``
     )
-    timer = threading.Timer(timeout_seconds, process.kill)
+    timer = threading.Timer(timeout_seconds, _kill, args=(process,))
     timer.start()
+    done = threading.Event()
+    guard = threading.Thread(target=_guard_memory, args=(process, done), daemon=True)
+    guard.start()
     summary: dict = {}
     try:
         # Streamed, so the boot log already holds the progress if the run dies.
@@ -99,6 +139,8 @@ def run_worker_once(timeout_seconds: float) -> tuple[int, dict]:
         status = process.wait()
     finally:
         timer.cancel()
+        done.set()
+        guard.join()
     return status, summary
 
 
