@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -86,11 +87,20 @@ def _available_memory(path: str = "/proc/meminfo") -> int | None:
     return None
 
 
+def _kill(process: subprocess.Popen) -> None:
+    """Stop the worker and its helper processes: one left behind would keep the output open, and
+    this agent waiting on it."""
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
 def _guard_memory(process: subprocess.Popen, done: threading.Event) -> None:
     while not done.wait(MEMORY_CHECK_SECONDS):
         left = _available_memory()
         if left is not None and left < MIN_AVAILABLE_BYTES:
-            process.kill()
+            _kill(process)
             print(
                 f"[tpu-agent] {left / 1024**3:.1f} GiB of memory left: worker stopped", flush=True
             )
@@ -106,11 +116,13 @@ def run_worker_once(timeout_seconds: float) -> tuple[int, dict]:
         [sys.executable, "-m", "scripts.compute.gcp_tpu_app"],
         stdout=subprocess.PIPE,
         text=True,
+        start_new_session=True,  # its own process group, for ``_kill``
     )
-    timer = threading.Timer(timeout_seconds, process.kill)
+    timer = threading.Timer(timeout_seconds, _kill, args=(process,))
     timer.start()
     done = threading.Event()
-    threading.Thread(target=_guard_memory, args=(process, done), daemon=True).start()
+    guard = threading.Thread(target=_guard_memory, args=(process, done), daemon=True)
+    guard.start()
     summary: dict = {}
     try:
         # Streamed, so the boot log already holds the progress if the run dies.
@@ -127,6 +139,7 @@ def run_worker_once(timeout_seconds: float) -> tuple[int, dict]:
     finally:
         timer.cancel()
         done.set()
+        guard.join()
     return status, summary
 
 
