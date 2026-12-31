@@ -151,14 +151,21 @@ class DeferredWork:
             return
         self._draining = True
         try:
-            pending, self._deferred = self._deferred, []
-            keep: list[Deferred] = []
-            for d in pending:
+            for d in list(self._deferred):
                 if not (block or d.future.done()):
-                    keep.append(d)
                     continue
-                self._commit_deferred(d)
-            self._deferred = keep + self._deferred
+                self._deferred.remove(d)
+                try:
+                    self._commit_deferred(d)
+                except Exception as exc:  # noqa: BLE001 - not the fault of the item being claimed
+                    # Its lease expires and a later run adopts what it stored.
+                    self._deferred_requeued += 1
+                    print(
+                        f"[{self.config.backend}-worker] could not finish "
+                        f"{d.item.source_key}/{d.item.episode_uid}: "
+                        f"{type(exc).__name__}: {redact_subprocess_text(str(exc))}",
+                        flush=True,
+                    )
         finally:
             self._draining = False
 
@@ -217,23 +224,20 @@ class DeferredWork:
             self._deferred_rejected(item, exc)
         if not owner:
             return
-        if requeue:
-            work_leases.abandon(
-                self.storage,
-                self._lease_sk(item.source_key),
-                item.episode_uid,
-                owner=owner,
-                update_index=True,
-            )
-        else:
-            work_leases.release(
-                self.storage,
-                self._lease_sk(item.source_key),
-                item.episode_uid,
-                owner=owner,
-                state="failed",
-                update_index=True,
-                suppress=True,
+        lease = (self.storage, self._lease_sk(item.source_key), item.episode_uid)
+        try:
+            if requeue:
+                work_leases.abandon(*lease, owner=owner, update_index=True)
+            else:
+                work_leases.release(
+                    *lease, owner=owner, state="failed", update_index=True, suppress=True
+                )
+        except Exception as lease_exc:  # noqa: BLE001 - the lease expires by itself
+            print(
+                f"[{self.config.backend}-worker] lease of {item.source_key}/{item.episode_uid} "
+                f"left to expire: {type(lease_exc).__name__}: "
+                f"{redact_subprocess_text(str(lease_exc))}",
+                flush=True,
             )
 
     def _flush_pending_transcripts(

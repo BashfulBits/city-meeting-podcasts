@@ -107,6 +107,28 @@ def test_a_failed_commit_is_tried_again_with_newer_records(worker, monkeypatch):
     worker._flush_pending_transcripts(raise_on_transient=False)
 
 
+def test_a_commit_that_cannot_start_keeps_its_records(worker, monkeypatch):
+    monkeypatch.setattr(tpu_records, "COMMIT_RECORDS", 1)
+    launch = worker._launch_commit
+
+    def refuse(_batch):
+        raise OSError("cannot start a process")
+
+    worker._launch_commit = refuse
+    with pytest.raises(OSError, match="cannot start"):
+        _queue(worker, "a")
+    worker._launch_commit = launch
+    worker._flush_pending_transcripts()
+    assert worker.launched == [{SOURCE: ["a"]}]
+
+
+def test_work_done_after_the_claim_corrects_its_reported_time(worker):
+    row = {"source_key": SOURCE, "elapsed_seconds": 0.1}
+    worker._telemetry = [{**row, "episode_uid": "a"}, {**row, "episode_uid": "b"}]
+    worker._set_claim_seconds(_item("a"), 42.0)
+    assert [s["elapsed_seconds"] for s in worker._telemetry] == [42.0, 0.1]
+
+
 @pytest.mark.parametrize(("enabled", "age", "commits"), [(True, 30, 1), (False, 30, 0)])
 def test_whole_file_commits_wait_longer(worker, monkeypatch, enabled, age, commits):
     monkeypatch.setattr(tpu_records, "record_updates_enabled", lambda: enabled)

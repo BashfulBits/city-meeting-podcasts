@@ -597,6 +597,45 @@ def test_a_storage_deferred_failure_requeues_and_repeats_abort_the_run(tmp_path,
     worker.close()
 
 
+def test_a_lease_that_cannot_be_returned_is_left_to_expire(tmp_path, monkeypatch):
+    from botocore.exceptions import EndpointConnectionError
+
+    from citypods.compute import deferred_work
+
+    down = EndpointConnectionError(endpoint_url="https://b2")
+    worker, items, _calls = _failing_worker(tmp_path, monkeypatch, down)
+
+    def refuse(*a, **k):
+        raise down
+
+    monkeypatch.setattr(deferred_work.work_leases, "abandon", refuse)
+    worker._run_item(items[0], ew.ResourceTracker())
+    worker._drain_deferred(block=True)  # does not raise
+    assert (worker._deferred_failed, worker._deferred_requeued) == (0, 1)
+    worker.close()
+
+
+def test_one_record_that_cannot_be_queued_does_not_lose_the_others(tmp_path, monkeypatch):
+    monkeypatch.setenv("CITYPODS_DIARIZE_ASYNC_UPLOAD", "1")
+    worker, items, _fetched = _prefetch_setup(
+        tmp_path, monkeypatch, _PreparingEngine(), ["u1", "u2"], depth=0
+    )
+    for it in items:
+        worker._run_item(it, ew.ResourceTracker())
+    commits = [d.commit for d in worker._deferred]
+    assert len(commits) == 2
+
+    def broken(_result):
+        raise OSError("no memory for the save process")
+
+    worker._deferred[0].commit = broken
+    kept = worker._deferred[1].item.episode_uid
+    worker._drain_deferred(block=True)
+    assert list(worker._pending_transcript_records["src"]) == [kept]
+    assert worker._deferred == [] and worker._deferred_requeued == 1
+    worker.close()
+
+
 def test_a_success_resets_the_storage_failure_streak(tmp_path, monkeypatch):
     monkeypatch.setenv("CITYPODS_DIARIZE_ASYNC_UPLOAD", "1")
     worker, items, _fetched = _prefetch_setup(

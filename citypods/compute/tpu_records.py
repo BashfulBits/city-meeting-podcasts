@@ -206,10 +206,12 @@ class BackgroundRecords:
             self._start_commit()
 
     def _start_commit(self) -> None:
-        batch, self._pending_transcript_records = self._pending_transcript_records, {}
+        batch = self._pending_transcript_records
+        # Launched first: if that fails, the records stay in the batch for the next attempt.
+        self._commit = (self._launch_commit(batch), batch)
+        self._pending_transcript_records = {}
         self._pending_transcript_since = None
         self._send_telemetry()
-        self._commit = (self._launch_commit(batch), batch)
 
     def _launch_commit(self, batch: dict[str, dict]) -> record_commit.Commit:
         return record_commit.start(
@@ -309,6 +311,10 @@ class BackgroundRecords:
         if claim is not None:
             self._claim_seconds += seconds - claim.actual_runtime_seconds
             claim.actual_runtime_seconds = seconds
+        for sample in reversed(self._telemetry):  # its report, unless already sent
+            if (sample["source_key"], sample["episode_uid"]) == (item.source_key, item.episode_uid):
+                sample["elapsed_seconds"] = round(seconds, 3)
+                break
 
     def _settle_committed(self) -> None:
         """Settle the budget, then the leases, of the records just committed.
