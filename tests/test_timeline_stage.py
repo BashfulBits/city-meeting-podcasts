@@ -1184,3 +1184,24 @@ def test_a_new_missing_meeting_is_replanned_despite_its_failure_backoff(
     TimelineStage(planners=[planner]).process(FakeProvider(), _city(), [ep], _ctx(tmp_path))
 
     assert planner.calls == planned
+
+
+def test_a_recovered_missing_meeting_drops_its_old_failure(tmp_path):
+    from citypods.availability import MediaAvailability
+
+    class _Recovering(_CountingPlanner):
+        def plan(self, provider, city, ep, ctx, current):
+            ep.media_availability = MediaAvailability(state="available")
+            return super().plan(provider, city, ep, ctx, current)
+
+    old = (datetime.now(UTC) - timedelta(days=40)).isoformat()
+    ep = _ep()
+    ep.materialize_attempts = 4
+    ep.materialize_last_attempt = old
+    ep.materialize_error = "timeline-cache"
+    ep.media_availability = MediaAvailability(state="missing", last_check=old)
+
+    TimelineStage(planners=[_Recovering()]).process(FakeProvider(), _city(), [ep], _ctx(tmp_path))
+
+    assert ep.materialize_error is None
+    assert ep.materialize_attempts == 0

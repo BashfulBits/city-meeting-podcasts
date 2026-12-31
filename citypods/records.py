@@ -323,8 +323,9 @@ def _in_backoff(ep: Episode, now: datetime) -> bool:
 def confirmed_dead_recheck_due(ep: Episode, now: datetime) -> bool:
     """True when a confirmed-dead episode is due for its periodic recheck.
 
-    Anchored on the availability verdict's ``last_check`` (stamped/refreshed every time the verdict
-    is recorded). A missing or unparseable anchor is treated as due, so a freshly-confirmed episode
+    Anchored on the later of the availability verdict's ``last_check`` (stamped/refreshed every time
+    the verdict is recorded) and the last failed attempt, so a recheck that fails without reaching a
+    verdict is not repeated on every run. A missing or unparseable ``last_check`` is treated as due, so a freshly-confirmed episode
     rechecks once and then settles onto the flat cadence. Callers must gate on
     ``media_availability.is_confirmed_dead()`` before consulting this."""
     av = ep.media_availability
@@ -339,6 +340,9 @@ def confirmed_dead_recheck_due(ep: Episode, now: datetime) -> bool:
         and now - ep.published < NEW_RECORDING_AGE
     ):
         interval = BACKOFF_BASE
+    attempt = _parse_iso_utc(ep.materialize_last_attempt)
+    if attempt is not None:
+        last = max(last, attempt)
     return now >= last + interval
 
 

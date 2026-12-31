@@ -5592,6 +5592,7 @@ class TimelineStage:
             # only chapters has authored them from the plan this pass produces (see the stamp).
             chapters_before = ep.chapters
             changed = False
+            was_dead = availability is not None and availability.is_confirmed_dead()
             progress_entry = PROGRESS.start(
                 source=city.slug, uid=str(ep.uid or ep.guid), phase="timeline-plan"
             )
@@ -5631,6 +5632,10 @@ class TimelineStage:
                         ep, "timeline-plan-error", detail=f"{type(exc).__name__}: {exc}"
                     )
                     return
+
+                if was_dead and not ep.media_availability.is_confirmed_dead():
+                    # The recording came back: its old failures must not hold the audio step.
+                    clear_materialize_failure(ep)
 
                 if changed and current is not None:
                     # Stamp the planner-set signature so a future run can detect staleness.

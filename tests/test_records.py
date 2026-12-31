@@ -2785,6 +2785,18 @@ def test_a_new_meeting_with_no_media_is_rechecked_daily(state, age_days, since_c
     assert confirmed_dead_recheck_due(ep, now) is due
 
 
+def test_a_failed_recheck_is_not_repeated_on_the_next_run():
+    now = datetime(2027, 1, 20, tzinfo=UTC)
+    ep = _ep("g1")
+    ep.media_availability = MediaAvailability(
+        state="missing", last_check=(now - timedelta(days=40)).isoformat()
+    )
+    ep.materialize_last_attempt = (now - timedelta(hours=1)).isoformat()
+
+    assert not confirmed_dead_recheck_due(ep, now)
+    assert confirmed_dead_recheck_due(ep, now + timedelta(days=30))
+
+
 def test_availability_recheck_due_by_verdict():
     from citypods.availability import (
         AVAILABLE,
