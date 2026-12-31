@@ -1,5 +1,8 @@
 """Per-model token counts: the wrapper overhead, the fallbacks, and the shipped configuration."""
 
+import threading
+import time
+
 import pytest
 
 from citypods.compute import token_count
@@ -191,3 +194,16 @@ def test_choice_and_score_questions_count_criteria_and_instructions(counting):
     )
     assert backend.item_tokens(choose_item) > 0
     assert backend.item_tokens(grade_item) > 0
+
+
+def test_a_stalled_tokenizer_download_is_abandoned_and_the_lane_carries_on(counting, monkeypatch):
+    release = threading.Event()
+    monkeypatch.setattr(token_count, "_load", lambda _spec: release.wait(30))
+    monkeypatch.setattr(token_count, "_LOAD_TIMEOUT_SECONDS", 0.05)
+
+    started = time.monotonic()
+    try:
+        assert token_count.counts_by_model(["tencent/hy3"], MESSAGES) == {}
+        assert time.monotonic() - started < 3
+    finally:
+        release.set()
