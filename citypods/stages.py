@@ -154,6 +154,7 @@ from citypods.models import City, Episode
 from citypods.ops.workqueue import BacklogPolicy, WorkItem, sort_key_for, workitem_from_episode
 from citypods.progress import PROGRESS
 from citypods.records import (
+    AUDIO_HANDLING_REVISION,
     AUDIO_PIPELINE_VERSION,
     SOURCE_CHANGED_ERROR,
     _capped_exponential_backoff,
@@ -5647,6 +5648,14 @@ class TimelineStage:
                 ):
                     # The recording came back: its old failures must not hold the audio step.
                     clear_materialize_failure(ep)
+                elif (
+                    was_dead
+                    and ep.materialize_error
+                    and ep.materialize_last_attempt == failed_before
+                ):
+                    # Still dead under today's handling, so this failure must not bring the
+                    # recheck back on the next run.
+                    ep.materialize_error_revision = AUDIO_HANDLING_REVISION
                 # Only a new plan answers a changed source (planners return an identity plan when
                 # there is nothing to cut). A planner that failed quietly, or recorded another
                 # failure, leaves the old plan and the failure for a later run.

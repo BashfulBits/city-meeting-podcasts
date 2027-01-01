@@ -129,6 +129,10 @@ CONFIRMED_DEAD_RECHECK_INTERVAL = timedelta(days=30)
 # verdict on it is rechecked daily (decided 2026-12-31). ``confirmed_empty`` keeps the flat cadence:
 # two independent decodes found its file silent.
 NEW_RECORDING_AGE = timedelta(days=14)
+# A ``missing`` or ``invalid`` verdict reached under older audio handling is asked about again at
+# once, back to this :data:`AUDIO_HANDLING_REVISION`. Earlier verdicts keep the flat cadence: there
+# were over 500 of them, each recheck spends the shared Worker allowance (decided 2026-12-31).
+VERDICT_RECHECK_MIN_REVISION = 7
 
 # Audio shard planning uses recording seconds as its common cost proxy. A withheld recording still
 # reaches TimelineStage so it can recover, but it does not enter AudioStage; give that cheap recheck
@@ -322,15 +326,31 @@ def _in_backoff(ep: Episode, now: datetime) -> bool:
     return until is not None and now < until
 
 
+def _failed_under_recent_older_handling(ep: Episode) -> bool:
+    revision = ep.materialize_error_revision
+    if not ep.materialize_error or revision in (None, AUDIO_HANDLING_REVISION):
+        return False
+    return revision.isdigit() and int(revision) >= VERDICT_RECHECK_MIN_REVISION
+
+
 def confirmed_dead_recheck_due(ep: Episode, now: datetime) -> bool:
     """True when a confirmed-dead episode is due for its periodic recheck.
 
     Anchored on the later of the availability verdict's ``last_check`` (stamped/refreshed every time
     the verdict is recorded) and the last failed attempt, so a recheck that fails without reaching a
     verdict is not repeated on every run. A missing or unparseable ``last_check`` is treated as due,
-    so a freshly-confirmed episode rechecks once and then settles onto the flat cadence. Callers
-    must gate on ``media_availability.is_confirmed_dead()`` before consulting this."""
+    so a freshly-confirmed episode rechecks once and then settles onto the flat cadence.
+
+    Absent media whose stored failure predates the current audio handling is due at once
+    (:data:`VERDICT_RECHECK_MIN_REVISION`). Callers must gate on
+    ``media_availability.is_confirmed_dead()`` before consulting this."""
     av = ep.media_availability
+    if (
+        av is not None
+        and av.effective_state() in {MISSING, INVALID}
+        and _failed_under_recent_older_handling(ep)
+    ):
+        return True
     last = _parse_iso_utc(av.last_check if av is not None else None)
     if last is None:
         return True

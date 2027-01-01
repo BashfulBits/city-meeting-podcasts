@@ -3393,3 +3393,28 @@ def test_a_failure_detail_is_stored_redacted_and_cleared_on_success(monkeypatch)
 
     clear_materialize_failure(ep)
     assert "error_detail" not in episode_to_record(ep)["audio"]
+
+
+@pytest.mark.parametrize(
+    ("state", "error", "revision", "due"),
+    [
+        ("missing", "timeline-cache", "7", True),
+        ("invalid", "timeline-cache", "9", True),
+        # Older verdicts wait for the flat cadence, and current ones have had their look.
+        ("missing", "timeline-cache", "6", False),
+        ("missing", "timeline-cache", "current", False),
+        ("missing", None, "9", False),
+        ("confirmed_empty", "timeline-cache", "9", False),
+    ],
+)
+def test_missing_media_is_rechecked_after_audio_handling_changes(state, error, revision, due):
+    from citypods.availability import MediaAvailability
+    from citypods.records import AUDIO_HANDLING_REVISION, confirmed_dead_recheck_due
+
+    now = datetime.now(UTC)
+    ep = _ep("g1")
+    ep.media_availability = MediaAvailability(state=state, last_check=now.isoformat())
+    ep.materialize_error = error
+    ep.materialize_error_revision = AUDIO_HANDLING_REVISION if revision == "current" else revision
+
+    assert confirmed_dead_recheck_due(ep, now) is due
