@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Diarization no longer needs the Google TPU.** A portable ONNX engine
+  (`citypods/diarize_onnx.py`) writes the same private artifact, voiceprints and clustering tree as
+  the TPU worker, and the new `ASR: diarize` workflow runs it on GitHub runners under the same
+  leases. The pipeline version stays 4, so nothing already diarized is redone (GH#3894).
+
 - **Missing recordings are rechecked when audio handling changes.** A `missing` or `invalid`
   meeting that failed under handling revision 7 or newer is looked for once more at once, so a
   shipped fix does not wait up to 30 days to reach it.
