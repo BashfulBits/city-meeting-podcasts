@@ -23,6 +23,7 @@ from citypods.http import (
     StopRequested,
     make_session,
 )
+from citypods.security import SecurityError
 
 # The shape the Worker accepts (``workers/granicus-media-proxy/src/stream.js``).
 _STREAM_PATH_RE = re.compile(
@@ -34,8 +35,11 @@ _STREAM_PATH_RE = re.compile(
 # request. Calls of 30 ran about 13 ms at the median and were cut off under sustained load.
 _BATCH_SEGMENTS = 15
 _MAX_SEGMENTS = 20_000  # about 35 hours of six-second segments
-# A batch must fit the session's 64 MiB response cap. These streams' segments are under 1 MiB.
-_MAX_SEGMENT_BYTES = 2 * 1024 * 1024
+# A batch must fit the session's 64 MiB response cap. Some 640x480 streams exceed 2 MiB per
+# segment, so bound the whole batch instead of assuming every segment is tiny, and halve the batch
+# when a high-bitrate response still hits this cap.
+_MAX_BATCH_BYTES = 60 * 1024 * 1024
+_MAX_CHUNKLIST_BYTES = 2 * 1024 * 1024
 _ATTEMPTS = 3
 # A longer wait than this leaves the download for a later run.
 _MAX_PACE_WAIT_S = 600
@@ -47,6 +51,10 @@ class StreamRelayError(RuntimeError):
 
 class StreamTooLargeError(StreamRelayError):
     """The stream is bigger than the media size cap."""
+
+
+class _StreamBatchTooLargeError(StreamRelayError):
+    """One segment batch exceeded the per-response byte cap and should be retried smaller."""
 
 
 def relayable(stream_url: str) -> bool:
@@ -71,8 +79,11 @@ def _get(
     headers: dict[str, str],
     stop: Callable[[], bool] | None,
     read: Callable[[requests.Response, Callable[[], bool] | None], bytes],
+    *,
+    label: str = "",
 ) -> bytes:
     """GET and ``read`` one relay response, waiting out pacing and retrying a broken one."""
+    suffix = f" ({label})" if label else ""
     failures = 0
     paced = 0
     while True:
@@ -90,13 +101,20 @@ def _get(
                     _wait(delay, stop)
                     continue
                 if resp.status_code != 200:
-                    raise StreamRelayError(f"stream relay answered {resp.status_code}")
+                    raise StreamRelayError(f"stream relay answered {resp.status_code}{suffix}")
                 return read(resp, stop)
+        except _StreamBatchTooLargeError:
+            raise
+        except SecurityError as exc:
+            raise _StreamBatchTooLargeError(f"stream relay sent too much{suffix}") from exc
         except (requests.RequestException, StreamRelayError) as exc:
             failures += 1
             if failures >= _ATTEMPTS:
                 # A request error names the Worker's host, which stays out of the logs.
-                reason = str(exc) if isinstance(exc, StreamRelayError) else type(exc).__name__
+                if isinstance(exc, StreamRelayError):
+                    reason = str(exc) if str(exc).endswith(suffix) else f"{exc}{suffix}"
+                else:
+                    reason = f"{type(exc).__name__}{suffix}"
                 raise StreamRelayError(reason) from exc
             _wait(2**failures, stop)
 
@@ -116,24 +134,30 @@ def _playlist_segments(text: str) -> tuple[int, float]:
     return len(names), sum(seconds)
 
 
-def _body(resp: requests.Response, stop: Callable[[], bool] | None, limit: int) -> bytearray:
+def _body(
+    resp: requests.Response,
+    stop: Callable[[], bool] | None,
+    limit: int,
+    *,
+    too_large_exc: type[StreamRelayError] = StreamRelayError,
+) -> bytearray:
     body = bytearray()
     for chunk in resp.iter_content(chunk_size=256 * 1024):
         if stop is not None and stop():
             raise StopRequested("stopped during a stream relay download")
         body += chunk
         if len(body) > limit:
-            raise StreamRelayError("stream relay sent too much")
+            raise too_large_exc("stream relay sent too much")
     return body
 
 
 def _chunklist_body(resp: requests.Response, stop: Callable[[], bool] | None) -> bytes:
-    return bytes(_body(resp, stop, _MAX_SEGMENT_BYTES))
+    return bytes(_body(resp, stop, _MAX_CHUNKLIST_BYTES))
 
 
 def _frames(resp: requests.Response, stop: Callable[[], bool] | None, count: int) -> bytes:
     """The bytes of exactly ``count`` length-prefixed segments."""
-    body = _body(resp, stop, count * (_MAX_SEGMENT_BYTES + 4))
+    body = _body(resp, stop, _MAX_BATCH_BYTES, too_large_exc=_StreamBatchTooLargeError)
     joined = bytearray()
     offset = 0
     for _ in range(count):
@@ -163,21 +187,32 @@ def download_stream(
     base = f"{fallback.base_url}/v1/stream/{match['tenant']}/{match['file']}"
     headers = fallback.headers()
     with make_session(retries=False) as session:
-        text = _get(session, f"{base}/chunklist", headers, stop, _chunklist_body)
+        text = _get(session, f"{base}/chunklist", headers, stop, _chunklist_body, label="chunklist")
         count, seconds = _playlist_segments(text.decode("utf-8", errors="replace"))
         written = 0
+        start = 0
+        batch_size = _BATCH_SEGMENTS
         with dest.open("wb") as out:
-            for start in range(0, count, _BATCH_SEGMENTS):
-                size = min(_BATCH_SEGMENTS, count - start)
-                batch = _get(
-                    session,
-                    f"{base}/segments?from={start}&count={size}",
-                    headers,
-                    stop,
-                    functools.partial(_frames, count=size),
-                )
+            while start < count:
+                size = min(batch_size, count - start)
+                label = f"segments?from={start}&count={size}"
+                try:
+                    batch = _get(
+                        session,
+                        f"{base}/{label}",
+                        headers,
+                        stop,
+                        functools.partial(_frames, count=size),
+                        label=label,
+                    )
+                except _StreamBatchTooLargeError as exc:
+                    if size <= 1:
+                        raise StreamRelayError(f"{exc} ({label})") from exc
+                    batch_size = max(1, size // 2)
+                    continue
                 written += len(batch)
                 if max_bytes and written > max_bytes:
                     raise StreamTooLargeError("stream exceeds the media size cap")
                 out.write(batch)
+                start += size
     return seconds

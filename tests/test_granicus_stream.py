@@ -216,3 +216,70 @@ def test_source_cache_takes_a_refused_stream_from_the_relay(
 )
 def test_only_streams_the_worker_serves_are_relayable(url, expected):
     assert relay.relayable(url) is expected
+
+
+def test_oversized_batch_is_halved_and_retried_immediately(monkeypatch, tmp_path):
+    """A batch exceeding the byte cap halves without burning 3 retries."""
+    from citypods.security import SecurityError
+
+    monkeypatch.setattr(relay, "_MAX_BATCH_BYTES", 10)
+    urls = _session(
+        monkeypatch,
+        _Response(_chunklist(3)),
+        _Response(_frame(b"12345") + _frame(b"67890") + _frame(b"x")),  # 23 bytes > 10
+        _Response(_frame(b"12345")),  # halved to 1: 9 bytes <= 10
+        _Response(_frame(b"67890")),
+        _Response(_frame(b"x")),
+    )
+    dest = tmp_path / "s.ts"
+
+    assert relay.download_stream(WORKER, STREAM, dest) == 18.0
+    assert dest.read_bytes() == b"1234567890x"
+    assert [u.split("/")[-1] for u in urls[1:]] == [
+        "segments?from=0&count=3",
+        "segments?from=0&count=1",
+        "segments?from=1&count=1",
+        "segments?from=2&count=1",
+    ]
+
+    # SecurityError from _CappedRaw also halves immediately.
+    class _Session:
+        def __init__(self):
+            self.calls = 0
+
+        def get(self, url, **_kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                return _Response(_chunklist(2))
+            if self.calls == 2:
+                raise SecurityError("response exceeds cap")
+            return _Response(_frame(b"a") if "from=0" in url else _frame(b"b"))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+    monkeypatch.setattr(relay, "make_session", lambda **_kw: _Session())
+    dest2 = tmp_path / "s2.ts"
+    relay.download_stream(WORKER, STREAM, dest2)
+    assert dest2.read_bytes() == b"ab"
+
+
+def test_single_segment_over_batch_cap_raises(monkeypatch, tmp_path):
+    monkeypatch.setattr(relay, "_MAX_BATCH_BYTES", 4)
+    _session(monkeypatch, _Response(_chunklist(1)), _Response(_frame(b"12345")))
+
+    with pytest.raises(relay.StreamRelayError, match=r"segments\?from=0&count=1"):
+        relay.download_stream(WORKER, STREAM, tmp_path / "s.ts")
+
+
+def test_error_messages_name_the_failing_endpoint(monkeypatch, tmp_path):
+    _session(monkeypatch, *[_Response(status=404)] * 3)
+    with pytest.raises(relay.StreamRelayError, match=r"404 \(chunklist\)"):
+        relay.download_stream(WORKER, STREAM, tmp_path / "s.ts")
+
+    _session(monkeypatch, _Response(_chunklist(2)), *[_Response(status=404)] * 3)
+    with pytest.raises(relay.StreamRelayError, match=r"404 \(segments\?from=0&count=2\)"):
+        relay.download_stream(WORKER, STREAM, tmp_path / "s.ts")

@@ -134,7 +134,7 @@ function clientResponseHeaders(upstream) {
   return headers;
 }
 
-export async function handleRequest(request, env, fetchImpl = fetch) {
+export async function handleRequest(request, env, fetchImpl = fetch, ctx = null) {
   if (!["GET", "HEAD"].includes(request.method)) {
     return plain(405, "method not allowed", { allow: "GET, HEAD" });
   }
@@ -144,7 +144,7 @@ export async function handleRequest(request, env, fetchImpl = fetch) {
   const stream = parseStreamPath(request.url);
   if (stream) {
     if (request.method !== "GET") return plain(405, "method not allowed", { allow: "GET" });
-    return handleStream(stream, env, fetchImpl);
+    return handleStream(stream, env, fetchImpl, Date.now(), ctx);
   }
   const archive = parseArchivePath(request.url, env);
   const provider = archive ? null : parseGranicusPath(request.url, env);
@@ -190,7 +190,7 @@ export async function handleRequest(request, env, fetchImpl = fetch) {
 }
 
 export default {
-  fetch(request, env) {
-    return handleRequest(request, env);
+  fetch(request, env, ctx) {
+    return handleRequest(request, env, fetch, ctx);
   },
 };

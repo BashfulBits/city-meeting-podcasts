@@ -115,3 +115,47 @@ test("backs off above 90% of the straight-line pace", async () => {
   assert.equal(paceDelaySeconds(54_000, 100_000, noon), 2.4 * 3600);
   assert.equal(paceDelaySeconds(99_000, 100_000, noon), 12 * 3600);
 });
+
+test("cancels prefetched segment bodies and registers waitUntil when a later segment fails", async () => {
+  const cancelled = [];
+  const waited = [];
+  const ctx = { waitUntil: (promise) => waited.push(promise) };
+  const fetchImpl = async (url) => {
+    if (url.includes("graphql")) {
+      const account = {
+        workersInvocationsAdaptive: [{ sum: { requests: 0 } }],
+        pagesFunctionsInvocationsAdaptiveGroups: [{ sum: { requests: 0 } }],
+      };
+      return Response.json({ data: { viewer: { accounts: [account] } } });
+    }
+    const name = url.split("/").pop();
+    if (name === "media_1.ts") return new Response("", { status: 404 });
+    const payload = new TextEncoder().encode("abc");
+    const body = new ReadableStream({
+      start(controller) {
+        if (name === "media_0.ts") {
+          controller.enqueue(payload);
+          controller.close();
+        }
+      },
+      cancel() {
+        cancelled.push(name);
+      },
+    });
+    return new Response(body, { headers: { "content-length": String(payload.length) } });
+  };
+  resetUsageCache();
+  const response = await handleRequest(
+    new Request(`${base}/segments?from=0&count=3`, {
+      headers: { authorization: "Bearer test-secret" },
+    }),
+    ENV,
+    fetchImpl,
+    ctx,
+  );
+  assert.equal(response.status, 200);
+  await assert.rejects(response.arrayBuffer());
+  assert.equal(waited.length, 1);
+  await waited[0];
+  assert.deepEqual(cancelled, ["media_2.ts"]);
+});
