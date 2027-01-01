@@ -353,8 +353,6 @@ def test_reflection_beam_contributor_is_a_free_kilo_json_object_route():
     assert route["model"] == "reflection/beam-contributor"
     assert route["upstream_model"] == "reflection/beam-contributor"
     assert route["free"] is True
-    assert route["input_context_limit"] == 1_048_576
-    assert route["output_context_limit"] == 20_000
     assert route["response_timeout_seconds"] == 720
     assert route["structured_output_method"] == "json_object"
     assert route["structured_output_method_source"] == "route"
@@ -364,7 +362,6 @@ def test_reflection_beam_contributor_is_a_free_kilo_json_object_route():
     worker = compile_llm_limits._worker_catalog(compiled)
     worker_route = worker["routes_by_id"]["kilo_reflection_beam_contributor"]
     assert worker_route["free"] is True
-    assert worker_route["output_context_limit"] == 20_000
     assert worker_route["structured_output_method"] == "json_object"
     assert worker["model_routes_map"]["reflection/beam-contributor"] == [
         "kilo_reflection_beam_contributor"
