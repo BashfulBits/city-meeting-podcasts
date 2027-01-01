@@ -4588,7 +4588,7 @@ def test_a_player_stream_is_only_read_through_a_configured_relay(monkeypatch, tm
     monkeypatch.setattr(media, "_run_ffmpeg_guarded", _direct)
     source = (
         "https://archive-stream.granicus.com/OnDemand/_definst_/swagitVideo/"
-        "sanantonio/x.mp4/playlist.m3u8"
+        f"sanantonio/sanantonio_{'a' * 32}.mp4/playlist.m3u8"
     )
     dest = tmp_path / "source.mka"
     whole = []

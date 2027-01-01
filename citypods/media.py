@@ -46,7 +46,12 @@ from citypods.chapters import episode_served_chapters
 from citypods.durations import episode_source_duration_seconds, set_served_duration_seconds
 from citypods.granicus_chunked import ChunkedDownloadError, download_verified
 from citypods.granicus_proxy import redact_worker_endpoint, worker_fallback_command
-from citypods.granicus_stream import StreamRelayError, StreamTooLargeError, download_stream
+from citypods.granicus_stream import (
+    StreamRelayError,
+    StreamTooLargeError,
+    download_stream,
+    relayable,
+)
 from citypods.http import (
     GRANICUS_STREAM_HOST,
     HOST_LIMITER,
@@ -1041,7 +1046,7 @@ def _download_audio(
                 f"source {_redact_url(url)} advertises {preflight.content_length} bytes, "
                 f"exceeds media cap {max_media_bytes}"
             )
-    if not max_seconds and _granicus_stream_url(url) and _stream_relay_configured():
+    if not max_seconds and relayable(url) and _stream_relay_configured():
         # Never read directly when the relay is there. Some runners are answered by the stream host,
         # but a direct read takes up to 80 minutes, loses segments, and holds a provider slot while
         # every relayed download waits behind it (review/74).

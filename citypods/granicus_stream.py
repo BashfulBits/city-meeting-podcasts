@@ -17,10 +17,17 @@ from urllib.parse import urlsplit
 import requests
 
 from citypods.granicus_proxy import GranicusWorkerFallback
-from citypods.http import DEFAULT_TIMEOUT, StopRequested, make_session
+from citypods.http import (
+    DEFAULT_TIMEOUT,
+    GRANICUS_STREAM_HOST,
+    StopRequested,
+    make_session,
+)
 
+# The shape the Worker accepts (``workers/granicus-media-proxy/src/stream.js``).
 _STREAM_PATH_RE = re.compile(
-    r"/OnDemand/_definst_/swagitVideo/(?P<tenant>[a-z0-9-]+)/(?P<file>[a-z0-9_-]+\.mp4)"
+    r"/OnDemand/_definst_/swagitVideo/(?P<tenant>[a-z0-9-]+)/"
+    r"(?P<file>(?P=tenant)_(?:[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.mp4)"
     r"/playlist\.m3u8"
 )
 # The Worker accepts 30, but its CPU time grows with each segment and the free plan allows 10 ms a
@@ -40,6 +47,14 @@ class StreamRelayError(RuntimeError):
 
 class StreamTooLargeError(StreamRelayError):
     """The stream is bigger than the media size cap."""
+
+
+def relayable(stream_url: str) -> bool:
+    """Whether the relay serves this stream; any other has to be read directly."""
+    parts = urlsplit(stream_url)
+    return (
+        parts.hostname == GRANICUS_STREAM_HOST and _STREAM_PATH_RE.fullmatch(parts.path) is not None
+    )
 
 
 def _wait(seconds: float, stop: Callable[[], bool] | None) -> None:

@@ -203,3 +203,16 @@ def test_source_cache_takes_a_refused_stream_from_the_relay(
         assert cache.is_verified_whole("uid") is taken
         assert cache.is_verified_short("uid") is short
         assert not list(Path(cache._tmpdir.name).glob("*.ts"))
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        (STREAM, True),
+        (STREAM.replace("archive-stream", "elsewhere"), False),
+        (STREAM.replace("/sanantonio/", "/austintx/"), False),
+        ("https://archive-stream.granicus.com/x/playlist.m3u8", False),
+    ],
+)
+def test_only_streams_the_worker_serves_are_relayable(url, expected):
+    assert relay.relayable(url) is expected
