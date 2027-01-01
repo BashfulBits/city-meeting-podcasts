@@ -2024,6 +2024,90 @@ test("own_rpd on a Gemini route spends the Pacific day and ends at Pacific midni
   assert.ok(row.blocked_until >= pacificMidnight && row.blocked_until < pacificMidnight + 120_000);
 });
 
+test("own_rpd still blocks the route when the job has already spent MAX_429_RETRIES", async () => {
+  const { coordinator, sql } = makeCoordinator({ MAX_429_RETRIES: "1" });
+  // Regression (2027-01-01): r6-moments jobs that hit 503s first reached attempts >= 2, then
+  // skipped case "own_rpd" in authorizeRetry and kept hammering gemini_3_8_flash_primary every
+  // minute before 08:00 UTC instead of blocking it until Pacific midnight.
+  const now = Date.UTC(2027, 0, 1, 6, 12, 0);
+  insertActiveBundle(sql, "b1", "tok", now + 60_000, now + 60_000, now);
+  sql.exec(
+    `INSERT INTO jobs (
+      id, idempotency_key, request_digest, policy_json, state, bundle_id, lease_route_id,
+      lease_token, prompt_family, input_token_estimate, max_output_token_estimate,
+      attempts, payload_key, created_at, updated_at
+    ) VALUES (
+      'j-rpd-spent', 'idem-rpd-spent', 'digest-rpd-spent', '{}', 'leased', 'b1',
+      'gemini_3_8_flash_primary', 'ltok', 'r6-moments', 100, 50, 5,
+      'payloads/j-rpd-spent/request.json', ?, ?
+    )`,
+    now, now
+  );
+
+  const auth = await coordinator.authorizeRetry("j-rpd-spent", "ltok", "att-5", now, 6480, "own_rpd");
+  assert.equal(auth.authorized, false);
+  assert.equal(auth.retry_not_before, null);
+
+  const row = [...sql.exec("SELECT rpd_count, rpd_day_key, blocked_until, last_failure_class FROM routes WHERE route_id = 'gemini_3_8_flash_primary'")][0];
+  assert.equal(row.rpd_count, 20);
+  assert.equal(row.rpd_day_key, "2026-12-31");
+  const pacificMidnight = Date.UTC(2027, 0, 1, 8, 0, 0);
+  assert.ok(row.blocked_until >= pacificMidnight && row.blocked_until < pacificMidnight + 120_000);
+  assert.equal(row.last_failure_class, "own_rpd");
+});
+
+test("own_rpm still records Retry-After backoff when MAX_429_RETRIES is spent, without authorizing retry", async () => {
+  const { coordinator, sql } = makeCoordinator({ MAX_429_RETRIES: "1", MAX_429_BACKOFF_SECONDS: "5" });
+  const now = Date.UTC(2027, 0, 1, 2, 58, 0);
+  insertActiveBundle(sql, "b1", "tok", now + 120_000, now + 120_000, now);
+  sql.exec(
+    `INSERT INTO jobs (
+      id, idempotency_key, request_digest, policy_json, state, bundle_id, lease_route_id,
+      lease_token, prompt_family, input_token_estimate, max_output_token_estimate,
+      attempts, payload_key, created_at, updated_at
+    ) VALUES (
+      'j-rpm-spent', 'idem-rpm-spent', 'digest-rpm-spent', '{}', 'leased', 'b1',
+      'orcarouter_zai_glm_5_3_flash_free', 'ltok', 'judge:adjudicator', 100, 50, 3,
+      'payloads/j-rpm-spent/request.json', ?, ?
+    )`,
+    now, now
+  );
+
+  const auth = await coordinator.authorizeRetry("j-rpm-spent", "ltok", "att-3", now, 65, "own_rpm");
+  assert.equal(auth.authorized, false);
+  assert.equal(auth.retry_not_before, null);
+
+  const row = [...sql.exec("SELECT throttle_streak, buffer_seconds, blocked_until, last_failure_class FROM routes WHERE route_id = 'orcarouter_zai_glm_5_3_flash_free'")][0];
+  assert.equal(row.throttle_streak, 1);
+  assert.ok(row.buffer_seconds > 0);
+  assert.equal(row.blocked_until, now + 65_000);
+  assert.equal(row.last_failure_class, "own_rpm");
+  assert.equal([...sql.exec("SELECT attempts FROM jobs WHERE id = 'j-rpm-spent'")][0].attempts, 3);
+});
+
+test("payment_required still skips authorizeRetry when MAX_429_RETRIES is spent so completeBatch owns it", async () => {
+  const { coordinator, sql } = makeCoordinator({ MAX_429_RETRIES: "1" });
+  const now = Date.UTC(2027, 0, 1, 12, 0, 0);
+  insertActiveBundle(sql, "b1", "tok", now + 60_000, now + 60_000, now);
+  sql.exec(
+    `INSERT INTO jobs (
+      id, idempotency_key, request_digest, policy_json, state, bundle_id, lease_route_id,
+      lease_token, prompt_family, input_token_estimate, max_output_token_estimate,
+      attempts, payload_key, created_at, updated_at
+    ) VALUES (
+      'j-pr-spent', 'idem-pr-spent', 'digest-pr-spent', '{}', 'leased', 'b1',
+      'gemini_3_6_flash_primary', 'ltok', 'tags', 100, 50, 2,
+      'payloads/j-pr-spent/request.json', ?, ?
+    )`,
+    now, now
+  );
+
+  const auth = await coordinator.authorizeRetry("j-pr-spent", "ltok", "att-2", now, null, "payment_required");
+  assert.equal(auth.authorized, false);
+  const row = [...sql.exec("SELECT payment_required_streak FROM routes WHERE route_id = 'gemini_3_6_flash_primary'")][0];
+  assert.equal(row?.payment_required_streak ?? 0, 0);
+});
+
 test("own_rpd just after a reset is the previous window's 429, not this day's pool spent", async () => {
   const { coordinator, sql } = makeCoordinator();
   // One second past Gemini's reset (Pacific midnight): a request already in flight when the day
