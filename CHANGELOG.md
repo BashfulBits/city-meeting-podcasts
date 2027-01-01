@@ -15,6 +15,14 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Short non-Granicus direct recordings are checked against their own header.** When a direct
+  MP4 copy is under half the declared meeting length (for example, a 3-second publisher stub),
+  the source cache now checks the remote audio stream header instead of rejecting it blindly as
+  `timeline-cache`. When the header confirms the publisher file itself is that short, the copy is
+  kept so the silence planner can record it as `silent` or `partial`. `AUDIO_HANDLING_REVISION` is
+  unchanged to avoid a catalog-wide retry burst; affected settled records pick this up on their
+  next scheduled retry.
+
 - **Remove unused `granicus-probe.yml` workflow.** Removed `.github/workflows/granicus-probe.yml`
   (last run 2026-09-15) and its polling entry in `contracts.yml`, keeping the standalone scripts
   under `scripts/probe_granicus_*.py` and git history. No pipeline-version bump or backfill.
