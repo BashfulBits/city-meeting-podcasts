@@ -3350,21 +3350,27 @@ def test_the_repository_anchor_is_gemini_decision_1_on_its_own_backend():
 
 
 def test_the_decision_sizing_constants_match_the_route_catalog():
-    """The ceiling is what one request may use of a minute's quota, not the 262,144 context."""
+    """The ceiling is what one request may use of a minute's quota, not the full context."""
+    import yaml
+
     from citypods.judging.backends import DECISION_HARD_INPUT_CEILING, DECISION_ROUTE_ID
 
-    compiled = Path(__file__).parent.parent / "citypods" / "compute" / "llm_routes.json"
+    root = Path(__file__).parent.parent
+    raw = yaml.safe_load((root / "config" / "provider_limits.yml").read_text())
+    raw_routes = {r["route_id"]: r for r in raw["routes"] if r.get("model") == DECISION}
+    compiled = root / "citypods" / "compute" / "llm_routes.json"
     catalog = json.loads(compiled.read_text())
     routes = {r["route_id"]: r for r in catalog["routes"] if r.get("model") == DECISION}
     assert set(routes) == {DECISION_ROUTE_ID, "gemini_decision_1_secondary"}
-    for route in routes.values():
+    for route_id, route in routes.items():
         assert route["api_shape"] == "decisions"
         assert route["request_path"] == "/v1beta/decisions"
         assert route["hard_input_ceiling"] == DECISION_HARD_INPUT_CEILING
         # One request may use the burst; calls sharing a minute are held to the compiled tpm.
         assert route["burst_tokens"] >= DECISION_HARD_INPUT_CEILING
         assert route["admits_on_estimate"] is True
-        assert route["input_context_limit"] == 262_144
+        assert route["input_context_limit"] > 0
+        assert route["input_context_limit"] == raw_routes[route_id]["input_context_limit"]
         assert route["transports"] == []  # Worker only: never a chat canary or probe
 
 
