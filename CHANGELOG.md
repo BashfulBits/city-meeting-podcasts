@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Diarization on GitHub runners.** The worker keeps its record cache on disk, reads no audio
+  ahead, returns freed memory between recordings and skips recordings over 8 hours, which stay
+  queued (GH#3894).
+
 - **Diarization worker on GitHub runners:** its default budget for audio decoded
   ahead is 2 GB (one longer recording can exceed it), and it stops with its log intact when the
   runner is nearly out of memory (GH#3894).
