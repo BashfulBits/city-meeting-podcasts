@@ -9579,8 +9579,19 @@ export class LLMSchedulerDO extends DurableObjectBase {
       const routeId = job.lease_route_id;
       this._recordRouteFailure(sql, now, routeId, failureClass, 429);
 
-      // TPM feedback must update the route even when this job has spent its retry allowance.
-      if (job.attempts > this._max429Retries() && failureClass !== "own_tpm") {
+      // Quota and rate feedback must update the route even when this job has spent its in-window
+      // retry allowance (for example after earlier 503 retries). Otherwise a daily-exhausted route
+      // or a Retry-After backoff is ignored and hammered on every claim (2027-01-01:
+      // gemini_3_8_flash_primary took 17 own_rpd 429s before 08:00 UTC on jobs with attempts>=2).
+      // payment_required stays left to completeBatch so its streak is not incremented twice.
+      const retryAllowed = job.attempts <= this._max429Retries();
+      const alwaysUpdateFeedback =
+        failureClass === "own_tpm" ||
+        failureClass === "own_rpd" ||
+        failureClass === "own_tpd" ||
+        failureClass === "own_rpm" ||
+        failureClass === "unknown_429";
+      if (!retryAllowed && !alwaysUpdateFeedback) {
         return { authorized: false, retry_not_before: null };
       }
 
@@ -9807,6 +9818,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
             buffer_seconds: newBufferSeconds, buffer_updated_at: now,
             maxBlockedUntil: retryAfterSec !== null ? now + Math.ceil(retryAfterSec * 1000) : 0,
           });
+
+          if (!retryAllowed) {
+            return { authorized: false, retry_not_before: null };
+          }
 
           const baseBackoffMs = retryAfterSec !== null
             ? retryAfterSec * 1000
