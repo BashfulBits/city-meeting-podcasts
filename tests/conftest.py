@@ -151,6 +151,14 @@ def _isolate_oversize_report(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _forget_probe_answers():
+    """Source-probe answers are remembered per process; one test must not answer for another."""
+    from citypods.http import forget_probe_answers
+
+    forget_probe_answers()
+
+
+@pytest.fixture(autouse=True)
 def _no_tokenizer_downloads(monkeypatch):
     """Token counting downloads tokenizer files; tests opt back in with their own encoder."""
     monkeypatch.setenv("CITYPODS_TOKEN_COUNT", "0")
