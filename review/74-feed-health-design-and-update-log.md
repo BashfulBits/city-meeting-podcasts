@@ -515,7 +515,8 @@ in that day's entry below.
 | 2026-12-31 | The other 126 San Antonio streams get hosted (#3886) | They were deferred by pacing, not failed. Count unhosted `hls` records with no error in that store; find `stream relay ok` in Audio runs | The count reaches 0 |
 | 2026-12-31 | Watch the relay's CPU time against the free plan's 10 ms | Worker analytics showed 13 ms median and 25 ms at p99 with nothing cut off. An `exceededResources` status means lower the batch size | A week of runs with none |
 | 2026-12-31 | A runner's refusal no longer marks a recording `missing` (#3880) | Count San Antonio records that are `missing` with `timeline-cache`: 15 before the merge. `0e78caf10aaa464f` is one | The count does not rise across two Audio runs started after 2026-12-31 19:19 UTC |
-| 2026-12-31 | San Antonio recordings already `missing` come back | A stream copy is hosted, so the maintainer's condition is met. The reset script does not clear availability verdicts; they recheck about 30 days after their last check unless that is added | They are hosted |
+| 2026-12-31 | San Antonio recordings already `missing` come back (#3904) | Their `last_check` moves in the first Audio run after #3904 merges | They are hosted |
+| 2026-12-31 | Existence checks stop spending the request allowance (#3903) | Worker requests in the first Audio runs after it merges, against recordings hosted | Requests are close to the segment batches and archive downloads |
 | 2026-12-31 | The replaced Fort Worth video is replanned (#3880) | Record `c9431d49f1b24d5a`; it next retries about 2027-01-06 | It is hosted, before an 8th `truncated` try files `deferred-audio` |
 | 2026-12-31 | New meetings marked `missing` are rechecked daily (#3881) | Dallas `e2c4d7329299c2d4`: its `last_check` should move and it should host | It is hosted |
 
@@ -594,8 +595,24 @@ before).
 **The relay works (run 53057109473).** `ACCOUNT_ID` had not been set. With it, and the 128 reset
 with `maintenance-resets.yml` (`operation=backoff`, `error=rate_limited`), two nine-hour recordings
 hosted, none failed, and 126 were deferred (`deferred_cache_stop`). The run crossed midnight UTC,
-where the pacing line restarts at zero: the existing archive relay made about 3,600 requests in 40
-minutes against an allowance of 2,500, so the stream relay shut. The dispatcher used under 100.
+where the pacing line restarts at zero, and the Worker's requests passed it, so the stream relay
+shut. The dispatcher used under 100.
+
+**Where the requests went (correction).** This entry first said the existing archive relay made
+about 3,600 requests. It downloaded one file, about 70 requests; the two hosted recordings needed
+about 340. The most likely cost was existence checks: a missing archive file answers 403, the shared
+session retried it three times, and each step that used a recording asked again. The retries are
+confirmed in the code; the split is an inference, because Cloudflare's analytics show no request
+paths. Partial stream downloads dropped by pacing may also have counted. #3903 asks once per file
+per run, without retries.
+
+**Decided 2026-12-31: keep the strict straight line** just after midnight UTC. A deferred recording
+records no failure and a later run takes it, so the cost is a delay.
+
+**Decided 2026-12-31: recheck `missing` verdicts after an audio-handling change, from revision 7.**
+A `missing` meeting kept its 30-day wait even after a fix that could host it. Rechecking every
+verdict older than the current handling would have meant about 550 at once, mostly old Granicus
+ones; from revision 7 it is about 23, the San Antonio ones among them (#3904).
 
 **Suggested follow-ons, not started** (they need the maintainer's go-ahead):
 
