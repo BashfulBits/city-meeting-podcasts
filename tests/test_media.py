@@ -4639,8 +4639,62 @@ def test_short_non_granicus_direct_copy_is_checked_against_remote_header(
 
     assert ok is kept
     assert short == ([True] if kept else [])
-    assert whole == ([True] if kept else [])
+    assert whole == []
     assert dest.exists() is kept
+
+
+def test_probe_remote_audio_secs_uses_longest_audio_track(monkeypatch):
+    """If a file has a 79s first track and a 3600s second track, report 3600s."""
+    import subprocess
+
+    import citypods.media as media
+
+    seen_cmd: list[str] = []
+
+    def _run(cmd, **_kwargs):
+        seen_cmd.extend(cmd)
+        return subprocess.CompletedProcess(cmd, 0, stdout="79.0\n3600.0\n", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", _run)
+    result = media._probe_remote_audio_secs("https://cpmedia.example/multi.mp4", "ffmpeg")
+
+    assert result == 3600.0
+    assert seen_cmd[seen_cmd.index("-select_streams") + 1] == "a"
+
+
+def test_short_multi_track_copy_is_rejected_against_longer_track(monkeypatch, tmp_path):
+    """A 79s copy of a file whose second audio track is 3600s must not be verified as short."""
+    import subprocess
+
+    import citypods.media as media
+
+    monkeypatch.setattr(
+        media, "_run_ffmpeg_guarded", lambda cmd, **_kwargs: Path(cmd[-1]).write_bytes(b"mp4")
+    )
+    monkeypatch.setattr(media, "_probe_duration_secs", lambda *_args: 79.0)
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda cmd, **_kwargs: subprocess.CompletedProcess(
+            cmd, 0, stdout="79.0\n3600.0\n", stderr=""
+        ),
+    )
+    short: list[bool] = []
+    whole: list[bool] = []
+    dest = tmp_path / "source.mka"
+
+    ok = media._download_audio(
+        "https://cpmedia.example/multi.mp4",
+        dest,
+        expected_duration=3600.0,
+        on_verified_short=lambda: short.append(True),
+        on_verified_whole=lambda: whole.append(True),
+    )
+
+    assert ok is False
+    assert short == []
+    assert whole == []
+    assert not dest.exists()
 
 
 def test_short_granicus_archive_copy_skips_direct_header_confirmation(monkeypatch, tmp_path):

@@ -1149,8 +1149,9 @@ def _download_audio(
                 ):
                     if on_verified_short is not None:
                         on_verified_short()
-                    if on_verified_whole is not None:
-                        on_verified_whole()
+                    # Do not call on_verified_whole: a header-duration match permits a small
+                    # shortfall tolerance and is not byte-completeness proof for
+                    # _guard_against_replaced_source.
                 else:
                     _log_ffmpeg_event(
                         log,
@@ -1427,11 +1428,14 @@ def _decoded_audio_secs(
 
 
 def _probe_remote_audio_secs(url: str, ffmpeg_binary: str) -> float | None:
-    """The duration the source's header gives its first audio stream, or ``None``.
+    """The longest audio-stream duration the source's header gives, or ``None``.
 
     An HLS playlist gives its streams none, so the Granicus stream copy uses the playlist total.
+    All audio streams are checked (``a``, not ``a:0``) because ``_download_audio`` omits ``-map``
+    and ffmpeg may select a later track with more channels.
     """
     ffprobe = "ffprobe".join(ffmpeg_binary.rsplit("ffmpeg", 1))
+    is_stream = _granicus_stream_url(url)
     try:
         out = subprocess.run(
             [
@@ -1444,9 +1448,9 @@ def _probe_remote_audio_secs(url: str, ffmpeg_binary: str) -> float | None:
                 "-rw_timeout",
                 str(_STALL_TIMEOUT_US),
                 "-select_streams",
-                "a:0",
+                "a:0" if is_stream else "a",
                 "-show_entries",
-                "format=duration" if _granicus_stream_url(url) else "stream=duration",
+                "format=duration" if is_stream else "stream=duration",
                 "-of",
                 "default=nw=1:nk=1",
                 url,
@@ -1456,7 +1460,8 @@ def _probe_remote_audio_secs(url: str, ffmpeg_binary: str) -> float | None:
             text=True,
             timeout=_PROBE_TIMEOUT_S,
         ).stdout.strip()
-        return float(out) if out else None
+        durations = [float(line) for line in out.splitlines() if line.strip() and line != "N/A"]
+        return max(durations) if durations else None
     except (subprocess.TimeoutExpired, subprocess.CalledProcessError, OSError, ValueError):
         return None
 
