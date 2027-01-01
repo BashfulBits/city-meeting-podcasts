@@ -169,11 +169,11 @@ async function pump(writable, first, urls, fetchImpl) {
     }
     await writable.close();
   } catch (error) {
-    // Cancel prefetched bodies so they do not hold open connection slots after an abort.
+    // Abort immediately so the client retries right away instead of waiting on a hung prefetch.
+    await writable.abort(error).catch(() => {});
+    // Cancel remaining bodies while waitUntil keeps the invocation alive.
     await current?.body?.cancel?.().catch(() => {});
     await cancelAhead(ahead);
-    // The client sees fewer frames than it asked for and fetches the batch again.
-    await writable.abort(error).catch(() => {});
   }
 }
 

@@ -159,3 +159,56 @@ test("cancels prefetched segment bodies and registers waitUntil when a later seg
   await waited[0];
   assert.deepEqual(cancelled, ["media_2.ts"]);
 });
+
+test("aborts the response before waiting for an unresolved prefetch to settle", async () => {
+  const waited = [];
+  const ctx = { waitUntil: (promise) => waited.push(promise) };
+  let releasePrefetch;
+  const cancelled = [];
+  const fetchImpl = async (url) => {
+    if (url.includes("graphql")) {
+      const account = {
+        workersInvocationsAdaptive: [{ sum: { requests: 0 } }],
+        pagesFunctionsInvocationsAdaptiveGroups: [{ sum: { requests: 0 } }],
+      };
+      return Response.json({ data: { viewer: { accounts: [account] } } });
+    }
+    const name = url.split("/").pop();
+    if (name === "media_1.ts") return new Response("", { status: 404 });
+    if (name === "media_2.ts") {
+      await new Promise((resolve) => {
+        releasePrefetch = resolve;
+      });
+    }
+    const payload = new TextEncoder().encode("abc");
+    const body = new ReadableStream({
+      start(controller) {
+        if (name === "media_0.ts") {
+          controller.enqueue(payload);
+          controller.close();
+        }
+      },
+      cancel() {
+        cancelled.push(name);
+      },
+    });
+    return new Response(body, { headers: { "content-length": String(payload.length) } });
+  };
+  resetUsageCache();
+  const response = await handleRequest(
+    new Request(`${base}/segments?from=0&count=3`, {
+      headers: { authorization: "Bearer test-secret" },
+    }),
+    ENV,
+    fetchImpl,
+    ctx,
+  );
+  assert.equal(response.status, 200);
+  // Rejects while media_2.ts is still unresolved.
+  await assert.rejects(response.arrayBuffer());
+  assert.equal(typeof releasePrefetch, "function");
+  assert.deepEqual(cancelled, []);
+  releasePrefetch();
+  await waited[0];
+  assert.deepEqual(cancelled, ["media_2.ts"]);
+});
