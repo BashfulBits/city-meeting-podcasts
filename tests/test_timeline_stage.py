@@ -1266,3 +1266,22 @@ class TestSourceChanged:
 
         assert ep.materialize_error == "source-changed"
         assert ep.timeline is not None
+
+
+def test_a_missing_meeting_is_rechecked_once_after_handling_changes(tmp_path):
+    from citypods.availability import MediaAvailability
+
+    now = datetime.now(UTC).isoformat()
+    ep = _ep()
+    ep.materialize_attempts = 2
+    ep.materialize_last_attempt = now
+    ep.materialize_error = "timeline-cache"
+    ep.materialize_error_revision = "9"
+    ep.media_availability = MediaAvailability(state="missing", last_check=now)
+    planner = _CountingPlanner()
+    stage = TimelineStage(planners=[planner])
+
+    stage.process(FakeProvider(), _city(), [ep], _ctx(tmp_path))
+    stage.process(FakeProvider(), _city(), [ep], _ctx(tmp_path))
+
+    assert planner.calls == 1

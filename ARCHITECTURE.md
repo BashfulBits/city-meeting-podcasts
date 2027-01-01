@@ -2508,7 +2508,9 @@ Hard-won facts that bite anyone adding/debugging providers:
 - **A stored failure is retried once after audio handling changes.** Each failure records
   `records.AUDIO_HANDLING_REVISION`. One stored under an older revision ignores its backoff for one
   attempt, so a shipped fix does not wait up to 30 days. Bump it with any change that could let a
-  failing recording succeed.
+  failing recording succeed. A `missing` or `invalid` verdict whose stored failure is older (back
+  to revision 7, `records.VERDICT_RECHECK_MIN_REVISION`) is also rechecked at once, and a recheck
+  that finds it still absent restamps the failure so it is not repeated.
 - **A failure only the planner can clear re-runs the planner.** `stages._is_timeline_failure` covers
   source-cache/decode failures and multi-part Swagit meetings (`deferred`, `concat-*`), so a
   timeline completion marker cannot strand them (#2781). A failed ffmpeg run is stored as
