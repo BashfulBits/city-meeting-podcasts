@@ -2424,6 +2424,15 @@ def test_tpu_quarantined_items_do_not_hold_back_later_tiers(tmp_path, monkeypatc
     assert summary.claimed == 2
 
 
+def test_tpu_takes_archive_episodes_outside_the_duration_preference(tmp_path, monkeypatch):
+    worker, ran = _tiered_worker(tmp_path, monkeypatch, backend="gcp-tpu")
+    worker.config = replace(worker.config, prefer_min_duration_hours=4.0)
+
+    worker.run()
+
+    assert ran == ["new", "archive", "comparison"]
+
+
 def test_other_backends_still_stop_at_the_feed_window(tmp_path, monkeypatch):
     worker, ran = _tiered_worker(tmp_path, monkeypatch, backend="modal")
 

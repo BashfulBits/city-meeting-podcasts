@@ -1587,10 +1587,7 @@ class ExternalTranscribeWorker:
         return [
             wi
             for wi in self._manifest()
-            if wi.work_class == work_class
-            and wi.state == "queued"
-            and wi.priority_bucket == bucket
-            and self._preferred_duration(wi)
+            if wi.work_class == work_class and wi.state == "queued" and wi.priority_bucket == bucket
         ]
 
     def _takes_archive(self) -> bool:
@@ -1612,18 +1609,29 @@ class ExternalTranscribeWorker:
         ]
 
     def _base_candidates(self) -> list[WorkItem]:
-        candidates = self._queued_candidates(self.config.work_class, BUCKET_FEED_VISIBLE)
+        candidates = [
+            wi
+            for wi in self._queued_candidates(self.config.work_class, BUCKET_FEED_VISIBLE)
+            if self._preferred_duration(wi)
+        ]
         if self._takes_archive():
             return self._claimable(candidates)
         # Provider alignment is the fast coverage path.  A comparison ASR rendition is admitted
         # only after this worker sees no ordinary ASR work, so it cannot consume the limited
         # GitHub-runner budget while fresh-ASR-only episodes are still waiting.
         if self.config.work_class == "transcript-asr" and not candidates:
-            candidates = self._queued_candidates("transcript-asr-comparison", BUCKET_FEED_VISIBLE)
+            candidates = [
+                wi
+                for wi in self._queued_candidates("transcript-asr-comparison", BUCKET_FEED_VISIBLE)
+                if self._preferred_duration(wi)
+            ]
         return candidates
 
     def _archive_candidates(self) -> list[WorkItem]:
-        """``gcp-tpu`` only: hosted episodes older than the feed window, after the feed's own."""
+        """``gcp-tpu`` only: hosted episodes older than the feed window, after the feed's own.
+
+        Any length: no later pass would pick up an archive episode outside the duration preference.
+        """
         if not self._takes_archive():
             return []
         return self._claimable(
