@@ -15,6 +15,14 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Worker (`authorizeRetry`).** Apply route-level `own_rpd`, `own_tpd`, `own_tpm`, `own_rpm`, and
+  `unknown_429` quota/backoff feedback even when a job has already spent `MAX_429_RETRIES` (for
+  example after earlier 503 retries). Previously any job with `attempts >= 2` exited early before
+  blocking the route, leaving `gemini_3_8_flash_primary` to take 17 `own_rpd` 429s before 08:00
+  UTC on 2027-01-01 and skipping `Retry-After` backoff on `orcarouter_zai_glm_5_3_flash_free`
+  (`attempts >= 2`). `payment_required` remains owned by `completeBatch` so its streak is not
+  incremented twice.
+
 - **Short non-Granicus direct recordings are checked against their own header.** When a direct
   MP4 copy is under half the declared meeting length (for example, a 3-second publisher stub),
   the source cache now checks the remote audio stream header instead of rejecting it blindly as
