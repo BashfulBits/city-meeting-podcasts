@@ -1168,13 +1168,13 @@ routes:
     # held 1.53M slot-seconds at 720 s. No per-route latency table yet: tune from bundle_completed.
     response_timeout_seconds: 720  # 420 cut live replies (review/75 §5)
     # Kilo lists 1,000,000; the sibling legs measured 249,027 input tokens, so stay at their window.
-    input_context_limit: 262144
+    input_context_limit: 723536
     output_context_limit: 131072
     account_id: primary
     concurrency: 1
     rpm: 20
     rpd: 200
-    hard_input_ceiling: 249027
+    hard_input_ceiling: 723022
     # Nemotron 3.5 Super VL vs chars/4: p95 2.08 on tag packets (Worker calibration, 128 samples,
     # 2026-12-09). The Worker's measured per-family ratio overrides this once it has samples.
     input_token_ratio: 2.1
@@ -1216,7 +1216,7 @@ routes:
     structured_output_method: json_object
     structured_output_verified_on: "2026-12-26"
     input_context_limit: 1048576
-    output_context_limit: 20000
+    output_context_limit: 101250
     # Provider prompt tokens were 1.612 to 2.230 times the internal estimate on 12 locator calls.
     input_token_ratio: 2.23
     response_timeout_seconds: 720
@@ -1271,10 +1271,10 @@ routes:
     # review/58 B2 (2026-11-11): initial value for Nemotron 3.5 Super; 2,122 timeouts in 7 days
     # held 1.53M slot-seconds at 720 s. No per-route latency table yet: tune from bundle_completed.
     response_timeout_seconds: 720  # 420 cut live replies (review/75 §5)
-    input_context_limit: 262144
+    input_context_limit: 723302
     output_context_limit: 262144
     account_id: primary
-    hard_input_ceiling: 249027
+    hard_input_ceiling: 723022
     # Nemotron 3.5 Super VL vs chars/4: p95 2.08 on tag packets (Worker calibration, 128 samples,
     # 2026-12-09). The Worker's measured per-family ratio overrides this once it has samples.
     input_token_ratio: 2.1
@@ -1412,7 +1412,7 @@ routes:
     # a streamed reply ran 437.9 s through AI Gateway to all 65,536 tokens.
     stream_response: true
     response_timeout_seconds: 720  # 420 cut live replies (review/75 §5)
-    input_context_limit: 262144
+    input_context_limit: 996177
     output_context_limit: 262144
     account_id: primary
     rpm: 4
@@ -1435,7 +1435,7 @@ routes:
     output_per_token: 0.0
     observed_on: "2026-10-17"
     observed_burst: 5
-    hard_input_ceiling: 249027
+    hard_input_ceiling: 995679
     # Nemotron 3.5 Super VL vs chars/4: p95 2.08 on tag packets (Worker calibration, 128 samples,
     # 2026-12-09). The Worker's measured per-family ratio overrides this once it has samples.
     input_token_ratio: 2.1
@@ -1594,7 +1594,7 @@ routes:
   # only the scheduling reservation. Worker-only: the Python catalog gives it no direct transport.
 
   - route_id: beatapi_secondary_glm_5_3_flash_free
-    hard_input_ceiling: 111616
+    hard_input_ceiling: 1002377
     model: beatapi/glm-5.3-flash
     model_key: zai/glm-5.3-flash
     provider: beatapi_secondary
@@ -1605,7 +1605,7 @@ routes:
     stream_response: true
     # Pools by model_key; BeatAPI's /models lists no context sizes, so these are the conservative
     # values every BeatAPI route here uses until a measurement replaces them.
-    input_context_limit: 128000
+    input_context_limit: 1002665
     output_context_limit: 65536
     account_id: primary
     rpm: 10
@@ -1655,7 +1655,7 @@ routes:
     upstream_429_default: own_rpm
     retry_after_trustworthy: true
   - route_id: beatapi_glm_5_3_flash_free
-    hard_input_ceiling: 111616
+    hard_input_ceiling: 1002377
     model: beatapi/glm-5.3-flash
     model_key: zai/glm-5.3-flash
     provider: beatapi
@@ -1666,7 +1666,7 @@ routes:
     stream_response: true
     # Pools by model_key; BeatAPI's /models lists no context sizes, so these are the conservative
     # values every BeatAPI route here uses until a measurement replaces them.
-    input_context_limit: 128000
+    input_context_limit: 1002665
     output_context_limit: 65536
     account_id: primary
     rpm: 10
@@ -1790,11 +1790,12 @@ routes:
   # limit is the conservative BeatAPI default. The catalog's re-measurement offers to
   # raise it when a probe has been served more than it holds (review/54 §8.14.B).
   - route_id: beatapi_hy4_1_flash_free
+    hard_input_ceiling: 725911
     model: hy4.1-flash
     provider: beatapi
     upstream_model: hy4.1-flash-free
     account_id: primary
-    input_context_limit: 128000
+    input_context_limit: 726515
     # Verified 2026-12-28: all 5 long-agenda failures at 16,384 passed at 32,768 (thinking alone
     # hit 16,561-24,033 tokens; total hit 30,354 on fddc80c2f5479eb8). Set to 65,536 (matching
     # MAX_ROUTE_OUTPUT_TOKENS) for headroom on longer meetings.
@@ -1810,11 +1811,12 @@ routes:
     tier: backup
   # Second account, same limits as the route above.
   - route_id: beatapi_secondary_hy4_1_flash_free
+    hard_input_ceiling: 725911
     model: hy4.1-flash
     provider: beatapi_secondary
     upstream_model: hy4.1-flash-free
     account_id: primary
-    input_context_limit: 128000
+    input_context_limit: 726515
     # Same limits as beatapi_hy4_1_flash_free above (reasoning tokens share output budget).
     output_context_limit: 65536
     structured_output_method: json_object
@@ -1905,8 +1907,8 @@ routes:
     provider: nvidia
     upstream_model: z-ai/glm-5.3-flash
     account_id: primary
-    input_context_limit: 501688
-    hard_input_ceiling: 501462
+    input_context_limit: 1004739
+    hard_input_ceiling: 1004422
     structured_output_method: json_schema
     structured_output_verified_on: '2026-11-23'
     rpm: 1
@@ -1979,7 +1981,7 @@ routes:
     upstream_model: gemini-flash-lite-latest
     account_id: project_primary
     input_context_limit: 1048576
-    hard_input_ceiling: 127473
+    hard_input_ceiling: 338604
     structured_output_method: json_schema
     structured_output_verified_on: '2026-11-28'
     rpm: 1
@@ -2002,13 +2004,14 @@ routes:
       high:
         reasoning_effort: "high"
   - route_id: gemini_gemini_4_hydrogen
+    burst_tokens: 338439
     quota_accounting: rolling
     model: gemini/gemini-4-hydrogen
     provider: gemini
     upstream_model: gemini-4-hydrogen
     account_id: project_primary
     input_context_limit: 1048576
-    hard_input_ceiling: 218875
+    hard_input_ceiling: 338439
     structured_output_method: json_schema
     structured_output_verified_on: '2026-11-29'
     rpm: 5
@@ -2037,13 +2040,14 @@ routes:
   # Gemini 4 Hydrogen fallback on the second Gemini key (owner limits 2026-12-21: 20 RPD,
   # 250k TPM, 5 RPM per key).
   - route_id: gemini_gemini_4_hydrogen_secondary
+    burst_tokens: 338439
     quota_accounting: rolling
     model: gemini/gemini-4-hydrogen
     provider: gemini
     upstream_model: gemini-4-hydrogen
     account_id: project_secondary
     input_context_limit: 1048576
-    hard_input_ceiling: 218875
+    hard_input_ceiling: 338439
     structured_output_method: json_schema
     structured_output_verified_on: '2026-11-29'
     rpm: 5
