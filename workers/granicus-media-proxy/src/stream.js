@@ -136,6 +136,12 @@ async function segment(url, fetchImpl) {
   return { length, body: response.body };
 }
 
+function cancelAhead(ahead) {
+  return Promise.allSettled(
+    ahead.map((pending) => pending.then((seg) => seg.body?.cancel?.()).catch(() => {})),
+  );
+}
+
 async function pump(writable, first, urls, fetchImpl) {
   // A few segments are requested ahead, so their round trips overlap the current one's transfer.
   // The free plan lets six requests wait for headers at once.
@@ -148,8 +154,8 @@ async function pump(writable, first, urls, fetchImpl) {
       ahead.push(pending);
     }
   };
+  let current = first;
   try {
-    let current = first;
     while (current) {
       fill();
       const header = new Uint8Array(4);
@@ -158,16 +164,20 @@ async function pump(writable, first, urls, fetchImpl) {
       await writer.write(header);
       writer.releaseLock();
       await current.body.pipeTo(writable, { preventClose: true });
+      current = null;
       current = await ahead.shift();
     }
     await writable.close();
   } catch (error) {
-    // The client sees fewer frames than it asked for and fetches the batch again.
+    // Abort immediately so the client retries right away instead of waiting on a hung prefetch.
     await writable.abort(error).catch(() => {});
+    // Cancel remaining bodies while waitUntil keeps the invocation alive.
+    await current?.body?.cancel?.().catch(() => {});
+    await cancelAhead(ahead);
   }
 }
 
-export async function handleStream(route, env, fetchImpl = fetch, now = Date.now()) {
+export async function handleStream(route, env, fetchImpl = fetch, now = Date.now(), ctx = null) {
   const refused = await paced(env, fetchImpl, now);
   if (refused) return refused;
   try {
@@ -189,7 +199,8 @@ export async function handleStream(route, env, fetchImpl = fetch, now = Date.now
     // Workers' identity stream moves bytes without running JavaScript per chunk (10 ms CPU limit).
     const Identity = globalThis.IdentityTransformStream || TransformStream;
     const { readable, writable } = new Identity();
-    pump(writable, first, urls.slice(1), fetchImpl);
+    const done = pump(writable, first, urls.slice(1), fetchImpl);
+    ctx?.waitUntil?.(done);
     return new Response(readable, {
       headers: { "cache-control": "no-store", "content-type": "application/octet-stream" },
     });
