@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Smaller stream relay batches.** The relay asks for 15 segments per Worker request instead of
+  30, because calls of 30 ran over the free plan's 10 ms CPU limit and were cut off.
+
 - **Diarization no longer needs the Google TPU.** A portable ONNX engine
   (`citypods/diarize_onnx.py`) writes the same private artifact, voiceprints and clustering tree as
   the TPU worker, and the new `ASR: diarize` workflow runs it on GitHub runners under the same
