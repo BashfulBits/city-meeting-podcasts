@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pickle
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -308,6 +309,9 @@ def test_spooled_records_live_on_disk_and_read_back(tmp_path, monkeypatch):
     held = tpu_records.PackedRecords(packed[SOURCE])
 
     assert held.get("a") == {"v": "a"} and "a" in held and len(held) == 1
+    assert dict(pickle.loads(pickle.dumps(packed[SOURCE]))) == {"a": b'{"v":"a"}'}
+    with pytest.raises(KeyError):
+        del packed[SOURCE]["missing"]
     assert held.get("b") is None and "b" not in held
     held["b"] = {"v": "new"}
     assert held["b"] == {"v": "new"} and len(held) == 2

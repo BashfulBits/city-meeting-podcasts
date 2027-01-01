@@ -64,6 +64,7 @@ class SpooledRecords(MutableMapping[str, bytes]):
     def __init__(self, directory: Path):
         self._directory = directory
         directory.mkdir(parents=True, exist_ok=True)
+        self._uids: dict[str, None] = {}  # file names are hashes, so the keys are kept here
 
     def _path(self, uid: str) -> Path:
         # A uid is provider text, so it never becomes part of a path itself.
@@ -77,15 +78,17 @@ class SpooledRecords(MutableMapping[str, bytes]):
 
     def __setitem__(self, uid: str, packed: bytes) -> None:
         self._path(uid).write_bytes(packed)
+        self._uids[uid] = None
 
     def __delitem__(self, uid: str) -> None:
+        del self._uids[uid]  # KeyError for one it does not hold
         self._path(uid).unlink()
 
     def __iter__(self) -> Iterator[str]:
-        return (path.name for path in self._directory.iterdir())
+        return iter(self._uids)
 
     def __len__(self) -> int:
-        return sum(1 for _ in self._directory.iterdir())
+        return len(self._uids)
 
 
 def _hold(packed: dict[str, bytes], spool: Path | None, source_key: str) -> MutableMapping:
