@@ -3012,7 +3012,7 @@
     },
     "nvidia_z_ai_glm_5_3_flash": {
       "route_id": "nvidia_z_ai_glm_5_3_flash",
-      "stream_response": null,
+      "stream_response": true,
       "ai_gateway_max_attempts": null,
       "model": "zai/glm-5.3-flash",
       "provider": "nvidia",

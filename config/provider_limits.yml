@@ -1920,6 +1920,12 @@ routes:
         reasoning_effort: "low"
       high:
         reasoning_effort: "high"
+    # review/75 §3, streamed 2027-01-01: non-streaming cuts off at ~302 s with HTTP 504 (gateway
+    # logs since 2026-12-28: 96/96 200s < 300 s, max 299.5 s; 25/25 504s at 302.1-302.9 s;
+    # direct non-streaming 16k probe returned 504 at 302.35 s). Streamed proof through AI Gateway
+    # ran 364.48 s (16k, 1.92 MB) and 456.53 s (32k, 2.80 MB), plus a 5-item json_schema stop
+    # reply (20.15 s), all parsed identically by parseChatStreamTail and assemble_chat_stream.
+    stream_response: true
     response_timeout_seconds: 720
     output_context_limit: 4096
   # Added on the stored test result from 2026-11-18: today's re-check was rate-limited (HTTP 429
