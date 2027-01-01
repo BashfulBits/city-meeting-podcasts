@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Diarization worker on GitHub runners:** its default budget for audio decoded
+  ahead is 2 GB (one longer recording can exceed it), and it stops with its log intact when the
+  runner is nearly out of memory (GH#3894).
+- **Work queue memory:** the queue is built from one source's records at a time, with the same
+  result, so it no longer needs more memory than a GitHub runner has (GH#3894).
+
 - **Smaller stream relay batches.** The relay asks for 15 segments per Worker request instead of
   30, because calls of 30 ran over the free plan's 10 ms CPU limit and were cut off.
 
