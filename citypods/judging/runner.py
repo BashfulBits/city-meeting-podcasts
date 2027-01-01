@@ -931,25 +931,36 @@ def _count_superseded_outstanding(
     stats: JudgingStats,
     outputs: dict[str, Any],
 ) -> None:
-    """Count packets still waiting at the Worker for subjects that are no longer current.
+    """Count queued packets for superseded subjects, and drop their settled pending markers.
 
     A candidate whose evidence changes gets a new subject id, so its old subject's pending markers
-    are never visited by the loop above while the packet they name is still queued. They stay in
-    the episode's ``judging`` block, so they are read from there and added to the outstanding
-    count: otherwise repeated candidate changes could admit packets past the outstanding limit."""
+    are never visited by ``_collect``. While the packet is still queued (or unreadable), the marker
+    stays and counts toward the outstanding limit; once the packet has settled (``JobResult`` or
+    missing record), the marker is dropped so it stops bloating ``episodes.json``."""
     current = {subject.subject_id for subject in subjects}
-    stores = {id(subject.store): subject.store for subject in subjects}
-    for store in stores.values():
+    stores: dict[int, tuple[dict[str, Any], str]] = {}
+    for subject in subjects:
+        stores.setdefault(id(subject.store), (subject.store, subject.episode_uid))
+    for store, uid in stores.values():
         for subject_id, entry in (store.get("subjects") or {}).items():
             if subject_id in current or is_probe_subject(subject_id) or not isinstance(entry, dict):
                 continue
-            for marker in entry.get("pending") or []:
-                recipe = str((marker or {}).get("recipe_hash") or "")
+            markers = entry.get("pending")
+            if not markers:
+                continue
+            remaining = []
+            dropped = False
+            for marker in markers:
+                recipe = (
+                    str((marker or {}).get("recipe_hash") or "") if isinstance(marker, dict) else ""
+                )
                 if not recipe:
+                    remaining.append(marker)
                     continue
                 if recipe not in outputs:
                     outputs[recipe] = _look_up(ctx, recipe, stats)
                 if _retired_role(marker, ctx):
+                    remaining.append(marker)
                     continue  # never answered; holds no room for the current judges
                 if outputs[recipe] is _UNREADABLE or isinstance(outputs[recipe], JobHandle):
                     purpose = str(marker.get("purpose") or "")
@@ -959,6 +970,17 @@ def _count_superseded_outstanding(
                             str(marker.get("judge_model") or ""), set()
                         ).add(recipe)
                     stats.counts["superseded_pending"] += 1
+                    remaining.append(marker)
+                else:
+                    stats.counts["superseded_dropped"] += 1
+                    dropped = True
+            if dropped:
+                if remaining:
+                    entry["pending"] = remaining
+                else:
+                    entry.pop("pending", None)
+                if uid:
+                    stats.episodes_with_work.add(uid)
 
 
 def _apply_backpressure(ctx: JudgingContext, stats: JudgingStats) -> None:

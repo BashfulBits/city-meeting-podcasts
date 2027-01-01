@@ -1984,11 +1984,79 @@ def test_packets_waiting_for_superseded_subjects_still_count_as_outstanding():
     assert held.counts["packets:anchor"] == 0
     # Gemma 31B and Nemotron are at their limit with the superseded packets; Gemma 26B is not.
     assert held.counts["packets:sibling"] == 1
-    # Once the Worker answers, the old packets stop counting.
+    # Once the Worker answers, the old packets stop counting and their settled markers are dropped.
     dispatch.answer()
     freed = runner.run([ep], _ctx(dispatch, max_outstanding=limits))
     assert freed.counts["outstanding:judge:anchor"] == 0
+    assert freed.counts["superseded_dropped"] >= 1
     assert freed.counts["packets:anchor"] == 1
+    old_entries = [e for k, e in store["subjects"].items() if k.startswith("old-")]
+    assert old_entries
+    assert all("pending" not in e for e in old_entries)
+
+
+def test_superseded_pending_markers_keep_unreadable_and_retired_and_drop_missing():
+    from citypods.storage.base import StorageReadUnavailable
+
+    ep = _episode(uid="ep-sup")
+    anchor_model = LANES["judge:anchor"].primary_model
+    store = _subjects(ep)[0].store
+    store["subjects"] = {
+        "old-missing": {
+            "task": "tag",
+            "pending": [
+                {
+                    "recipe_hash": "r-missing",
+                    "purpose": "judge:anchor",
+                    "judge_role": "anchor",
+                    "judge_model": anchor_model,
+                }
+            ],
+        },
+        "old-unreadable": {
+            "task": "tag",
+            "pending": [
+                {
+                    "recipe_hash": "r-unreadable",
+                    "purpose": "judge:anchor",
+                    "judge_role": "anchor",
+                    "judge_model": anchor_model,
+                }
+            ],
+        },
+        "old-retired": {
+            "task": "tag",
+            "pending": [
+                {
+                    "recipe_hash": "r-retired",
+                    "purpose": "judge:anchor",
+                    "judge_role": "anchor",
+                    "judge_model": "retired/anchor-model",
+                }
+            ],
+        },
+        "old-empty": {
+            "task": "tag",
+            "pending": [{"recipe_hash": "", "purpose": "judge:anchor"}],
+        },
+    }
+
+    def look_up(recipe):
+        if recipe == "r-unreadable":
+            raise StorageReadUnavailable("r-unreadable", RuntimeError("transient"))
+        return None
+
+    dispatch = FakeDispatch()
+    ctx = _ctx(dispatch)
+    ctx.look_up = look_up
+    result = runner.run([ep], ctx)
+    assert result.counts["superseded_dropped"] == 1
+    assert result.counts["superseded_pending"] == 1
+    assert "ep-sup" in result.episodes_with_work
+    assert "pending" not in store["subjects"]["old-missing"]
+    assert len(store["subjects"]["old-unreadable"]["pending"]) == 1
+    assert len(store["subjects"]["old-retired"]["pending"]) == 1
+    assert len(store["subjects"]["old-empty"]["pending"]) == 1
 
 
 # ---- review/53 PR5: adjudication, quote check, calibration sample, stability -----------------
