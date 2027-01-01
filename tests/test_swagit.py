@@ -445,6 +445,7 @@ def test_resolve_missing_migrated_object_uses_granicus_archive(monkeypatch, key,
 
     monkeypatch.setattr("citypods.providers.swagit.make_session", lambda: _Keyed(b""))
     monkeypatch.setattr("citypods.providers.swagit.validate_source_url", lambda *a, **kw: None)
+    monkeypatch.setattr("citypods.http.make_session", lambda **_kw: _Keyed(b""))
     ep = parse_list(SAMPLE, ORIGIN)[0]
     url = SwagitProvider().resolve_media_url(ep, {"list_url": f"{ORIGIN}/x"})
 
@@ -490,10 +491,13 @@ def test_resolve_falls_back_to_the_player_stream(
         def close(self):
             pass
 
+    asked = []
+
     class _Keyed(_RouteSession):
         def get(self, url, timeout=None, allow_redirects=True, headers=None, stream=False):
             if url.endswith("/download"):
                 return _Resp(302, presigned)
+            asked.append(url)
             if url == presigned:
                 return _Object(404)
             if url.startswith("https://archive-video.granicus.com/"):
@@ -504,8 +508,13 @@ def test_resolve_falls_back_to_the_player_stream(
     monkeypatch.delenv("GRANICUS_PROXY_BASE_URL", raising=False)
     monkeypatch.setattr("citypods.providers.swagit.make_session", lambda: _Keyed(b""))
     monkeypatch.setattr("citypods.providers.swagit.validate_source_url", lambda *a, **kw: None)
+    monkeypatch.setattr("citypods.http.make_session", lambda **_kw: _Keyed(b""))
     ep = parse_list(SAMPLE, ORIGIN)[0]
     url = SwagitProvider().resolve_media_url(ep, {"list_url": f"{ORIGIN}/x"})
+    first = len(asked)
+    assert SwagitProvider().resolve_media_url(ep, {"list_url": f"{ORIGIN}/x"}) == url
+    if archive_status != 429:  # a definite archive answer is not asked for again
+        assert not [u for u in asked[first:] if u.startswith("https://archive-video.")]
 
     urls = {
         "archive": f"https://archive-video.granicus.com/sanantonio/{MIGRATED}",

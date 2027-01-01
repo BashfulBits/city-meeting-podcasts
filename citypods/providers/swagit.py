@@ -494,8 +494,8 @@ class SwagitProvider:
                     # either way fails as a retryable error, never as a removed recording.
                     if (
                         stream
-                        and probe_source_media(archive, session=session) != "ok"
-                        and probe_source_media(stream, session=session) != "gone"
+                        and probe_source_media(archive) != "ok"
+                        and probe_source_media(stream) != "gone"
                     ):
                         validate_source_url(stream, resolve=True)
                         return stream

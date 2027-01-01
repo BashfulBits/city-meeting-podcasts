@@ -712,6 +712,15 @@ def _archive_worker(url: str) -> tuple[str, dict[str, str]] | None:
     return proxy_url, fallback.headers()
 
 
+# "ok" and "gone" answers this process already has. One recording's source is asked about by the
+# resolver, the planner and the audio step, and each question can cost a Worker request.
+_PROBE_ANSWERS: dict[str, Literal["ok", "gone"]] = {}
+
+
+def forget_probe_answers() -> None:
+    _PROBE_ANSWERS.clear()
+
+
 def probe_source_media(
     url: str,
     *,
@@ -732,6 +741,10 @@ def probe_source_media(
 
     An archive URL that names no file (``/<tenant>/``) is ``gone`` without a request: Granicus's
     ``DownloadFile.php`` redirects there for a clip it holds no file for.
+
+    A caller that passes no ``session`` asks without retries, because a 403 is the usual answer for
+    a missing file and the shared retry policy would ask four times. Its ``ok`` and ``gone``
+    answers are remembered until the process exits; ``unknown`` is asked again.
     """
     parts = urlsplit(url)
     archive = parts.hostname == _ARCHIVE_HOST
@@ -739,7 +752,9 @@ def probe_source_media(
         if log is not None:
             log("source media probe verdict=gone: the archive URL names no file")
         return "gone"
-    sess = session or make_session()
+    if session is None and url in _PROBE_ANSWERS:
+        return _PROBE_ANSWERS[url]
+    sess = session or make_session(retries=False)
     verdict, status = _probe_once(sess, url, archive=archive)
     relayed: int | None = None
     if archive and verdict == "unknown" and status == 403:
@@ -751,6 +766,8 @@ def probe_source_media(
                 verdict = "unknown"
     if log is not None:
         log(f"source media probe verdict={verdict} direct={status} worker={relayed}")
+    if session is None and verdict != "unknown":
+        _PROBE_ANSWERS[url] = verdict
     return verdict
 
 

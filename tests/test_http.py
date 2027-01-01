@@ -1137,6 +1137,23 @@ def test_other_hosts_are_never_relayed(monkeypatch):
     assert session.get.call_count == 1
 
 
+@pytest.mark.parametrize(("status", "requests_made"), [(206, 1), (404, 1), (502, 2)])
+def test_a_definite_answer_is_asked_for_once_without_retries(monkeypatch, status, requests_made):
+    session = MagicMock()
+    session.get.side_effect = lambda *_a, **_k: _answer(status)
+    made = []
+
+    def factory(**kwargs):
+        made.append(kwargs)
+        return session
+
+    monkeypatch.setattr("citypods.http.make_session", factory)
+
+    assert probe_source_media(_ARCHIVE_URL) == probe_source_media(_ARCHIVE_URL)
+    assert session.get.call_count == requests_made
+    assert made == [{"retries": False}] * requests_made
+
+
 def test_an_archive_url_that_names_no_file_is_gone_without_a_request():
     session = MagicMock()
     url = "https://archive-video.granicus.com/fortworthgov/"
