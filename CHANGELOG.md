@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Skip historical `run_events` restores on scoped enrich runs.** Added `exclude_prefixes` to
+  `pull_state` (mirroring `push_state`) and passed `exclude_prefixes=("run_events/",)` from scoped
+  `enrich` runs. Enrich lanes only append a new unique event file via `only_paths` and never read
+  past events, which make up ~98% of the state snapshot's file count (~10,000 objects, ~4.5 minutes
+  of restore per model-lane run). No pipeline-version bump or backfill.
+
 - **Player streams are always fetched through the relay.** A runner the stream host answered read
   the stream directly, which lost segments, took up to 80 minutes per recording and blocked relayed
   downloads. The direct read now happens only where no relay is configured.
