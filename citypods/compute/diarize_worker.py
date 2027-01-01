@@ -136,11 +136,21 @@ class OnnxEngine:
         diarizer = self._load(model, embedding_model)
         audio = prepared if prepared is not None else self.prepare(audio_path)
         out = diarizer.diarize(audio)
+        stats = {**out.stats, "audio_s": len(audio) / 16000, "peak_rss_gb": _peak_rss_gb()}
         print(
-            "[diarize-onnx] " + " ".join(f"{k}={v:.1f}" for k, v in out.stats.items()),
+            "[diarize-onnx] " + " ".join(f"{k}={v:.1f}" for k, v in stats.items()),
             flush=True,
         )
         return EngineResult(turns=out.turns, sidecar=out.sidecar.to_bytes())
+
+
+def _peak_rss_gb() -> float:
+    """This process's peak memory so far; it sizes the runner the engine needs."""
+    import resource
+    import sys
+
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return peak * (1 if sys.platform == "darwin" else 1024) / 1e9
 
 
 def engine_from_env() -> DiarizeEngine:
