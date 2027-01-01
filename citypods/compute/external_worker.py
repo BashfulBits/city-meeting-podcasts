@@ -86,6 +86,7 @@ from citypods.models import City, Episode
 from citypods.ops import work_leases
 from citypods.ops.workqueue import (
     BUCKET_FEED_VISIBLE,
+    BUCKET_RECENT_ARCHIVE,
     WorkItem,
     rebuild_manifest_from_state,
 )
@@ -953,16 +954,18 @@ class ExternalTranscribeWorker:
                 budget_policy=policy,
                 budget_cycle=budget_cycle,
             )
-            # Older transcripts are replaced only when nothing untranscribed is left for this
-            # worker: the pass above offered every candidate and none was declined for budget.
-            # Then, in order and only while each earlier pass ran out of work: untranscribed
-            # episodes outside the preferred duration, and older-version transcripts.
+            # The later passes run only while each earlier one ran out of work: the pass above
+            # offered every candidate and none was declined for budget. In order: untranscribed
+            # episodes outside the preferred duration, then (gcp-tpu only) archive episodes and
+            # comparisons, then older-version transcripts.
             drained = not candidates or (
                 claim_summary.exhausted and claim_summary.budget_declined == 0
             )
             allowance = effective_claims
             for name, later in (
                 ("other-duration", self._other_duration_candidates),
+                ("archive", self._archive_candidates),
+                ("comparison", self._comparison_candidates),
                 ("refresh", self._refresh_candidates),
             ):
                 if not (drained and self._is_preferred_day()):
@@ -1580,29 +1583,68 @@ class ExternalTranscribeWorker:
         stale.sort(key=lambda wi: -(wi.published.timestamp()) if wi.published else 0)
         return stale
 
+    def _queued_candidates(self, work_class: str, bucket: str) -> list[WorkItem]:
+        return [
+            wi
+            for wi in self._manifest()
+            if wi.work_class == work_class and wi.state == "queued" and wi.priority_bucket == bucket
+        ]
+
+    def _takes_archive(self) -> bool:
+        """Only the ``gcp-tpu`` campaign has the capacity to work past the published window."""
+        return self.config.backend == "gcp-tpu"
+
+    def _claimable(self, items: list[WorkItem]) -> list[WorkItem]:
+        """Drop items whose record already refuses a claim (quarantine, backoff, silent audio).
+
+        ``gcp-tpu`` moves to its next tier only when one is used up, and it ends a VM as failed
+        when its claims complete nothing, so refusals that cannot clear must not be candidates.
+        """
+        return [
+            wi
+            for wi in items
+            if self._admit_claim(
+                wi, metadata=self._telemetry_metadata(wi), estimated_runtime_seconds=0.0
+            )[0]
+        ]
+
     def _base_candidates(self) -> list[WorkItem]:
-        manifest = self._manifest()
         candidates = [
             wi
-            for wi in manifest
-            if wi.work_class == self.config.work_class
-            and wi.state == "queued"
-            and wi.priority_bucket == BUCKET_FEED_VISIBLE
-            and self._preferred_duration(wi)
+            for wi in self._queued_candidates(self.config.work_class, BUCKET_FEED_VISIBLE)
+            if self._preferred_duration(wi)
         ]
+        if self._takes_archive():
+            return self._claimable(candidates)
         # Provider alignment is the fast coverage path.  A comparison ASR rendition is admitted
         # only after this worker sees no ordinary ASR work, so it cannot consume the limited
         # GitHub-runner budget while fresh-ASR-only episodes are still waiting.
         if self.config.work_class == "transcript-asr" and not candidates:
             candidates = [
                 wi
-                for wi in manifest
-                if wi.work_class == "transcript-asr-comparison"
-                and wi.state == "queued"
-                and wi.priority_bucket == BUCKET_FEED_VISIBLE
-                and self._preferred_duration(wi)
+                for wi in self._queued_candidates("transcript-asr-comparison", BUCKET_FEED_VISIBLE)
+                if self._preferred_duration(wi)
             ]
         return candidates
+
+    def _archive_candidates(self) -> list[WorkItem]:
+        """``gcp-tpu`` only: hosted episodes older than the feed window, after the feed's own.
+
+        Any length: no later pass would pick up an archive episode outside the duration preference.
+        """
+        if not self._takes_archive():
+            return []
+        return self._claimable(
+            self._queued_candidates(self.config.work_class, BUCKET_RECENT_ARCHIVE)
+        )
+
+    def _comparison_candidates(self) -> list[WorkItem]:
+        """``gcp-tpu`` only: comparisons come after all untranscribed episodes, archive included."""
+        if not (self._takes_archive() and self.config.work_class == "transcript-asr"):
+            return []
+        return self._claimable(
+            self._queued_candidates("transcript-asr-comparison", BUCKET_FEED_VISIBLE)
+        )
 
     def _without_suppressed(self, candidates: list[WorkItem]) -> tuple[list[WorkItem], int]:
         """Split off discovered items whose lease already settled terminally as ``failed`` here.
