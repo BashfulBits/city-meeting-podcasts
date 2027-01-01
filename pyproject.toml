@@ -53,7 +53,9 @@ asr-align2 = [
 # Face auth. numpy is listed explicitly even though sherpa-onnx pulls it transitively, same
 # reasoning as WhisperX/torch below -- an explicit pin here doesn't silently break if that
 # transitive dependency ever changes.
-diarize = ["sherpa-onnx>=1.13", "numpy>=1.24"]
+# onnxruntime and scipy drive the portable engine (citypods/diarize_onnx.py), which keeps the
+# window embeddings and clustering tree that sherpa-onnx does not return.
+diarize = ["sherpa-onnx>=1.13", "numpy>=1.24", "onnxruntime>=1.20", "scipy>=1.11"]
 # Backward-compatible aggregate for local contributors that want every ASR surface.
 asr = [
     "faster-whisper>=1.2",
@@ -61,6 +63,8 @@ asr = [
     "jiwer>=3.0",
     "sherpa-onnx>=1.13",
     "numpy>=1.24",
+    "onnxruntime>=1.20",
+    "scipy>=1.11",
 ]
 # H15 Layer 3 (review/12 §H15): WER/CER for the gold-anchored calibration report. Deliberately
 # separate from asr-bench/asr — those also pull in faster-whisper/WhisperX, which the weekly

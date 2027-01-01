@@ -905,6 +905,11 @@ defaults:
           min_runtime_seconds: 60
           fixed_runtime_seconds_per_run: 0
           fixed_runtime_seconds_per_claim: 0
+        transcript-diarize:
+          # review/76 §6.4: the portable ONNX engine. No budget: public-repo runners are free.
+          fresh_within_days: 7
+          estimated_runtime_seconds_per_audio_second: 0.15
+          min_runtime_seconds: 60
     kaggle:                             # Kaggle GPU T4 x2 weekly free quota (review/73)
       hardware:
         gpu_type: T4x2

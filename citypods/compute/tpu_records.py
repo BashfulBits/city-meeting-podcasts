@@ -45,6 +45,8 @@ WHOLE_FILE_COMMIT_SECONDS = 3 * 3600.0
 _SETTLE_THREADS = 16
 _RESERVE_ATTEMPTS = 60
 DEADLINE_ENV = "CITYPODS_TPU_DEADLINE"
+# The same stop for a worker with a job time limit instead of a VM lifetime (a GitHub runner).
+WORKER_DEADLINE_ENV = "CITYPODS_WORKER_DEADLINE"
 DEADLINE_MARGIN = timedelta(minutes=10)
 # Below this the records are parsed in this process: starting another one would take longer.
 _SEPARATE_PROCESS_BYTES = 50 * 1024 * 1024
@@ -160,8 +162,8 @@ class BackgroundRecords:
         return city, ep
 
     def _prefetch_stopped(self) -> bool:
-        """Stop claiming in time to commit everything before the VM is deleted."""
-        deadline = os.environ.get(DEADLINE_ENV)
+        """Stop claiming in time to commit everything before the VM or job ends."""
+        deadline = os.environ.get(DEADLINE_ENV) or os.environ.get(WORKER_DEADLINE_ENV)
         near = bool(deadline) and (
             datetime.now(UTC) >= datetime.fromisoformat(deadline) - DEADLINE_MARGIN
         )
