@@ -371,11 +371,16 @@ claiming after about four hours (`CITYPODS_WORKER_DEADLINE`).
 
 Checked 2026-12-31 (on an Apple Silicon Mac; GitHub runner speed is not measured yet):
 
-- Against `sherpa-onnx` on gold clips: turn counts and speaker counts match, label agreement 0.998 or
-  better, voiceprint cosine 0.999 or better on identical spans.
-- Against stored `tpu-jax` artifacts for three meetings of 26–39 minutes: two have identical turns and
-  voiceprint cosine 1.00000. The third has the same 33 turns but 2 speakers where the TPU found 3.
-- Running model calls side by side makes it about 3x faster than `sherpa-onnx` on the same machine.
+- Against `sherpa-onnx` on 61 gold clips (6.4 h): same turn count on 46 and never more than 3 apart, same
+  speaker count on 55 and never more than 1 apart, label agreement 0.963 or better, speech IoU 0.998 or
+  better, voiceprint cosine 0.999 or better on identical spans. About 3x faster (44x real time on 10 cores).
+- Against stored `tpu-jax` sidecars for 17 meetings of 22–41 minutes: 16 have the TPU's speaker and turn
+  counts. On a 4.5 h meeting: identical turns (1,196) and speakers (79), 7 minutes on 4 threads, 4.9 GB peak.
+- The exception (38 minutes) has 2 speakers here and in `sherpa-onnx`, 3 on the TPU, from the same frames
+  and spans. It sits on the threshold, and all three label it differently.
+- **TPU voiceprints of very short spans differ from sherpa's.** In that meeting, spans of 0.25–0.65 s
+  have cosine 0.93–0.96 with sherpa's extractor on the TPU and 0.999 or better here. The likely cause is
+  the padding to fixed shapes on the TPU; not confirmed, and not changed here.
 
 New hosted audio is roughly 8–14 hours a day. A version bump that re-diarizes the whole catalog is the
 case CPU runners do not cover comfortably.
