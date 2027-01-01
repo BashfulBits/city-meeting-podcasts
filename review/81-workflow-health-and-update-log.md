@@ -56,15 +56,52 @@ When one is done, delete its row and record the result in that day's entry.
 
 | Added | Follow-on | Done when |
 |---|---|---|
-| 2026-12-31 | `LLM: daily reports` budget job timed out on 12-30 and 12-31; #3865 targets it | The job succeeds two days running |
-| 2026-12-31 | Model-lane logs show `state/run_events/` files back to June being restored on each run; downloads are billed. Confirm, then limit or prune | Measured, and fixed or ruled out |
-| 2026-12-31 | review/11's "Swagit tenant-page Worker fallback" row cites the probe script and workflow from #1011, which never merged | The row says so |
-| 2026-12-31 | ASR transcribe lost runners three times on 12-25 to 12-27 (memory or disk); none since | A week with none, or traced |
-| 2026-12-31 | `granicus-probe.yml` is manual and had no run in the week; ask whether it is still needed | Kept or removed |
+| 2026-12-31 | `LLM: daily reports` budget job timed out on 12-30 and 12-31; #3865 merged 12-31 21:27Z (after the 12-31 14:39Z run) | The job succeeds two days running |
+| 2026-12-31 | ASR transcribe lost runners three times on 12-25 to 12-27 (memory or disk); none since (5 days clean as of 01-01) | A week with none, or traced |
+| 2026-12-31 | `granicus-probe.yml` is manual and last ran 2026-09-15; ask whether it is still needed | Kept or removed |
+| 2027-01-01 | Verify PR #3915 (skip `run_events/` restores on scoped enrich runs) after merge | Model-lane restore count and duration drop sharply |
+| 2027-01-01 | `Deploy: site build` (`53146183605`, 53m) and `Search index` (`53069321159`, 52m) lost runners on 01-01 (plus a 12-31 runner shutdown on `Deploy: site build` `53025849930`) | Check next runs for repeat runner loss or memory pressure |
+| 2027-01-01 | `ASR: diarize` lost/OOM'd runners three times on 01-01 before #3907/#3908 (`53099729906` passed; #3908 merged 07:14Z) | First scheduled runs after #3908 stay green |
+| 2027-01-01 | `LLM: judge audit` (`52408051405`, 12-28) is the sole "Still failing" row in #3059 due to a runner shutdown | Next Monday run clears #3059 |
+| 2027-01-01 | `ASR: diarize` vs `ASR: diarization (R7)` names collide; `r7-diarization.yml` publishes stored pilot speakers | Rename `r7-diarization.yml` display name or retire it |
+| 2027-01-01 | `citypods/run.py:4002` ASR preload guard omits `chapter-agenda`, `chapter-locator`, `chapter-titles` (no local ASR; masked in prod by `isolates_inference`) | Narrow guard or add the three chapter lanes |
 
 ## 5. Log
 
 Newest first. Keep an entry short: what was found, what changed, what to check next.
+
+### 2027-01-01
+
+Issue #3059 (last updated 12-31 14:55Z; 06:xx UTC crons lag ~8–10h) listed one "Still failing"
+row: `LLM: judge audit` (`52408051405`, 12-28), which was a GitHub runner shutdown signal.
+
+New failures on `main` since 12-31:
+
+| Workflow | Runs | Cause | Status |
+|---|---|---|---|
+| `ASR: diarize` | 3 (01-01 03:25–06:04Z) | Runner lost / watchdog OOM (402 MB, 220 MB left) | Fixed by #3907, #3908 |
+| `Deploy: site build` | 2 (12-31 19:31Z, 01-01 13:38Z) | Runner shutdown (30m) and lost runner (53m) | Watch next runs |
+| `Search index` | 1 (01-01 01:28Z) | Lost runner (52m); next run succeeded in 38m | Watch next runs |
+| `Issue commands` | 1 (12-31 20:22Z) | `reflection/beam-contributor` 20k cap test assertions | Fixed by #3897 |
+
+Confirmed healthy after 12-31 fixes: zero B2 `InternalError` failures in the six model lanes since
+#3872 merged; `ASR: transcribe` has 0 lost runners since 12-27 (5 days clean). Warning annotations
+on recent green runs (3 each across 11 core workflows) showed only `ci.yml`'s
+`disabling apt source microsoft-prod.list for this run` (3/3).
+
+Found & changed:
+- Confirmed the `state/run_events/` restore cost: `LLM: chapter titles` (`53146592446`) restored
+  10,198 files in 4m 27s with no `.citypods-state` cache (`review/16` §5.7 measured `run_events/`
+  at 8,976 of 9,188 files). Opened **PR #3915** (`fix/enrich-skip-run-events-restore`, CodeRabbit
+  CLI reviewed, awaiting maintainer approval) to add `exclude_prefixes` to `pull_state` and skip
+  `run_events/` on scoped `enrich` runs.
+- Updated `review/11`'s Swagit fallback row to note that PR #1011 closed unmerged (this docs PR).
+- Noted workflow-collection inventory (79 YAML files): `ASR: diarize` vs `ASR: diarization (R7)`
+  name collision, and `granicus-probe.yml` still awaiting keep/remove confirmation (last ran
+  2026-09-15). Also noted the `06:17Z`/`06:41Z` cron lag (~14:30–17:12Z actual start).
+
+Check next: #3865 on `LLM: daily reports` (first scheduled run after merge), #3908 on `ASR: diarize`,
+`Deploy: site build` / `Search index` runner stability, and PR #3915 once approved/merged.
 
 ### 2026-12-31
 
