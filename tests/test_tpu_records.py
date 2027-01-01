@@ -173,7 +173,9 @@ def test_read_queue_packs_only_queued_records(tmp_path, monkeypatch):
     records_mod.save_records(tmp_path, SOURCE, {uid: {"v": uid} for uid in "ab"})
     other = WorkItem(work_class="audio", source_key=SOURCE, episode_uid="b", state="queued")
     monkeypatch.setattr(
-        tpu_records, "rebuild_manifest_from_state", lambda *a, **k: [_item("a"), other]
+        tpu_records,
+        "rebuild_manifest_from_state",
+        lambda *a, keep, **k: list(filter(keep, [_item("a"), other])),
     )
     items, packed = tpu_records.read_queue([], {}, tmp_path, "transcript-asr")
     assert [i.episode_uid for i in items] == ["a"]

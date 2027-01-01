@@ -4,8 +4,8 @@
 private store, the stage's adopt path and the `transcript-diarize` pull worker (§6.2) are built.
 `DIARIZE_PIPELINE_VERSION` is `"4"` with the threshold tuned to 0.9 (§3.1). The CPU stage cannot write
 the sidecar and is set not to compute (`speakers.stage_compute_enabled: false`); off the TPU the pull
-worker runs the portable ONNX engine on GitHub runners (§6.4, GH#3894). Kaggle diarization is not built,
-and Modal is deliberately left to transcription. Evidence for the numbers quoted below is in
+worker runs the portable ONNX engine on GitHub runners (§6.4, GH#3894), as a stopgap until the next
+diarization version (§6.5), which is where Kaggle diarization is built. Modal is deliberately left to transcription. Evidence for the numbers quoted below is in
 [review/72](72-tpu-whisper-spot-transcription-plan.md) §11–§13.
 
 Related: review/31 (diarization and speaker identity), review/18 (work distribution and leases),
@@ -379,11 +379,32 @@ Checked 2026-12-31 (on an Apple Silicon Mac; GitHub runner speed is not measured
 - The exception (38 minutes) has 2 speakers here and in `sherpa-onnx`, 3 on the TPU, from the same frames
   and spans. It sits on the threshold, and all three label it differently.
 - **TPU voiceprints of very short spans differ from sherpa's.** In that meeting, spans of 0.25–0.65 s
-  have cosine 0.93–0.96 with sherpa's extractor on the TPU and 0.999 or better here. The likely cause is
-  the padding to fixed shapes on the TPU; not confirmed, and not changed here.
+  have cosine 0.93–0.96 with sherpa's extractor on the TPU and 0.999 or better here. The cause is flat mel
+  bands (digital silence, band-limited audio): per-band normalisation divides by almost zero and
+  amplifies rounding noise, so the TPU and any CPU differ (§6.5).
 
 New hosted audio is roughly 8–14 hours a day. A version bump that re-diarizes the whole catalog is the
 case CPU runners do not cover comfortably.
+
+### 6.5 The next diarization version (planned, maintainer, 2026-12-31)
+
+Version `"4"` stays as it is on the TPU and in the ONNX engine, and the GitHub worker is a stopgap. The
+next version fixes the following, and Kaggle diarization is built for it, not for `"4"`.
+
+It must come with a **quick upgrade path**: where a recording's stored result is equivalent to what the new
+version would produce, it is upgraded from what is already stored, without re-diarizing.
+
+| Issue | What was measured (2026-12-31) | For the next version |
+|---|---|---|
+| Flat mel bands | of 160 random TPU recordings, 99 had at least one window with a flat band, 24 had them in over 1% of windows, none in over 10% (max 4.6%); one outlier meeting had about half its bands flat and differed by a whole speaker | normalise a band with std below 1e-3 to zero, on every engine |
+| Padded GPU batches | plain ONNX changes voiceprints badly when spans are padded; masking each encoder and attention convolution to the real length, with the TPU's buckets, reproduces the TPU (cosine 1.00000, merge heights within 3e-5) | batch on GPU with that mask |
+| Clustering sensitivity | at 0.9, noise of cosine 0.999999 on every window vector can move 10% or more of the labels of a long meeting | judge parity on vectors and re-cut stored trees; revisit the linkage or threshold with the speaker-count work (GH#3895) |
+
+Upgrade path, to be proven before use: the sidecar keeps the segmentation classes, so the window spans are
+known, and the audio alone shows which windows have a flat band (no model needed). A recording with none
+keeps its vectors and tree and only needs the new version stamp. Otherwise only the flagged window and turn
+voiceprints are recomputed on a CPU, then the tree and turns are rebuilt. In the sample, stored turn vectors of flagged
+turns were within cosine 0.996 of the corrected ones.
 
 ## 7. Verification so far
 

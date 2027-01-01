@@ -27,7 +27,7 @@ from citypods.ops.workqueue import (
     save_manifest,
     workitem_from_episode,
 )
-from citypods.records import save_records
+from citypods.records import load_records, save_records
 from citypods.records import source_key as record_source_key
 from citypods.transcript_quality import TranscriptQualityRoute
 from citypods.transcript_versions import ASR_PIPELINE_VERSION
@@ -872,6 +872,54 @@ def test_rebuild_manifest_from_state_dedupes_cities_sharing_a_source(tmp_path):
 
     audio_items = [wi for wi in manifest if wi.work_class == "audio" and wi.episode_uid == "u1"]
     assert len(audio_items) == 1
+
+
+def test_rebuild_manifest_one_source_at_a_time_matches_all_at_once(tmp_path):
+    """Records are loaded per source to bound memory; order across sources must not change."""
+    cities, sources = [], []
+    for name, days in (("a", (1, 5, 9)), ("b", (2, 4, 12))):
+        city = City(
+            slug=name,
+            provider="granicus",
+            source={"feed_url": name},
+            podcast_title="t",
+            podcast_author="a",
+            podcast_email="",
+            podcast_description="d",
+        )
+        key = record_source_key(city)
+        save_records(tmp_path, key, {f"{name}{d}": _rec(d, hosted=True) for d in days})
+        cities.append(city)
+        sources.append((key, city, load_records(tmp_path, key)))
+    site_config = {"backlog_priority": [{"recency": {"order": "desc"}}]}
+
+    whole = build_manifest(sources, policy=BacklogPolicy.from_site_config(site_config))
+    streamed = rebuild_manifest_from_state(cities, site_config=site_config, state_dir=tmp_path)
+    audio = rebuild_manifest_from_state(
+        cities,
+        site_config=site_config,
+        state_dir=tmp_path,
+        keep=lambda item: item.work_class == "audio",
+    )
+
+    assert streamed == whole
+    assert audio == [item for item in whole if item.work_class == "audio"]
+
+
+def test_rebuild_manifest_keep_applies_to_the_saved_list_without_cities(tmp_path):
+    save_manifest(
+        tmp_path,
+        [
+            WorkItem(work_class="audio", source_key="s", episode_uid="a"),
+            WorkItem(work_class="transcript-asr", source_key="s", episode_uid="b"),
+        ],
+    )
+
+    kept = rebuild_manifest_from_state(
+        [], site_config={}, state_dir=tmp_path, keep=lambda item: item.work_class == "audio"
+    )
+
+    assert [item.episode_uid for item in kept] == ["a"]
 
 
 def test_rebuild_manifest_from_state_applies_quality_routes(tmp_path):

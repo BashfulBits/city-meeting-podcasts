@@ -60,13 +60,12 @@ def read_queue(
     cities: list[City], site_config: dict, state_dir: Path, work_class: str
 ) -> tuple[list[WorkItem], dict[str, dict[str, bytes]]]:
     """The manifest and the packed records of its *work_class* items. Runs in its own process."""
-    items = [
-        item
-        for item in rebuild_manifest_from_state(
-            cities, site_config=site_config, state_dir=state_dir
-        )
-        if item.work_class.startswith(work_class)
-    ]
+    items = rebuild_manifest_from_state(
+        cities,
+        site_config=site_config,
+        state_dir=state_dir,
+        keep=lambda item: item.work_class.startswith(work_class),
+    )
     wanted: dict[str, set[str]] = {}
     for item in items:
         wanted.setdefault(item.source_key, set()).add(item.episode_uid)

@@ -15,6 +15,9 @@ from datetime import UTC, datetime, timedelta
 # A claim also has to finish and be committed: the deadline is when claiming stops, less the
 # worker's own margin, and must sit well inside the job's time limit.
 DEFAULT_RUN_HOURS = 4.0
+# Decoded audio held ahead of the model. The shared default (12 GB) is sized for a TPU host and
+# does not fit a 16 GB runner beside the queue and the models.
+RUNNER_PREFETCH_GB = 2
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -28,6 +31,7 @@ def main(argv: list[str] | None = None) -> int:
 
     os.environ["CITYPODS_WORKER_WORK_CLASS"] = "transcript-diarize"
     os.environ.setdefault("CITYPODS_DIARIZE_ENGINE", "onnx")
+    os.environ.setdefault("CITYPODS_DIARIZE_PREFETCH_GB", str(RUNNER_PREFETCH_GB))
     os.environ.setdefault("CITYPODS_WORKER_MAX_CLAIMS", str(args.max_claims))
     # Short, because a lease is renewed while its item runs: a killed job frees its item soon.
     os.environ.setdefault("CITYPODS_WORKER_LEASE_TTL_SECONDS", "3600")
