@@ -15,6 +15,14 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Remove unused `granicus-probe.yml` workflow.** Removed `.github/workflows/granicus-probe.yml`
+  (last run 2026-09-15) and its polling entry in `contracts.yml`, keeping the standalone scripts
+  under `scripts/probe_granicus_*.py` and git history. No pipeline-version bump or backfill.
+
+- **Rename `r7-diarization.yml` display name.** Renamed `"ASR: diarization (R7)"` to
+  `"ASR: speaker publish (R7)"` (file name unchanged) so it no longer collides with
+  `diarize.yml` (`"ASR: diarize"`). No pipeline-version bump or backfill.
+
 - **Stream relay handles high-bitrate segments, cleans up aborted prefetches, and names the failing
   endpoint.** Replaced the per-segment 2 MiB assumption with a 60 MiB batch cap (under the 64 MiB
   session response limit) and automatic batch halving when a high-bitrate response still hits the
