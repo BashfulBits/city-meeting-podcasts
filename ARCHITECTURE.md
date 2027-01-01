@@ -2325,7 +2325,7 @@ Hard-won facts that bite anyone adding/debugging providers:
   is never read as removed, while the archive's answer to them varies between requests. The
   stream copy is verified by decoding it, because ffmpeg skips failed segments and exits 0, and a
   copy that fails the check is never encoded straight from the URL. Where the stream refuses the
-  caller, the source cache fetches it through the Granicus Worker (`granicus_stream.py`), 30
+  caller, the source cache fetches it through the Granicus Worker (`granicus_stream.py`), 15
   length-prefixed segments per request. That relay stops while the Cloudflare account is above 90%
   of the straight-line pace through its shared daily request allowance, which defers the recording.
 - **A publisher can replace or trim a video after it is planned.** When an unhosted single-source

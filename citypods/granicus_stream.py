@@ -1,8 +1,8 @@
 """Download a Granicus HLS player stream through the Worker relay.
 
-GitHub runners are refused ``archive-stream.granicus.com``; Cloudflare is not. The Worker joins up
-to 30 segments per response, each prefixed with its length, so a cut-off response is never taken for
-a whole one (review/74).
+GitHub runners are refused ``archive-stream.granicus.com``; Cloudflare is not. The Worker joins
+several segments per response, each prefixed with its length, so a cut-off response is never taken
+for a whole one (review/74).
 """
 
 from __future__ import annotations
@@ -23,7 +23,9 @@ _STREAM_PATH_RE = re.compile(
     r"/OnDemand/_definst_/swagitVideo/(?P<tenant>[a-z0-9-]+)/(?P<file>[a-z0-9_-]+\.mp4)"
     r"/playlist\.m3u8"
 )
-_BATCH_SEGMENTS = 30
+# The Worker accepts 30, but its CPU time grows with each segment and the free plan allows 10 ms a
+# request. Calls of 30 ran about 13 ms at the median and were cut off under sustained load.
+_BATCH_SEGMENTS = 15
 _MAX_SEGMENTS = 20_000  # about 35 hours of six-second segments
 # A batch must fit the session's 64 MiB response cap. These streams' segments are under 1 MiB.
 _MAX_SEGMENT_BYTES = 2 * 1024 * 1024

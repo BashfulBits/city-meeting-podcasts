@@ -63,17 +63,17 @@ def _session(monkeypatch, *responses):
 def test_download_joins_batches(monkeypatch, tmp_path):
     urls = _session(
         monkeypatch,
-        _Response(_chunklist(31)),
-        _Response(b"".join(_frame(b"a") for _ in range(30))),
+        _Response(_chunklist(16)),
+        _Response(b"".join(_frame(b"a") for _ in range(15))),
         _Response(_frame(b"z")),
     )
     dest = tmp_path / "s.ts"
 
-    assert relay.download_stream(WORKER, STREAM, dest) == 186.0
-    assert dest.read_bytes() == b"a" * 30 + b"z"
+    assert relay.download_stream(WORKER, STREAM, dest) == 96.0
+    assert dest.read_bytes() == b"a" * 15 + b"z"
     assert urls[1:] == [
-        f"https://proxy.example.com/v1/stream/sanantonio/{FILE}/segments?from=0&count=30",
-        f"https://proxy.example.com/v1/stream/sanantonio/{FILE}/segments?from=30&count=1",
+        f"https://proxy.example.com/v1/stream/sanantonio/{FILE}/segments?from=0&count=15",
+        f"https://proxy.example.com/v1/stream/sanantonio/{FILE}/segments?from=15&count=1",
     ]
 
 
