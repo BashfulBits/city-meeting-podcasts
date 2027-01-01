@@ -107,6 +107,8 @@ class OnnxDiarizer:
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
         options.inter_op_num_threads = 1
+        # Window and turn lengths vary widely, and the arena would keep the largest of each.
+        options.enable_cpu_mem_arena = False
         available = set(ort.get_available_providers())
         missing = [p for p in providers if p not in available]
         if missing:  # never fall back silently: a GPU run on the CPU would take 50x as long

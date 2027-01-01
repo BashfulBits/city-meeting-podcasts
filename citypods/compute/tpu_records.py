@@ -16,10 +16,12 @@ stored, so a later run adopts them.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import threading
 import time
+from collections.abc import Iterator, MutableMapping
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from multiprocessing import get_context
@@ -56,10 +58,54 @@ def _pack(record: dict) -> bytes:
     return json.dumps(record, separators=(",", ":")).encode()
 
 
+class SpooledRecords(MutableMapping[str, bytes]):
+    """Packed records kept one file each, for a host whose memory the model needs."""
+
+    def __init__(self, directory: Path):
+        self._directory = directory
+        directory.mkdir(parents=True, exist_ok=True)
+
+    def _path(self, uid: str) -> Path:
+        # A uid is provider text, so it never becomes part of a path itself.
+        return self._directory / hashlib.sha256(uid.encode()).hexdigest()
+
+    def __getitem__(self, uid: str) -> bytes:
+        try:
+            return self._path(uid).read_bytes()
+        except FileNotFoundError:
+            raise KeyError(uid) from None
+
+    def __setitem__(self, uid: str, packed: bytes) -> None:
+        self._path(uid).write_bytes(packed)
+
+    def __delitem__(self, uid: str) -> None:
+        self._path(uid).unlink()
+
+    def __iter__(self) -> Iterator[str]:
+        return (path.name for path in self._directory.iterdir())
+
+    def __len__(self) -> int:
+        return sum(1 for _ in self._directory.iterdir())
+
+
+def _hold(packed: dict[str, bytes], spool: Path | None, source_key: str) -> MutableMapping:
+    if spool is None:
+        return packed
+    held = SpooledRecords(spool / source_key)
+    held.update(packed)
+    return held
+
+
 def read_queue(
-    cities: list[City], site_config: dict, state_dir: Path, work_class: str
-) -> tuple[list[WorkItem], dict[str, dict[str, bytes]]]:
-    """The manifest and the packed records of its *work_class* items. Runs in its own process."""
+    cities: list[City],
+    site_config: dict,
+    state_dir: Path,
+    work_class: str,
+    spool: Path | None = None,
+) -> tuple[list[WorkItem], dict[str, MutableMapping]]:
+    """The manifest and the packed records of its *work_class* items. Runs in its own process.
+
+    With *spool* the records are written there and only their location is returned."""
     items = rebuild_manifest_from_state(
         cities,
         site_config=site_config,
@@ -72,14 +118,15 @@ def read_queue(
     packed = {}
     for source_key, uids in wanted.items():
         records = load_records(state_dir, source_key)
-        packed[source_key] = {uid: _pack(rec) for uid, rec in records.items() if uid in uids}
+        wanted_records = {uid: _pack(rec) for uid, rec in records.items() if uid in uids}
+        packed[source_key] = _hold(wanted_records, spool, source_key)
     return items, packed
 
 
 class PackedRecords:
     """``{uid: record}`` of one source, held as JSON bytes and decoded when read."""
 
-    def __init__(self, packed: dict[str, bytes]):
+    def __init__(self, packed: MutableMapping[str, bytes]):
         self._packed = packed
 
     def get(self, uid: str, default: Any = None) -> Any:
@@ -119,6 +166,10 @@ class BackgroundRecords:
 
     # --- reading -----------------------------------------------------------------------------
 
+    def _record_spool(self) -> Path | None:
+        """A directory to keep packed records in, or None to hold them in memory."""
+        return None
+
     def _manifest(self) -> list[WorkItem]:
         # The restored files do not change during a run, so one reading serves every pass.
         if self._items is None:
@@ -134,6 +185,7 @@ class BackgroundRecords:
                         self.site_config,
                         Path(self.state_dir),
                         self.config.work_class,
+                        self._record_spool(),
                     ).result()
                 self._packed = {sk: PackedRecords(uids) for sk, uids in packed.items()}
                 print(
@@ -152,7 +204,8 @@ class BackgroundRecords:
             packed = self._packed.get(source_key)
             if packed is None:
                 records = load_records(self.state_dir, source_key)
-                packed = PackedRecords({uid: _pack(rec) for uid, rec in records.items()})
+                held = {uid: _pack(rec) for uid, rec in records.items()}
+                packed = PackedRecords(_hold(held, self._record_spool(), source_key))
                 self._packed[source_key] = packed
             return packed
 

@@ -295,3 +295,20 @@ def test_a_busy_ledger_is_not_a_refusal(worker, monkeypatch):
     request = {"est": 1.0, "cap": 10.0, "max_inflight": 5, "sleep": lambda _s: None}
     assert worker._reserve_budget("a", **request)
     assert not worker._reserve_budget("b", **{**request, "cap": 0.5})
+
+
+def test_spooled_records_live_on_disk_and_read_back(tmp_path, monkeypatch):
+    records_mod.save_records(tmp_path / "state", SOURCE, {uid: {"v": uid} for uid in "ab"})
+    monkeypatch.setattr(
+        tpu_records, "rebuild_manifest_from_state", lambda *a, keep, **k: [_item("a")]
+    )
+    _items, packed = tpu_records.read_queue(
+        [], {}, tmp_path / "state", "transcript-asr", tmp_path / "spool"
+    )
+    held = tpu_records.PackedRecords(packed[SOURCE])
+
+    assert held.get("a") == {"v": "a"} and "a" in held and len(held) == 1
+    assert held.get("b") is None and "b" not in held
+    held["b"] = {"v": "new"}
+    assert held["b"] == {"v": "new"} and len(held) == 2
+    assert [p.parent.name for p in (tmp_path / "spool").rglob("*") if p.is_file()] == [SOURCE] * 2
