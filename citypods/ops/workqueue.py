@@ -862,12 +862,16 @@ def rebuild_manifest_from_state(
     *,
     site_config: dict,
     state_dir: str | Path,
+    keep: Callable[[WorkItem], bool] | None = None,
 ) -> list[WorkItem]:
     """Rebuild the discovery index from the restored record snapshot, then re-apply the live
     operational sidecar from persisted ``work.json``.
 
     This is the Stage-2 split in review/18 §4.1: the candidate set/order is derived from current
     records and backlog policy, while mutable lease/backoff state rides the persisted overlay.
+
+    One source's records are held at a time: all of them together outgrew a 16 GB runner.
+    *keep* drops the items a caller has no use for before they accumulate.
     """
     state_dir = Path(state_dir)
     persisted = load_manifest(state_dir)
@@ -884,9 +888,6 @@ def rebuild_manifest_from_state(
     city_by_source: dict[str, City] = {}
     for city in cities:
         city_by_source.setdefault(record_source_key(city), city)
-    manifest_sources = [
-        (key, city, load_records(state_dir, key)) for key, city in city_by_source.items()
-    ]
     from citypods.transcript_quality import load_quality_routes
 
     quality_routes = load_quality_routes(site_config, state_dir)
@@ -895,10 +896,12 @@ def rebuild_manifest_from_state(
         from citypods.stages import DIARIZE_PIPELINE_VERSION
 
         diarize_version = DIARIZE_PIPELINE_VERSION
-    derived = build_manifest(
-        manifest_sources,
-        policy=backlog_policy,
-        transcript_quality_routes=quality_routes,
-        diarize_pipeline_version=diarize_version,
-    )
-    return overlay_persisted_operational_state(derived, persisted)
+    derived: list[WorkItem] = []
+    for key, city in city_by_source.items():
+        built = build_manifest(
+            [(key, city, load_records(state_dir, key))],
+            transcript_quality_routes=quality_routes,
+            diarize_pipeline_version=diarize_version,
+        )
+        derived.extend(built if keep is None else filter(keep, built))
+    return overlay_persisted_operational_state(order(derived, backlog_policy), persisted)
