@@ -512,17 +512,64 @@ in that day's entry below.
 
 | Added | Follow-on | How to check | Done when |
 |---|---|---|---|
-| 2026-12-31 | The other 126 San Antonio streams get hosted (#3886) | They were deferred by pacing, not failed. Count unhosted `hls` records with no error in that store; find `stream relay ok` in Audio runs | The count reaches 0 |
-| 2026-12-31 | Watch the relay's CPU time against the free plan's 10 ms | Worker analytics showed 13 ms median and 25 ms at p99 with nothing cut off. An `exceededResources` status means lower the batch size | A week of runs with none |
-| 2026-12-31 | A runner's refusal no longer marks a recording `missing` (#3880) | Count San Antonio records that are `missing` with `timeline-cache`: 15 before the merge. `0e78caf10aaa464f` is one | The count does not rise across two Audio runs started after 2026-12-31 19:19 UTC |
-| 2026-12-31 | San Antonio recordings already `missing` come back (#3904) | Their `last_check` moves in the first Audio run after #3904 merges | They are hosted |
-| 2026-12-31 | Existence checks stop spending the request allowance (#3903) | Worker requests in the first Audio runs after it merges, against recordings hosted | Requests are close to the segment batches and archive downloads |
-| 2026-12-31 | The replaced Fort Worth video is replanned (#3880) | Record `c9431d49f1b24d5a`; it next retries about 2027-01-06 | It is hosted, before an 8th `truncated` try files `deferred-audio` |
-| 2026-12-31 | New meetings marked `missing` are rechecked daily (#3881) | Dallas `e2c4d7329299c2d4`: its `last_check` should move and it should host | It is hosted |
+| 2026-12-31 | The remaining San Antonio streams get hosted (#3886) | 409 hosted since 2026-12-31 (55 on 2027-01-01); 11 unhosted no-error, 82 `rate_limited` (mostly 1–2 tries), 5 `missing` (`rate_limited`, rev 11) | The unhosted streamable count reaches 0 |
+| 2026-12-31 | Watch the relay's CPU time against the free plan's 10 ms | Post-#3906 (15 segs): 0 `exceededResources` (was 181 at 30 segs), p50=7.3–7.6 ms, p99=11.4–11.8 ms (was 12.5–15.4 / 24.2–26.5 ms) | A week of runs with zero `exceededResources` |
+| 2027-01-01 | Short non-Granicus direct-copy header check (#3910) | Travis County `90b6c938ddec5858` (`669b8cfa91.mp4`, next retry 2027-01-30 unless reset/bumped) | Classified `silent` instead of `timeline-cache` |
+| 2027-01-01 | Stream relay batch cap, endpoint labels, and prefetch cleanup (#3911) | Check `sanantonio_74520d94-090c-4f16-b684-30809b6f8a5a.mp4` (5.7 Mbps) and Cloudflare `scriptThrewException` / endpoint labels in Audio logs | `74520d94` hosts and failed responses label `chunklist` vs `segments?from=` |
+| 2027-01-01 | Relay-only player stream reads (#3909) | Check Audio runs after merge for absence of direct `archive-stream.granicus.com` reads when relay is configured | No direct reads in shard logs |
 
 **Decided 2026-12-29: no report goes to Austin** about its 37 broken 2008–09 video pages (ids
 45360–45396 on `austintx.new.swagit.com`). Instead #3817 adds an on-demand record of what is
 missing anywhere (§6, `availability-report.yml`).
+
+### 2027-01-01 (#3889, stream relay run 53114766753, full 43-store survey)
+
+Only one feed-health issue was open: #3889 (`deferred-audio`: Fort Worth `c9431d49f1b24d5a`
+`truncated` at 8 tries, Travis County `90b6c938ddec5858` `timeline-cache` at 7 tries). The last
+audit was run 53029973069 (2026-12-31 20:02 UTC). Both items in #3889 are now clear of the active
+backlog, so #3889 will auto-close on the next daily audit. Two root-cause PRs were opened (#3910,
+#3911), both reviewed with CodeRabbit CLI and updated for every valid finding.
+
+| Found by | Root cause | Outcome |
+|---|---|---|
+| #3889 Travis County `90b6c938ddec5858` (`669b8cfa91.mp4`, now settled at 9 tries) | Publisher serves a valid 748,960-byte, 2.88s MP4 for a 56,194s declared meeting. `_download_audio` discarded any direct copy under 50% of declared length without checking the remote header for non-Granicus files, so `silence.py` retried forever as `timeline-cache` | #3910 (open): check non-Granicus direct short copies against all remote audio stream headers (`-select_streams a`) with a tight tolerance (`max(2.0, 0.005 * source)`) and call `on_verified_short` only (not `on_verified_whole`) |
+| #3889 Fort Worth `c9431d49f1b24d5a` (clip 6470) | Already fixed by #3868/#3880 | Hosted at `2027-01-01T00:57:06Z` (82.3s, `available`) |
+| Run 53114766753: `stream relay sent too much` on `sanantonio_74520d94-090c-4f16-b684-30809b6f8a5a.mp4` | 640×480, 5.7 Mbps stream (`media_0.ts` 1.93 MB) exceeds the 2 MiB/segment (30 MiB/batch) client assumption | #3911 (open): 60 MiB batch cap (under 64 MiB session limit) and immediate batch halving down to 1 segment on overflow / `SecurityError` |
+| Run 53114766753 + CF analytics (`09:48–10:12 UTC`): 65× `stream relay answered 404` and 21×3=63× `stream relay response was cut off` (`scriptThrewException`, avg 6.0 subreqs) | Burst against 32-hex San Antonio streams that answered 200 directly later (~2h afterward), followed by 23 consecutive 9h `stream relay ok`. Logs did not distinguish `chunklist` vs `segments?from=`, and aborted `pump()` calls never cancelled prefetched `ahead` bodies | #3911 (open): include endpoint label in `StreamRelayError`, cancel remaining `ahead` bodies after immediate `writable.abort`, and pass `ctx.waitUntil(done)` |
+
+**Closed 2026-12-31 follow-ons (production proof):**
+
+- **Runner refusal no longer marks `missing` (#3880):** San Antonio `missing` with `timeline-cache`
+  is `0` (was 15). Total `missing` in that store is 6 (1 `none`, 5 `rate_limited` rev 11).
+- **Previously `missing` San Antonio recordings recover (#3904):** `0e78caf10aaa464f` is hosted
+  (`recovered`, 32,407.2s, `2027-01-01T04:17:23Z`).
+- **Existence checks stop spending quota (#3903):** `09:00–11:59 UTC` had 11,315 successful Worker
+  requests for 26 hosted 9-hour recordings (~435/rec including retries and probes vs ~333 segment
+  batches).
+- **Replaced Fort Worth video (#3880):** `c9431d49f1b24d5a` is hosted (`available`, 82.3s).
+- **New `missing` meetings rechecked daily (#3881):** Dallas `e2c4d7329299c2d4` is hosted
+  (`recovered`, 571.8s, `2026-12-31T20:54:01Z`).
+
+**Full 43-store survey (2027-01-01 12:06 UTC):** 0 stalled failures (>45 days), 0 active
+non-suppressed backlog failures at 3+ tries, and 0 `publisher-refused` stores (10+ refused). The 10
+Austin `all-boards` `error` records from `2026-12-16` were all verified `aggregate_suppressed: True`
+(owned by `austin-tx-city-council`, where they are settled `source-http-500`).
+
+**Relay CPU time measured (Cloudflare GraphQL, last 16h):**
+
+- Before #3906 (30 segs, `01:00–04:00 UTC`): **181** `exceededResources`, p50=12.5–15.4 ms,
+  p99=24.2–26.5 ms.
+- After #3906 (15 segs, `09:00–11:59 UTC`): **0** `exceededResources`, p50=7.3–7.6 ms,
+  p99=11.4–11.8 ms (slightly above the 10 ms free-plan mark at p99, with nothing cut off).
+
+**Policy questions / suggested follow-ons (not applied without maintainer confirmation):**
+
+- Whether to lower the stream relay batch size below 15 (e.g., 10–12 segments) to push p99 CPU time
+  under 10 ms, at the cost of +25–50% Worker requests against the shared daily quota.
+- Whether to leave `AUDIO_HANDLING_REVISION` unchanged in #3910/#3911 (avoiding a catalog-wide retry
+  burst and conflict with open #3909) or bump it once #3909 merges.
+- Still open from 2026-12-31: report-only jump alert for first-time failures; Dependabot alerts
+  (28 open on `main`, 15 high — outside feed health).
 
 ### 2026-12-31 (no open ticket; survey of every record store)
 
