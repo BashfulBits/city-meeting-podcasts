@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Judging (`_count_superseded_outstanding`).** Drop settled (`JobResult` or missing) `pending`
+  markers for superseded subjects while keeping queued (`JobHandle`), unreadable, retired-role,
+  and empty-recipe markers. Previously orphaned markers stayed in `episodes.json` forever after
+  producers such as `r6-moments` regenerated candidates with new `subject_id`s (found 2027-01-01
+  while diagnosing `review/79` row 39).
+
 - **Worker (`authorizeRetry`).** Apply route-level `own_rpd`, `own_tpd`, `own_tpm`, `own_rpm`, and
   `unknown_429` quota/backoff feedback even when a job has already spent `MAX_429_RETRIES` (for
   example after earlier 503 retries). Previously any job with `attempts >= 2` exited early before
