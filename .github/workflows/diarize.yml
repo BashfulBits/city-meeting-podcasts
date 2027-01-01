@@ -2,7 +2,7 @@ name: "ASR: diarize"
 
 # review/76 §6.4: diarizes hosted audio with the portable ONNX engine, under the same leases as
 # the TPU worker, so the two never do the same recording. Voiceprints and clustering trees go to
-# the private bucket only. Distinct from "ASR: diarization (R7)", which publishes what is stored.
+# the private bucket only. Distinct from "ASR: speaker publish (R7)", which publishes what is stored.
 
 on:
   schedule:

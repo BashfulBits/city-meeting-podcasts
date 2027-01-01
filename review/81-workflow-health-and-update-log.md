@@ -62,7 +62,6 @@ When one is done, delete its row and record the result in that day's entry.
 | 2027-01-01 | `Deploy: site build` (`53146183605`, 53m) and `Search index` (`53069321159`, 52m) lost runners on 01-01 (plus a 12-31 runner shutdown on `Deploy: site build` `53025849930`) | Check next runs for repeat runner loss or memory pressure |
 | 2027-01-01 | `ASR: diarize` lost/OOM'd runners three times on 01-01 before #3907/#3908 (`53099729906` passed; #3908 merged 07:14Z) | First scheduled runs after #3908 stay green |
 | 2027-01-01 | `LLM: judge audit` (`52408051405`, 12-28) is the sole "Still failing" row in #3059 due to a runner shutdown | Next Monday run clears #3059 |
-| 2027-01-01 | `ASR: diarize` vs `ASR: diarization (R7)` names collide; `r7-diarization.yml` publishes stored pilot speakers | Rename `r7-diarization.yml` display name or retire it |
 | 2027-01-01 | `citypods/run.py:4002` ASR preload guard omits `chapter-agenda`, `chapter-locator`, `chapter-titles` (no local ASR; masked in prod by `isolates_inference`) | Narrow guard or add the three chapter lanes |
 
 ## 5. Log
