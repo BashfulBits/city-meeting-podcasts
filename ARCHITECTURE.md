@@ -2466,7 +2466,10 @@ Hard-won facts that bite anyone adding/debugging providers:
   and exceptions expose only the original direct command. Official episode URLs and audio artifact
   identity remain unchanged. The "is this file gone?" probe (`http.probe_source_media`) takes the
   same second route: a runner's 403 that does not show the archive's `AccessDenied` is asked again
-  through the Worker, so a missing file is not retried as throttling.
+  through the Worker, so a missing file is not retried as throttling. The probe asks without the
+  shared session's retries (a 403 is its usual answer for a missing file) and remembers `ok` and
+  `gone` for the life of the process, so a recording costs one Worker request rather than one per
+  retry per step.
 - **Every scheduled Audio run produces one H16 acceptance artifact after the matrix joins.** Each
   shard records per-tenant direct Granicus success/403 and truncation telemetry alongside the
   Worker-fallback counters, scans its own log for credential-shaped material, and uploads
