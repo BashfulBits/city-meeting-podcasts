@@ -2440,20 +2440,14 @@ Hard-won facts that bite anyone adding/debugging providers:
   `TimelineStage` can fetch provider media through `SilencePlanner`/`SourceCache` before `AudioStage`.
   A typed 403/429 there records one episode materialization attempt/backoff and halts that episode's
   remaining audio-stage chain, so AudioStage does not re-issue the same provider request that run.
-- **Manual Granicus probes share Audio's workflow queue.** `granicus-probe.yml` uses the same `audio`
-  concurrency group with cancellation disabled, then verifies no active/queued Audio run before
-  touching provider media. Its low-volume transport mode alternates curl/ffmpeg ordering against the
-  same archive objects, captures selected redacted HTTP timing/range metadata, and can prove one
-  size-capped curl download through local ffprobe/ffmpeg. Its sustained mode retains the
-  request-count/volume/cooldown/concurrency matrix. Its gated `worker` mode compares direct access
-  with an authenticated Cloudflare Worker on the same GitHub runner, can prove one Worker-streamed
-  file through local ffprobe/ffmpeg, and can optionally run one full Arlington/Pflugerville source
-  through the production source-cache plus speech-mastering recipe. A Worker HTTP 200 that ignores
-  Range is reported as access success with `range_unsupported`, not as a failed size cap. The Worker
-  hard-codes the Granicus archive origin, requires a
-  bearer secret, restricts tenants and tenant-prefixed MP4 names, refuses queries/redirects, forwards
-  only range/cache validators, and streams `no-store`; it is not a general proxy. A scheduled Audio
-  run therefore cannot slip into any experiment after its isolation check.
+- **Manual Granicus probe workflow retired.** `granicus-probe.yml` (last run 2026-09-15) was removed
+  to simplify the workflow collection; restore it from git history if a runner-side transport
+  experiment is needed again. The diagnostic scripts remain under `scripts/probe_granicus_*.py`.
+  When active, the workflow shared Audio's `audio` concurrency group with cancellation disabled and
+  verified no active/queued Audio run before touching provider media. The Worker itself hard-codes
+  the Granicus archive origin, requires a bearer secret, restricts tenants and tenant-prefixed MP4
+  names, refuses queries/redirects, forwards only range/cache validators, and streams `no-store`;
+  it is not a general proxy.
 - **Native Granicus media uses one direct-first alternate-egress fallback.** Production ffmpeg first
   requests the validated canonical `archive-video.granicus.com` object normally. Only an HTTP 403
   can rewrite that strict tenant/filename input to the authenticated Worker; malformed/query URLs,

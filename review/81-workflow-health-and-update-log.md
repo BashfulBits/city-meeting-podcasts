@@ -58,7 +58,6 @@ When one is done, delete its row and record the result in that day's entry.
 |---|---|---|
 | 2026-12-31 | `LLM: daily reports` budget job timed out on 12-30 and 12-31; #3865 merged 12-31 21:27Z (after the 12-31 14:39Z run) | The job succeeds two days running |
 | 2026-12-31 | ASR transcribe lost runners three times on 12-25 to 12-27 (memory or disk); none since (5 days clean as of 01-01) | A week with none, or traced |
-| 2026-12-31 | `granicus-probe.yml` is manual and last ran 2026-09-15; ask whether it is still needed | Kept or removed |
 | 2027-01-01 | Verify PR #3915 (skip `run_events/` restores on scoped enrich runs) after merge | Model-lane restore count and duration drop sharply |
 | 2027-01-01 | `Deploy: site build` (`53146183605`, 53m) and `Search index` (`53069321159`, 52m) lost runners on 01-01 (plus a 12-31 runner shutdown on `Deploy: site build` `53025849930`) | Check next runs for repeat runner loss or memory pressure |
 | 2027-01-01 | `ASR: diarize` lost/OOM'd runners three times on 01-01 before #3907/#3908 (`53099729906` passed; #3908 merged 07:14Z) | First scheduled runs after #3908 stay green |

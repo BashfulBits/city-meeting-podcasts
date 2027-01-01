@@ -1,7 +1,8 @@
 #!/usr/bin/env python
 """Compare direct Granicus access with an authenticated Cloudflare Worker stream.
 
-Run this only from the isolated ``granicus-probe.yml`` workflow. The proxy token is read from
+Run this only in isolation from ``audio.yml`` (previously via the retired ``granicus-probe.yml``
+workflow). The proxy token is read from
 ``GRANICUS_PROXY_TOKEN`` and is never written to output. Each request is bounded; at most one object
 under the configured ceiling is downloaded fully and validated through local ffprobe/ffmpeg.
 """

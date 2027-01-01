@@ -128,6 +128,10 @@ in workflow logs. Neither value is included in the uploaded probe artifact.
 
 ## 7. Run the isolated GitHub-hosted probe
 
+> Note: `.github/workflows/granicus-probe.yml` was retired on 2027-01-01 (last run 2026-09-15).
+> Restore it from git history if you need to re-run the isolated runner-side probe matrix below.
+> The probe scripts remain under `scripts/probe_granicus_*.py`.
+
 Use the Actions UI:
 
 1. Open **Actions → Granicus probe → Run workflow**.
