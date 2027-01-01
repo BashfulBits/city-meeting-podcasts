@@ -85,10 +85,30 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
           R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+          # Without this the log of a killed worker is still sitting in its buffer.
+          PYTHONUNBUFFERED: "1"
           MAX_CLAIMS: ${{ github.event.inputs.max_claims || '500' }}
         run: |
           if [ -z "$B2_PRIVATE_BUCKET" ]; then
             echo "No private bucket configured; diarization is off."
             exit 0
           fi
-          python scripts/compute/diarize_app.py --max-claims "$MAX_CLAIMS"
+          # A runner that runs out of memory loses contact and keeps no log, so watch it here:
+          # print what is left, and stop the worker while the log can still be saved.
+          python scripts/compute/diarize_app.py --max-claims "$MAX_CLAIMS" &
+          worker=$!
+          ticks=0
+          while kill -0 "$worker" 2>/dev/null; do
+            avail=$(awk '/^MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)
+            if [ $((ticks % 6)) -eq 0 ]; then
+              echo "[watch] t=${SECONDS}s mem_available_mb=$avail disk_free=$(df -h --output=avail . | tail -1 | tr -d ' ')"
+            fi
+            if [ "$avail" -lt 1500 ]; then
+              echo "::error::diarize worker stopped: only ${avail} MB of memory left"
+              pkill -KILL -P "$worker" || true
+              kill -KILL "$worker" || true
+            fi
+            ticks=$((ticks + 1))
+            sleep 5
+          done
+          wait "$worker"
