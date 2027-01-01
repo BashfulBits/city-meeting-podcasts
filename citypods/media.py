@@ -1041,6 +1041,32 @@ def _download_audio(
                 f"source {_redact_url(url)} advertises {preflight.content_length} bytes, "
                 f"exceeds media cap {max_media_bytes}"
             )
+    if not max_seconds and _granicus_stream_url(url) and _stream_relay_configured():
+        # Never read directly when the relay is there. Some runners are answered by the stream host,
+        # but a direct read takes up to 80 minutes, loses segments, and holds a provider slot while
+        # every relayed download waits behind it (review/74).
+        whole = False
+        try:
+            whole = _download_stream_relay(
+                url,
+                dest,
+                ffmpeg_binary=ffmpeg_binary,
+                timeout=timeout,
+                memory_floor_bytes=memory_floor_bytes,
+                max_media_bytes=max_media_bytes,
+                expected_duration=expected_duration,
+                on_verified_short=on_verified_short,
+                stop=stop,
+                log=log,
+            )
+        finally:
+            if not whole:
+                dest.unlink(missing_ok=True)
+        if not whole:
+            raise RateLimitedMediaFetchError("stream relay could not supply the whole stream")
+        if on_verified_whole is not None:
+            on_verified_whole()
+        return True
     cmd = [
         ffmpeg_binary,
         "-y",
@@ -1168,21 +1194,6 @@ def _download_audio(
         succeeded = False
 
     try:
-        if not succeeded and not max_seconds and _granicus_stream_url(url):
-            succeeded = _download_stream_relay(
-                url,
-                dest,
-                ffmpeg_binary=ffmpeg_binary,
-                timeout=timeout,
-                memory_floor_bytes=memory_floor_bytes,
-                max_media_bytes=max_media_bytes,
-                expected_duration=expected_duration,
-                on_verified_short=on_verified_short,
-                stop=stop,
-                log=log,
-            )
-            if succeeded and on_verified_whole is not None:
-                on_verified_whole()
         if not succeeded:
             worker_result = _download_granicus_audio_fallback(
                 url,
@@ -1245,6 +1256,15 @@ def _granicus_archive_url(url: str) -> bool:
 
 def _granicus_stream_url(url: str) -> bool:
     return urlsplit(url).hostname == GRANICUS_STREAM_HOST
+
+
+def _stream_relay_configured() -> bool:
+    from citypods.granicus_proxy import GranicusWorkerFallback
+
+    try:
+        return GranicusWorkerFallback.from_env() is not None
+    except ValueError:
+        return False
 
 
 def _download_stream_relay(

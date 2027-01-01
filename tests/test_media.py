@@ -4570,3 +4570,35 @@ def test_a_plan_past_the_end_of_the_source_is_a_changed_source(
             media._guard_against_replaced_source(*args, whole=whole)
     else:
         media._guard_against_replaced_source(*args, whole=whole)
+
+
+@pytest.mark.parametrize("relayed", [True, False])
+def test_a_player_stream_is_only_read_through_a_configured_relay(monkeypatch, tmp_path, relayed):
+    import citypods.media as media
+
+    def _relay(_url, dest, **_kwargs):
+        dest.write_bytes(b"audio")
+        return relayed
+
+    def _direct(*_args, **_kwargs):
+        raise AssertionError("read the stream directly")
+
+    monkeypatch.setenv("GRANICUS_PROXY_BASE_URL", "worker.example")
+    monkeypatch.setenv("GRANICUS_PROXY_TOKEN", "secret-token")
+    monkeypatch.setattr(media, "_download_stream_relay", _relay)
+    monkeypatch.setattr(media, "_run_ffmpeg_guarded", _direct)
+    source = (
+        "https://archive-stream.granicus.com/OnDemand/_definst_/swagitVideo/"
+        "sanantonio/x.mp4/playlist.m3u8"
+    )
+    dest = tmp_path / "source.mka"
+    whole = []
+
+    if relayed:
+        assert media._download_audio(source, dest, on_verified_whole=lambda: whole.append(1))
+    else:
+        with pytest.raises(media.RateLimitedMediaFetchError):
+            media._download_audio(source, dest, on_verified_whole=lambda: whole.append(1))
+
+    assert dest.exists() is relayed
+    assert bool(whole) is relayed
