@@ -1,4 +1,4 @@
-name: "ASR: diarization (R7)"
+name: "ASR: speaker publish (R7)"
 
 # The Denton shadow pilot is deliberately isolated from the general ASR queue.  ASR and audio
 # must publish their artifacts first; this lane only consumes hosted audio/timed words and owns
