@@ -25,6 +25,7 @@ from citypods.config import load_site_config
 from citypods.ops.workqueue import (
     BUCKET_DEEP_ARCHIVE,
     BUCKET_FEED_VISIBLE,
+    BUCKET_RECENT_ARCHIVE,
     WorkItem,
     load_manifest,
     save_manifest,
@@ -2382,6 +2383,62 @@ def test_untranscribed_episodes_are_taken_before_older_transcripts(tmp_path, mon
 
     assert ran[0] == "new" and len(ran) == 2 and ran[1].startswith("old")
     assert summary.refreshed == 1
+
+
+def _tiered_worker(tmp_path, monkeypatch, *, backend, quarantined=()):
+    items = [
+        _queued("comparison", work_class="transcript-asr-comparison"),
+        replace(_queued("archive"), priority_bucket=BUCKET_RECENT_ARCHIVE),
+        _queued("new"),
+    ]
+    worker, ran = _refresh_worker(tmp_path, monkeypatch, queued=[], stale=[], max_claims=5)
+    save_manifest(tmp_path, items)
+    worker.config = replace(worker.config, backend=backend)
+    compute = worker.site_config["defaults"]["compute_backends"]
+    compute[backend] = compute["modal"]
+    admit = worker._admit_claim
+
+    def _admit(item, **kwargs):
+        if item.episode_uid in quarantined:
+            return False, "media-no-speech-quarantine"
+        return admit(item, **kwargs)
+
+    monkeypatch.setattr(worker, "_admit_claim", _admit)
+    return worker, ran
+
+
+def test_tpu_takes_feed_then_archive_then_comparisons(tmp_path, monkeypatch):
+    worker, ran = _tiered_worker(tmp_path, monkeypatch, backend="gcp-tpu")
+
+    worker.run()
+
+    assert ran == ["new", "archive", "comparison"]
+
+
+def test_tpu_quarantined_items_do_not_hold_back_later_tiers(tmp_path, monkeypatch):
+    worker, ran = _tiered_worker(tmp_path, monkeypatch, backend="gcp-tpu", quarantined={"new"})
+
+    summary = worker.run()
+
+    assert ran == ["archive", "comparison"]
+    assert summary.claimed == 2
+
+
+def test_tpu_takes_archive_episodes_outside_the_duration_preference(tmp_path, monkeypatch):
+    worker, ran = _tiered_worker(tmp_path, monkeypatch, backend="gcp-tpu")
+    worker.config = replace(worker.config, prefer_min_duration_hours=4.0)
+
+    worker.run()
+
+    assert ran == ["new", "archive", "comparison"]
+
+
+def test_other_backends_still_stop_at_the_feed_window(tmp_path, monkeypatch):
+    worker, ran = _tiered_worker(tmp_path, monkeypatch, backend="modal")
+
+    worker.run()
+
+    assert ran == ["new"]
 
 
 def test_older_transcripts_wait_while_the_backlog_exceeds_the_claim_cap(tmp_path, monkeypatch):

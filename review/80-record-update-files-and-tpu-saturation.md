@@ -182,6 +182,13 @@ Standard tier is free for the first 200 GiB a month per billing account, reset a
 work left and what it would cost. A Paseo schedule runs it every 12 hours until the credit ends. It
 needs B2 and R2 read access and a logged-in `gcloud`. Its speeds are the ones measured on 2026-12-31.
 
+**Order of work on `gcp-tpu`.** Untranscribed feed-visible episodes, then untranscribed
+recent-archive episodes (past the newest 500 of their body), then comparison transcriptions.
+Diarization takes feed-visible, then recent archive. Until 2026-12-31 the workers stopped at the feed
+window, leaving 915 transcriptions (mostly Denton County commissioners) and 935 diarizations, and
+comparisons waited behind quarantined episodes that could never be claimed: transcription VMs
+completed nothing and ended as failed. Other backends keep the feed window.
+
 **Optional last step: 3,561 meetings waiting for provider alignment** (3,338 in San Antonio). They
 get a comparison transcript only after `provider-transcript-align`, which runs on GitHub at about 100
 a day and will not finish in time. Transcribing them on the TPU for comparison only needs a change in
