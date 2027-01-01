@@ -876,7 +876,7 @@ def rebuild_manifest_from_state(
     state_dir = Path(state_dir)
     persisted = load_manifest(state_dir)
     if not cities:
-        return persisted
+        return persisted if keep is None else list(filter(keep, persisted))
     defaults = site_config.get("defaults") or {}
     backlog_policy = None
     if site_config.get("backlog_priority") or defaults.get("backlog_priority"):
