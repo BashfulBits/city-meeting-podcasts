@@ -1390,6 +1390,64 @@ def test_pull_state_only_prefixes_and_only_paths_mutually_exclusive(tmp_path):
         pull_state(bucket, dest, only_prefixes=["sources/mine/"], only_paths=["run_summary.json"])
 
 
+def test_pull_state_exclude_prefixes_skips_matching_objects_and_tombstones(tmp_path):
+    """exclude_prefixes skips matching downloads (alone or with only_prefixes) and tombstones."""
+    bucket = LocalStorage(root=tmp_path / "bucket", url_prefix="https://x")
+    src = tmp_path / "seed"
+    (src / "sources" / "mine").mkdir(parents=True)
+    (src / "sources" / "mine" / "episodes.json").write_text('{"src": "mine"}')
+    (src / "run_events").mkdir(parents=True)
+    (src / "run_events" / "old.json").write_text('{"event": 1}')
+    (src / "run_summary.json").write_text('{"run": 1}')
+    assert push_state(bucket, src) == 3
+
+    dest = tmp_path / "dest"
+    restored = pull_state(bucket, dest, exclude_prefixes=("run_events/",))
+    assert restored == 2
+    assert (dest / "sources" / "mine" / "episodes.json").exists()
+    assert (dest / "run_summary.json").exists()
+    assert not (dest / "run_events" / "old.json").exists()
+
+    # Combining with only_prefixes (e.g. shard_pull_prefixes) still excludes run_events/.
+    sharded = tmp_path / "sharded"
+    restored_sharded = pull_state(
+        bucket,
+        sharded,
+        only_prefixes=["sources/mine/", "run_events/", "run_summary.json"],
+        exclude_prefixes=("run_events/",),
+    )
+    assert restored_sharded == 2
+    assert not (sharded / "run_events" / "old.json").exists()
+
+    # Tombstones under an excluded prefix do not unlink local files (e.g. an event written locally).
+    manifest_path = bucket.root / statesync.MANIFEST_KEY
+    manifest = json.loads(manifest_path.read_text())
+    manifest["tombstones"].append("run_events/local.json")
+    manifest_path.write_text(json.dumps(manifest))
+    local_event = dest / "run_events" / "local.json"
+    local_event.parent.mkdir(parents=True, exist_ok=True)
+    local_event.write_text('{"local": true}')
+    pull_state(bucket, dest, exclude_prefixes=("run_events/",))
+    assert local_event.exists()
+
+    # Excluded entries requested via only_paths are also skipped without noisy direct checks.
+    logs: list[str] = []
+    only_dest = tmp_path / "only"
+    assert (
+        pull_state(
+            bucket,
+            only_dest,
+            only_paths=["run_events/missing.json", "run_summary.json"],
+            exclude_prefixes=("run_events/",),
+            log=logs.append,
+        )
+        == 1
+    )
+    assert (only_dest / "run_summary.json").exists()
+    assert not (only_dest / "run_events" / "missing.json").exists()
+    assert not any("run_events/missing.json" in line for line in logs)
+
+
 def test_shard_pull_prefixes_includes_owned_and_global_controls():
     from citypods.statesync import GLOBAL_CONTROL_PREFIXES, shard_pull_prefixes
 

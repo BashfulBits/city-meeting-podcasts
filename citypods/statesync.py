@@ -520,6 +520,7 @@ def pull_state(
     *,
     only_paths=None,
     only_prefixes=None,
+    exclude_prefixes=None,
     apply_tombstones: bool = True,
     log=None,
 ) -> int:
@@ -534,6 +535,10 @@ def pull_state(
     ``only_prefixes`` (optional): when given, restrict the pull to relative paths starting with
     any of the listed prefixes (e.g. ``["sources/denton-tx/"]``). Mutually exclusive with
     ``only_paths``.
+
+    ``exclude_prefixes`` (optional): relative prefixes to skip (e.g. ``("run_events/",)``). May
+    be combined with ``only_prefixes`` or ``only_paths``. Excluded paths are neither downloaded
+    nor unlinked by remote tombstones.
 
     ``apply_tombstones`` (default True): whether to delete local files matching remote tombstones.
     When False, provides a download-only restore contract for reporting/read-only consumers.
@@ -563,6 +568,7 @@ def pull_state(
     if only_prefixes is not None and only_paths is not None:
         raise ValueError("only_prefixes and only_paths are mutually exclusive")
     prefixes = tuple(only_prefixes) if only_prefixes is not None else None
+    excludes = tuple(exclude_prefixes) if exclude_prefixes else ()
     emit = log or (lambda msg: print(msg, flush=True))
     state_dir = Path(state_dir)
     state_dir.mkdir(parents=True, exist_ok=True)
@@ -589,7 +595,11 @@ def pull_state(
             # An exact-path caller names the object it needs. A stale manifest (for example one
             # read from the primary backend when the R2 coordination client was not configured)
             # may omit a live object; absence from the index is not a tombstone, so try it.
-            unlisted = sorted(requested_paths - set(objects) - tombstones)
+            unlisted = sorted(
+                rel
+                for rel in requested_paths - set(objects) - tombstones
+                if not (excludes and rel.startswith(excludes))
+            )
             if unlisted:
                 emit(
                     "state: requested path(s) absent from remote manifest; checking directly: "
@@ -608,6 +618,8 @@ def pull_state(
                 if prefixes is not None and not rel.startswith(prefixes):
                     continue
                 if requested_paths is not None and rel not in requested_paths:
+                    continue
+                if excludes and rel.startswith(excludes):
                     continue
                 dest = _safe_state_destination(state_dir, rel)
                 if dest is None:
@@ -635,6 +647,8 @@ def pull_state(
         keys = [k for k in keys if k in wanted]
     elif prefixes is not None:
         keys = [k for k in keys if (k[len(STATE_PREFIX) + 1 :]).startswith(prefixes)]
+    if excludes:
+        keys = [k for k in keys if not k[len(STATE_PREFIX) + 1 :].startswith(excludes)]
     keys = [k for k in keys if k[len(STATE_PREFIX) + 1 :] not in PRIVATE_STATE_PATHS]
 
     # The update files stored on top of each source's records (review/80), from one listing.
@@ -692,6 +706,7 @@ def pull_state(
             and rel not in tombstones
             and (prefixes is None or rel.startswith(prefixes))
             and (requested_paths is None or rel in requested_paths)
+            and not (excludes and rel.startswith(excludes))
             and (key := f"{STATE_PREFIX}/{rel}") not in known
             and not _is_cas_managed(storage, key)
         ]

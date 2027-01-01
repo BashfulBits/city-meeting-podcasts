@@ -2815,6 +2815,56 @@ def test_enrich_source_scopes_to_one_source(tmp_path, fake_provider):
     assert [r.slug for r in results] == ["feed-a"]
 
 
+@pytest.mark.parametrize(
+    ("phase", "kwargs", "expect_excluded"),
+    [
+        ("enrich", {"lane": "chapter-titles"}, True),
+        ("enrich", {"lane": "audio", "source": "feed-a"}, True),
+        ("enrich", {}, False),
+        ("render", {}, False),
+    ],
+)
+def test_scoped_enrich_skips_restoring_run_events(
+    tmp_path, monkeypatch, fake_provider, phase, kwargs, expect_excluded
+):
+    """Scoped enrich runs append a fresh event via only_paths and never read past run_events/."""
+    from citypods.config import load_city_configs
+    from citypods.records import source_key
+
+    cities_dir = _setup_multi(tmp_path)
+    # Keep this orchestration test strictly offline regardless of default ASR preload guards.
+    site_cfg = tmp_path / "site_config.yml"
+    site_cfg.write_text(site_cfg.read_text() + "  asr_enabled: false\n")
+    if kwargs.get("source") == "feed-a":
+        kwargs = {
+            **kwargs,
+            "source": next(
+                source_key(c) for c in load_city_configs(cities_dir, {}) if c.slug == "feed-a"
+            ),
+        }
+    seen: list[dict] = []
+
+    def _fake_pull(_storage, _state_dir, **pull_kwargs):
+        seen.append(pull_kwargs)
+        return 0
+
+    monkeypatch.setattr(run, "pull_state", _fake_pull)
+    monkeypatch.setattr(run, "push_records_merged", lambda *a, **k: 0)
+    monkeypatch.setattr(run, "push_calendar_records_merged", lambda *a, **k: 0)
+    monkeypatch.setattr(run, "push_refresh_state_merged", lambda *a, **k: 0)
+    monkeypatch.setattr(run, "push_membership_merged", lambda *a, **k: 0)
+    monkeypatch.setattr(run, "push_state", lambda *a, **k: 0)
+    monkeypatch.setattr(run, "reconcile_state", lambda *a, **k: 0)
+
+    _build_phase(tmp_path, cities_dir, phase, _CountingFfmpeg(), **kwargs)
+
+    assert len(seen) == 1
+    if expect_excluded:
+        assert seen[0].get("exclude_prefixes") == ("run_events/",)
+    else:
+        assert "exclude_prefixes" not in seen[0]
+
+
 def test_enrich_source_and_shard_run_history_keeps_source_filter(tmp_path, fake_provider):
     # Regression: the shard block must not shadow the ``source`` parameter with the plan-origin
     # description, or combining --source and --shard corrupts run_history's recorded source.
