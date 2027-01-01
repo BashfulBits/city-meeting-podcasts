@@ -253,6 +253,8 @@
         "torchcodec",
         "Pillow",
         "sherpa-onnx",
+        "onnxruntime",
+        "scipy",
         "numpy",
         "opencv-python-headless",
         "runai-model-streamer",

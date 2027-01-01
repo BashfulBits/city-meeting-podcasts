@@ -17,7 +17,7 @@ from __future__ import annotations
 import os
 import tempfile
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
@@ -50,6 +50,7 @@ from citypods.stages import (
 )
 
 DIARIZE_WORK_CLASS = "transcript-diarize"
+_FREE_BACKENDS = frozenset({"github-actions"})
 
 # Decoded audio held by items whose chip phase is done and whose host phase is still running.  Each
 # such item keeps one device copy (HBM; a v5e has 16 GB, shared with the models and the item on the
@@ -76,7 +77,7 @@ class DiarizeEngine(Protocol):
 
 
 class SherpaEngine:
-    """The production CPU engine: no sidecar (embeddings are not retained by sherpa)."""
+    """sherpa-onnx: no sidecar (it does not retain embeddings). Kept for comparisons only."""
 
     name = "sherpa-onnx"
 
@@ -87,11 +88,77 @@ class SherpaEngine:
         return EngineResult(turns=[dict(t) for t in out.turns], clusters=list(out.clusters))
 
 
-def engine_from_env() -> DiarizeEngine:
-    """``CITYPODS_DIARIZE_ENGINE``: ``sherpa-onnx`` (default, CPU) or ``tpu-jax`` (scripts/tpu)."""
-    import os
+class OnnxEngine:
+    """The portable engine (``citypods.diarize_onnx``): writes the sidecar, like the TPU."""
 
-    name = os.environ.get("CITYPODS_DIARIZE_ENGINE", "sherpa-onnx")
+    name = "onnx"
+
+    def __init__(self, *, providers: tuple[str, ...] | None = None) -> None:
+        self._providers = providers
+        self._diarizer: Any = None
+
+    def _load(self, model: str, embedding_model: str) -> Any:
+        from citypods.diarize import (
+            _EMBEDDING_RECIPES,
+            _ensure_embedding_model,
+            _ensure_segmentation_model,
+        )
+        from citypods.diarize_onnx import OnnxDiarizer
+
+        # The sidecar names these models, so another one must not slip in under their names.
+        if model != DEFAULT_DIARIZE_MODEL or embedding_model != DEFAULT_EMBEDDING_MODEL:
+            raise ValueError(f"the onnx engine supports only the default models, not {model!r}")
+        if self._diarizer is None:
+            providers = self._providers or tuple(
+                p.strip()
+                for p in os.environ.get(
+                    "CITYPODS_DIARIZE_ORT_PROVIDERS", "CPUExecutionProvider"
+                ).split(",")
+                if p.strip()
+            )
+            self._diarizer = OnnxDiarizer(
+                _ensure_segmentation_model(),
+                _ensure_embedding_model(embedding_model),
+                threshold=_EMBEDDING_RECIPES[embedding_model]["clustering_threshold"],
+                providers=providers,
+            )
+        return self._diarizer
+
+    def prepare(self, audio_path: Path) -> Any:
+        """The PCM decode, so the worker can run it ahead for upcoming items."""
+        from citypods.diarize import _load_waveform
+
+        return _load_waveform(audio_path, 16000)
+
+    def diarize(
+        self, audio_path: Path, *, model: str, embedding_model: str, prepared: Any = None
+    ) -> EngineResult:
+        diarizer = self._load(model, embedding_model)
+        audio = prepared if prepared is not None else self.prepare(audio_path)
+        out = diarizer.diarize(audio)
+        stats = {**out.stats, "audio_s": len(audio) / 16000, "peak_rss_gb": _peak_rss_gb()}
+        print(
+            "[diarize-onnx] " + " ".join(f"{k}={v:.1f}" for k, v in stats.items()),
+            flush=True,
+        )
+        return EngineResult(turns=out.turns, sidecar=out.sidecar.to_bytes())
+
+
+def _peak_rss_gb() -> float:
+    """This process's peak memory so far; it sizes the runner the engine needs."""
+    import resource
+    import sys
+
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return peak * (1 if sys.platform == "darwin" else 1024) / 1e9
+
+
+def engine_from_env() -> DiarizeEngine:
+    """``CITYPODS_DIARIZE_ENGINE``: ``onnx`` (default), ``tpu-jax`` (scripts/tpu), or
+    ``sherpa-onnx``."""
+    name = os.environ.get("CITYPODS_DIARIZE_ENGINE", "onnx")
+    if name == "onnx":
+        return OnnxEngine()
     if name == "sherpa-onnx":
         return SherpaEngine()
     if name == "tpu-jax":
@@ -184,6 +251,36 @@ class ExternalDiarizeWorker(
 
     def _run_item(self, item: WorkItem, tracker: ResourceTracker) -> bool:
         return self._run_diarize_item(item, tracker)
+
+    # --- free backends ------------------------------------------------------------------------
+    # GitHub's public-repository runners cost nothing, so there is no budget to reserve against.
+
+    @property
+    def _unbudgeted(self) -> bool:
+        return self.config.backend in _FREE_BACKENDS
+
+    def _budget_policy(self, work_class: str | None = None):
+        policy = super()._budget_policy(work_class)
+        if not self._unbudgeted:
+            return policy
+        return replace(
+            policy,
+            budget=replace(
+                policy.budget,
+                monthly_dollars=1.0,
+                reserve_dollars=0.0,
+                estimated_dollars_per_runtime_second=0.0,
+            ),
+            dispatch=replace(policy.dispatch, max_inflight=1),
+        )
+
+    def _effective_max_claims(self, candidates, *, backlog_present: bool = False) -> int:
+        if not self._unbudgeted:
+            return super()._effective_max_claims(candidates, backlog_present=backlog_present)
+        return max(0, self.config.max_claims) if candidates else 0
+
+    def _reserve_budget(self, owner: str, **request: Any) -> bool:
+        return True if self._unbudgeted else super()._reserve_budget(owner, **request)
 
     @property
     def _splits(self) -> bool:

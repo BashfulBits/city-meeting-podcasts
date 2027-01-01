@@ -3,8 +3,9 @@
 **Status: L3 — running on the TPU (2026-12-31).** The sidecar, engine artifact, snapping, re-cut command,
 private store, the stage's adopt path and the `transcript-diarize` pull worker (§6.2) are built.
 `DIARIZE_PIPELINE_VERSION` is `"4"` with the threshold tuned to 0.9 (§3.1). The CPU stage cannot write
-the sidecar and is set not to compute (`speakers.stage_compute_enabled: false`), so only the TPU worker
-produces results; parity for CPU, Kaggle and Modal is GH#3894. Evidence for the numbers quoted below is in
+the sidecar and is set not to compute (`speakers.stage_compute_enabled: false`); off the TPU the pull
+worker runs the portable ONNX engine on GitHub runners (§6.4, GH#3894). Kaggle diarization is not built,
+and Modal is deliberately left to transcription. Evidence for the numbers quoted below is in
 [review/72](72-tpu-whisper-spot-transcription-plan.md) §11–§13.
 
 Related: review/31 (diarization and speaker identity), review/18 (work distribution and leases),
@@ -353,6 +354,36 @@ second backend (the Mac mini) that needs no new coordination code.
 `diarize()` already takes `clustering_threshold`, and the threshold is in the recipe hash, so a per-body value
 is a config lookup at the call site. Proposed: an optional `clustering_threshold` on each `speakers.pilot`
 entry, set only after the labeled set (review/72 §12.7) supports it.
+
+### 6.4 The portable ONNX engine and the GitHub worker (GH#3894) — built
+
+The TPU stops with the Google credit (2027-01-06). `sherpa-onnx` returns turns only, so it cannot replace
+it. `citypods/diarize_onnx.py` runs the same two ONNX models in onnxruntime, keeps the window embeddings,
+and reuses `diarize_cpu` for span selection, clustering and turn assembly, so it writes the same artifact
+and sidecar as the TPU. Its TitaNet front end is the TPU's (`FRONT_END`, same embedding version) in numpy.
+The engine name is `onnx`: it is in the recipe hash, and the stage adopts `tpu-jax`, then `onnx`, then
+`sherpa-onnx`. No pipeline version changes, so nothing already diarized is redone.
+
+`.github/workflows/diarize.yml` runs `scripts/compute/diarize_app.py` four times a day: the §6.2 worker
+with this engine as backend `github-actions`. It reserves no budget (public-repository runners are free),
+takes the same `<source>@diarize` leases as the TPU so the two never do one recording twice, and stops
+claiming after about four hours (`CITYPODS_WORKER_DEADLINE`).
+
+Checked 2026-12-31 (on an Apple Silicon Mac; GitHub runner speed is not measured yet):
+
+- Against `sherpa-onnx` on 61 gold clips (6.4 h): same turn count on 46 and never more than 3 apart, same
+  speaker count on 55 and never more than 1 apart, label agreement 0.963 or better, speech IoU 0.998 or
+  better, voiceprint cosine 0.999 or better on identical spans. About 3x faster (44x real time on 10 cores).
+- Against stored `tpu-jax` sidecars for 17 meetings of 22–41 minutes: 16 have the TPU's speaker and turn
+  counts. On a 4.5 h meeting: identical turns (1,196) and speakers (79), 7 minutes on 4 threads, 4.9 GB peak.
+- The exception (38 minutes) has 2 speakers here and in `sherpa-onnx`, 3 on the TPU, from the same frames
+  and spans. It sits on the threshold, and all three label it differently.
+- **TPU voiceprints of very short spans differ from sherpa's.** In that meeting, spans of 0.25–0.65 s
+  have cosine 0.93–0.96 with sherpa's extractor on the TPU and 0.999 or better here. The likely cause is
+  the padding to fixed shapes on the TPU; not confirmed, and not changed here.
+
+New hosted audio is roughly 8–14 hours a day. A version bump that re-diarizes the whole catalog is the
+case CPU runners do not cover comfortably.
 
 ## 7. Verification so far
 

@@ -206,7 +206,9 @@ nvidia-nvtx-cu12==12.8.90
 omegaconf==2.3.1
     # via whisperx
 onnxruntime==1.28.0
-    # via faster-whisper
+    # via
+    #   -r constraints/asr.in
+    #   faster-whisper
 opencv-python-headless==5.0.0.93
     # via -r constraints/asr.in
 opentelemetry-api==1.45.2
@@ -356,6 +358,7 @@ scikit-learn==1.9.0
     #   pytorch-metric-learning
 scipy==1.18.0
     # via
+    #   -r constraints/asr.in
     #   pyannote-metrics
     #   scikit-learn
 sherpa-onnx==1.13.7

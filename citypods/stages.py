@@ -9833,7 +9833,7 @@ def _diarize_spec_hash(ep: Episode, model: str, embedding_model: str) -> str:
 # Engines whose artifacts the stage will adopt, preferred first. An artifact is addressed by
 # audio + recipe (never the transcript), and the engine name is part of the recipe, so each
 # producer's output has its own key and the stage looks for them in this order.
-_DIARIZE_ENGINES = ("tpu-jax", "sherpa-onnx")
+_DIARIZE_ENGINES = ("tpu-jax", "onnx", "sherpa-onnx")
 
 
 def _diarize_engine_identity(
