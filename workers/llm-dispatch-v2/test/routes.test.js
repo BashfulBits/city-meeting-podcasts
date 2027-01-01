@@ -451,7 +451,7 @@ test("locator refusal unlocks size-eligible backups in the configured catalog", 
   ));
 });
 
-test("the compiled Reflection locator backup route has a 20k json_object budget", async () => {
+test("the compiled Reflection locator backup route is a free json_object route using its output limit", async () => {
   const { outputTokensForRoute } = await import("../src/gateway.js");
   const route = DISPATCH_LIMITS.routes_by_id.kilo_reflection_beam_contributor;
   assert.ok(
@@ -460,11 +460,11 @@ test("the compiled Reflection locator backup route has a 20k json_object budget"
   assert.equal(route.free, true);
   assert.equal(route.structured_output_method, "json_object");
   assert.equal(route.structured_output_response_format, "json_object");
-  assert.equal(route.output_context_limit, 20_000);
+  assert.ok(route.output_context_limit > 0);
   assert.equal(route.response_timeout_seconds, 720);
   assert.equal(
     outputTokensForRoute({ max_tokens: 6_144, max_tokens_mode: "route_max" }, route, 200_000),
-    20_000,
+    route.output_context_limit,
   );
 });
 

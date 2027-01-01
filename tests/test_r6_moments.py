@@ -682,8 +682,22 @@ def test_counted_cap_is_the_unratioed_static_cap(monkeypatch):
         _moment_model_counted_cap,
     )
 
-    assert _moment_model_counted_cap("zai/glm-5.3-flash", MOMENTS_OUTPUT_TOKEN_BUDGET) == (
-        1_000_000 - MOMENTS_OUTPUT_TOKEN_BUDGET
+    glm_routes = llm_policy.ROUTE_CANDIDATES["zai/glm-5.3-flash"]
+    expected_caps = []
+    for glm_route in glm_routes:
+        if MOMENTS_OUTPUT_TOKEN_BUDGET > glm_route.output_context_limit:
+            continue
+        caps = [glm_route.input_context_limit - MOMENTS_OUTPUT_TOKEN_BUDGET]
+        if glm_route.hard_input_ceiling:
+            caps.append(glm_route.hard_input_ceiling)
+        tpm = getattr(getattr(glm_route, "quota", None), "tpm", None)
+        if tpm:
+            burst = getattr(glm_route, "burst_tokens", None) or tpm
+            caps.append(burst - MOMENTS_OUTPUT_TOKEN_BUDGET)
+        expected_caps.append(min(caps))
+    assert expected_caps
+    assert _moment_model_counted_cap("zai/glm-5.3-flash", MOMENTS_OUTPUT_TOKEN_BUDGET) == max(
+        expected_caps
     )
     assert _moment_model_counted_cap("no-such-model", MOMENTS_OUTPUT_TOKEN_BUDGET) is None
 

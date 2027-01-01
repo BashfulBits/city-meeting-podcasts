@@ -196,8 +196,8 @@ def test_gemini_helium_and_hydrogen_routes_cover_both_keys_with_owner_limits():
         assert route["rpd"] == 20
         assert route["tpm"] == 225000  # 250k bounded by token_estimate_buffer 0.90
         assert route["free"] is True
-        assert route["input_context_limit"] == 1048576
-        assert route["output_context_limit"] == 65536
+        assert route["input_context_limit"] == raw_routes[route_id]["input_context_limit"]
+        assert route["output_context_limit"] == raw_routes[route_id]["output_context_limit"]
         assert route["hard_input_ceiling"] == raw_routes[route_id]["hard_input_ceiling"]
     assert routes["gemini_gemini_helium_primary"]["structured_output_method"] == (
         "json_schema_relaxed"
@@ -220,15 +220,18 @@ def test_gemini_helium_and_hydrogen_routes_cover_both_keys_with_owner_limits():
 
 def test_compiled_routes_materialize_route_specific_input_and_output_limits():
     compiled = compile_llm_limits.compile_limits()
-    gemini = compiled["routes_by_id"]["gemini_3_1_flash_lite_primary"]
-    gemma = compiled["routes_by_id"]["gemma_4_31b_primary"]
-    openrouter_gemma = compiled["routes_by_id"]["openrouter_google_gemma_4_26b_a4b_it_free"]
-    assert (gemini["input_context_limit"], gemini["output_context_limit"]) == (1048576, 65536)
-    assert (gemma["input_context_limit"], gemma["output_context_limit"]) == (262144, 32768)
-    assert (openrouter_gemma["input_context_limit"], openrouter_gemma["output_context_limit"]) == (
-        131072,
-        32768,
-    )
+    raw_routes = _raw_routes_by_id()
+    for route_id in (
+        "gemini_3_1_flash_lite_primary",
+        "gemma_4_31b_primary",
+        "openrouter_google_gemma_4_26b_a4b_it_free",
+    ):
+        route = compiled["routes_by_id"][route_id]
+        raw = raw_routes[route_id]
+        assert (route["input_context_limit"], route["output_context_limit"]) == (
+            raw["input_context_limit"],
+            raw["output_context_limit"],
+        )
     assert all(
         isinstance(route["input_context_limit"], int)
         and isinstance(route["output_context_limit"], int)
@@ -758,11 +761,12 @@ def test_token_estimate_buffer_scales_route_and_provider_token_budgets():
     assert gemini["tpm"] == 225_000
     assert gemma["tpm"] == 14_400
 
-    # RPM / RPD unscaled with split-cap (1.0)
+    # RPM / RPD unscaled with split-cap (1.0); context limits pass through from config.
+    raw_gemini = _raw_routes_by_id()["gemini_3_5_flash_lite_primary"]
     assert gemini["rpm"] == 15
     assert gemini["rpd"] == 500
-    assert gemini["input_context_limit"] == 1048576
-    assert gemini["output_context_limit"] == 65536
+    assert gemini["input_context_limit"] == raw_gemini["input_context_limit"]
+    assert gemini["output_context_limit"] == raw_gemini["output_context_limit"]
 
     # `monthly_tpm` gated nothing (no consumer reads it, and the compiled provider block drops it);
     # its only user, the native Mistral provider, was removed 2026-09-30. Consumption is stopped by
