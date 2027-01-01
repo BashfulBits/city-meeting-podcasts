@@ -894,58 +894,6 @@ def test_prune_duplicate_uids_does_not_queue_with_audio():
     assert wf["concurrency"] == {"group": "prune-duplicate-uids", "cancel-in-progress": False}
 
 
-def test_granicus_sustained_probe_is_manual_isolated_and_archived():
-    wf, job = _job("granicus-probe.yml", job_name="probe")
-
-    assert set(_on(wf)) == {"workflow_dispatch"}
-    inputs = _on(wf)["workflow_dispatch"]["inputs"]
-    assert inputs["probe_kind"]["default"] == "transport"
-    assert inputs["probe_kind"]["options"] == [
-        "transport",
-        "worker",
-        "chunked-canary",
-        "sustained",
-    ]
-    assert wf["permissions"] == {"contents": "read", "actions": "read"}
-    assert wf["concurrency"]["group"] == "audio"
-    assert wf["concurrency"]["cancel-in-progress"] is False
-
-    runs = "\n".join(str(step.get("run", "")) for step in job["steps"])
-    assert "probe_granicus_sustained.py" in runs
-    assert "probe_granicus_transport.py" in runs
-    assert "probe_granicus_worker.py" in runs
-    assert "probe_granicus_chunked.py" in runs
-    assert "--range-mib" in runs
-    assert "--full-download-max-mib" in runs
-    assert "--full-download-count" in runs
-    assert "$((" not in runs
-    assert "audio.yml --status in_progress" in runs
-    assert "audio.yml --status queued" in runs
-    assert "--sha256" in runs
-
-    # `durations` is a free-form string input; must be passed via env, never inlined into
-    # `run:` shell text (script-injection guard — the other inputs used inline here are
-    # GitHub-validated `number`s, so they can't carry shell metacharacters).
-    assert "${{ inputs.durations }}" not in runs
-    sustained_step = next(
-        step for step in job["steps"] if step.get("name") == "Run sustained Granicus matrix"
-    )
-    assert sustained_step["env"]["DURATIONS"] == "${{ inputs.durations }}"
-    assert '--durations "$DURATIONS"' in sustained_step["run"]
-
-    chunked_step = next(
-        step
-        for step in job["steps"]
-        if step.get("name") == "Run chunked Worker byte-accuracy canary"
-    )
-    assert chunked_step["env"]["CANARY_URL"] == "${{ inputs.canary_url }}"
-    assert '--url "$CANARY_URL"' in chunked_step["run"]
-
-    upload = next(step for step in job["steps"] if "upload-artifact" in step.get("uses", ""))
-    assert upload["if"] == "always()"
-    assert upload["with"]["path"] == "granicus-*-results.json"
-
-
 def test_ci_has_a_concurrency_group():
     # MR-GH-05: ci.yml runs on every pull_request push with no concurrency group, so rapid
     # pushes ran overlapping CI to completion instead of canceling the superseded run.
@@ -1630,18 +1578,14 @@ def test_no_workflow_inlines_a_free_form_dispatch_input_in_run_text():
     )
 
 
-def test_contracts_wait_loop_polls_both_audio_and_granicus_probe():
-    # CR2-GH-19: granicus-probe.yml shares audio.yml's `group: audio` concurrency slot, so a wait
-    # loop that only checks audio.yml can proceed to probe Granicus while granicus-probe.yml is
-    # actively running — the exact 403-storm scenario this gate exists to prevent.
+def test_contracts_wait_loop_polls_audio():
     _wf, job = _job("contracts.yml")
     wait_step = next(
         s for s in job["steps"] if s.get("name") == "Wait for active audio runs to finish"
     )
     run = wait_step["run"]
-    assert "audio.yml granicus-probe.yml" in run or (
-        "audio.yml" in run and "granicus-probe.yml" in run
-    )
+    assert "audio.yml" in run
+    assert "granicus-probe.yml" not in run
 
 
 def test_contracts_wait_loop_does_not_merge_stderr_into_the_json_comparison():
