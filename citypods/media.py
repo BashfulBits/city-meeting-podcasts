@@ -1133,13 +1133,33 @@ def _download_audio(
                 actual_duration is None
                 or actual_duration < _TRUNCATION_MIN_RATIO * expected_duration
             ):
-                _log_ffmpeg_event(
-                    log,
-                    f"[enrich] source-cache direct audio incomplete actual_seconds="
-                    f"{actual_duration} expected_seconds={expected_duration:.0f} "
-                    "strategy=cloudflare-worker-chunked",
-                )
-                succeeded = False
+                if (
+                    not streamed
+                    and not _granicus_archive_url(url)
+                    and actual_duration is not None
+                    and actual_duration > 0
+                    and _direct_short_source_confirmed(
+                        url,
+                        actual_duration,
+                        expected_duration=expected_duration,
+                        ffmpeg_binary=ffmpeg_binary,
+                        stop=stop,
+                        log=log,
+                    )
+                ):
+                    if on_verified_short is not None:
+                        on_verified_short()
+                    # Do not call on_verified_whole: a header-duration match permits a small
+                    # shortfall tolerance and is not byte-completeness proof for
+                    # _guard_against_replaced_source.
+                else:
+                    _log_ffmpeg_event(
+                        log,
+                        f"[enrich] source-cache direct audio incomplete actual_seconds="
+                        f"{actual_duration} expected_seconds={expected_duration:.0f} "
+                        "strategy=cloudflare-worker-chunked",
+                    )
+                    succeeded = False
             elif actual_duration is not None and (
                 floor := _cut_off_floor(
                     url, actual_duration, ffmpeg_binary=ffmpeg_binary, stop=stop, log=log
@@ -1408,11 +1428,14 @@ def _decoded_audio_secs(
 
 
 def _probe_remote_audio_secs(url: str, ffmpeg_binary: str) -> float | None:
-    """The duration the source's header gives its first audio stream, or ``None``.
+    """The longest audio-stream duration the source's header gives, or ``None``.
 
     An HLS playlist gives its streams none, so the Granicus stream copy uses the playlist total.
+    All audio streams are checked (``a``, not ``a:0``) because ``_download_audio`` omits ``-map``
+    and ffmpeg may select a later track with more channels.
     """
     ffprobe = "ffprobe".join(ffmpeg_binary.rsplit("ffmpeg", 1))
+    is_stream = _granicus_stream_url(url)
     try:
         out = subprocess.run(
             [
@@ -1425,9 +1448,9 @@ def _probe_remote_audio_secs(url: str, ffmpeg_binary: str) -> float | None:
                 "-rw_timeout",
                 str(_STALL_TIMEOUT_US),
                 "-select_streams",
-                "a:0",
+                "a:0" if is_stream else "a",
                 "-show_entries",
-                "format=duration" if _granicus_stream_url(url) else "stream=duration",
+                "format=duration" if is_stream else "stream=duration",
                 "-of",
                 "default=nw=1:nk=1",
                 url,
@@ -1437,9 +1460,47 @@ def _probe_remote_audio_secs(url: str, ffmpeg_binary: str) -> float | None:
             text=True,
             timeout=_PROBE_TIMEOUT_S,
         ).stdout.strip()
-        return float(out) if out else None
+        durations = [float(line) for line in out.splitlines() if line.strip() and line != "N/A"]
+        return max(durations) if durations else None
     except (subprocess.TimeoutExpired, subprocess.CalledProcessError, OSError, ValueError):
         return None
+
+
+def _direct_short_source_confirmed(
+    url: str,
+    actual: float,
+    *,
+    expected_duration: float,
+    ffmpeg_binary: str,
+    stop: Callable[[], bool] | None,
+    log: Callable[[str], None] | None,
+) -> bool:
+    """Whether a short non-Granicus direct file matches its own remote audio header.
+
+    A truncated download still has a full-length remote header, while a broken publisher stub
+    (e.g. a 3-second file for a 5-hour meeting) declares the same short duration it decoded to.
+    Keeping the copy lets the silence planner classify it as ``silent`` or ``partial`` instead of
+    retrying indefinitely as ``timeline-cache``.
+    """
+    if not url.startswith(("http://", "https://")):
+        return False
+    with (
+        HOST_LIMITER.slots((url,), stop=stop),
+        DISTRIBUTED_PROVIDER_LEASES.slots((url,), stop=stop),
+    ):
+        source = _probe_remote_audio_secs(url, ffmpeg_binary)
+    if source is None or source <= 0:
+        return False
+    margin = max(2.0, source * _CUT_OFF_MIN_FRACTION)
+    if actual < source - margin:
+        return False
+    _log_ffmpeg_event(
+        log,
+        f"[enrich] source-cache direct audio short recording, header matches "
+        f"actual_seconds={actual:.1f} source_seconds={source:.1f} "
+        f"expected_seconds={expected_duration:.0f}",
+    )
+    return True
 
 
 def _cut_off_floor(

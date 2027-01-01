@@ -4601,3 +4601,121 @@ def test_a_player_stream_is_only_read_through_a_configured_relay(monkeypatch, tm
 
     assert dest.exists() is relayed
     assert bool(whole) is relayed
+
+
+@pytest.mark.parametrize(
+    ("actual", "remote_header", "kept"),
+    [
+        (2.88, 2.88, True),  # Travis County 669b8cfa91.mp4-style stub
+        (79.0, 79.0, True),  # short audio track verified against remote header
+        (2.88, 56194.0, False),  # genuinely cut-off transfer
+        (2.88, 20.0, False),  # short against a 20s header: tight margin rejects it
+        (2.88, None, False),  # unreadable header proves nothing
+        (0.0, 0.0, False),  # empty decode never confirmed
+    ],
+)
+def test_short_non_granicus_direct_copy_is_checked_against_remote_header(
+    monkeypatch, tmp_path, actual, remote_header, kept
+):
+    import citypods.media as media
+
+    monkeypatch.setattr(
+        media, "_run_ffmpeg_guarded", lambda cmd, **_kwargs: Path(cmd[-1]).write_bytes(b"mp4")
+    )
+    monkeypatch.setattr(media, "_probe_duration_secs", lambda *_args: actual)
+    monkeypatch.setattr(media, "_probe_remote_audio_secs", lambda *_args: remote_header)
+    short: list[bool] = []
+    whole: list[bool] = []
+    dest = tmp_path / "source.mka"
+    url = "https://cpmedia.azureedge.net/traviscotx/669b8cfa91.mp4"
+
+    ok = media._download_audio(
+        url,
+        dest,
+        expected_duration=56194.0,
+        on_verified_short=lambda: short.append(True),
+        on_verified_whole=lambda: whole.append(True),
+    )
+
+    assert ok is kept
+    assert short == ([True] if kept else [])
+    assert whole == []
+    assert dest.exists() is kept
+
+
+def test_probe_remote_audio_secs_uses_longest_audio_track(monkeypatch):
+    """If a file has a 79s first track and a 3600s second track, report 3600s."""
+    import subprocess
+
+    import citypods.media as media
+
+    seen_cmd: list[str] = []
+
+    def _run(cmd, **_kwargs):
+        seen_cmd.extend(cmd)
+        return subprocess.CompletedProcess(cmd, 0, stdout="79.0\n3600.0\n", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", _run)
+    result = media._probe_remote_audio_secs("https://cpmedia.example/multi.mp4", "ffmpeg")
+
+    assert result == 3600.0
+    assert seen_cmd[seen_cmd.index("-select_streams") + 1] == "a"
+
+
+def test_short_multi_track_copy_is_rejected_against_longer_track(monkeypatch, tmp_path):
+    """A 79s copy of a file whose second audio track is 3600s must not be verified as short."""
+    import subprocess
+
+    import citypods.media as media
+
+    monkeypatch.setattr(
+        media, "_run_ffmpeg_guarded", lambda cmd, **_kwargs: Path(cmd[-1]).write_bytes(b"mp4")
+    )
+    monkeypatch.setattr(media, "_probe_duration_secs", lambda *_args: 79.0)
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda cmd, **_kwargs: subprocess.CompletedProcess(
+            cmd, 0, stdout="79.0\n3600.0\n", stderr=""
+        ),
+    )
+    short: list[bool] = []
+    whole: list[bool] = []
+    dest = tmp_path / "source.mka"
+
+    ok = media._download_audio(
+        "https://cpmedia.example/multi.mp4",
+        dest,
+        expected_duration=3600.0,
+        on_verified_short=lambda: short.append(True),
+        on_verified_whole=lambda: whole.append(True),
+    )
+
+    assert ok is False
+    assert short == []
+    assert whole == []
+    assert not dest.exists()
+
+
+def test_short_granicus_archive_copy_skips_direct_header_confirmation(monkeypatch, tmp_path):
+    """Granicus archive URLs use the byte-verified Worker fallback, not the direct header."""
+    import citypods.media as media
+
+    monkeypatch.setenv("GRANICUS_PROXY_BASE_URL", "https://worker.example")
+    monkeypatch.setenv("GRANICUS_PROXY_TOKEN", "secret")
+    monkeypatch.setattr("citypods.granicus_proxy.validate_source_url", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        media, "_run_ffmpeg_guarded", lambda cmd, **_kwargs: Path(cmd[-1]).write_bytes(b"mp4")
+    )
+    monkeypatch.setattr(media, "_probe_duration_secs", lambda *_args: 2.88)
+
+    def _no_probe(*_args):
+        raise AssertionError("Granicus archive URL should not use direct header confirmation")
+
+    monkeypatch.setattr(media, "_probe_remote_audio_secs", _no_probe)
+    monkeypatch.setattr(media, "_download_granicus_audio_fallback", lambda *_a, **_k: False)
+    dest = tmp_path / "source.mka"
+    source = "https://archive-video.granicus.com/fortworthgov/fortworthgov_test.mp4"
+
+    assert media._download_audio(source, dest, expected_duration=3600.0) is False
+    assert not dest.exists()
