@@ -4583,8 +4583,7 @@ def test_a_player_stream_is_only_read_through_a_configured_relay(monkeypatch, tm
     def _direct(*_args, **_kwargs):
         raise AssertionError("read the stream directly")
 
-    monkeypatch.setenv("GRANICUS_PROXY_BASE_URL", "worker.example")
-    monkeypatch.setenv("GRANICUS_PROXY_TOKEN", "secret-token")
+    monkeypatch.setattr(media, "_stream_relay_configured", lambda: True)
     monkeypatch.setattr(media, "_download_stream_relay", _relay)
     monkeypatch.setattr(media, "_run_ffmpeg_guarded", _direct)
     source = (
