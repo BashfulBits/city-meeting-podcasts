@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Tests no longer pin measured route context limits.** Updated catalog, moments, judging, and
+  Worker route tests to compare against configured/compiled route limits instead of fixed
+  constants so provider-catalog calibration PRs (such as #3899 from #3772) do not fail when probes
+  update those values.
+
 - **Judging (`_count_superseded_outstanding`).** Drop settled (`JobResult` or missing) `pending`
   markers for superseded subjects while keeping queued (`JobHandle`), unreadable, retired-role,
   and empty-recipe markers. Previously orphaned markers stayed in `episodes.json` forever after
