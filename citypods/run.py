@@ -3477,15 +3477,23 @@ def _build_impl(
     # Restore the durable state snapshot from the bucket (canonical) before loading any state,
     # so a missing/evicted actions/cache self-heals instead of losing derived artifacts.
     if not dry_run and not state_snapshot_restored:
+        pull_kwargs: dict[str, object] = {}
+        if phase == "enrich" and scoped:
+            # Scoped enrich runs only append a fresh run_events/ file (pushed via only_paths);
+            # they never read historical events, which make up ~98% of the state object count.
+            pull_kwargs["exclude_prefixes"] = (f"{RUN_EVENTS_DIR_NAME}/",)
         if shard is not None or source:
             owned_sources = owned if shard is not None else {source}
             from citypods.statesync import shard_pull_prefixes
 
             restored = pull_state(
-                storage, state_dir, only_prefixes=shard_pull_prefixes(owned_sources)
+                storage,
+                state_dir,
+                only_prefixes=shard_pull_prefixes(owned_sources),
+                **pull_kwargs,
             )
         else:
-            restored = pull_state(storage, state_dir)
+            restored = pull_state(storage, state_dir, **pull_kwargs)
         if restored:
             from citypods.events import emit_event
 
