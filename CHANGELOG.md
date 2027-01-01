@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **TPU workers transcribe the recent archive before comparisons.** `gcp-tpu` now takes
+  untranscribed episodes past the feed window (and diarizes them), then comparison transcriptions.
+  Quarantined episodes no longer hold comparisons back or make a VM end as failed (review/80 §7).
+
 - **Tests no longer pin measured route caps.** The Reflection Beam Contributor tests stop asserting
   fixed input/output context limits, so provider-catalog `/apply` cap updates no longer fail the
   pre-merge test run. The limits stay measured by the daily and weekly probes.
