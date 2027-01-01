@@ -10,6 +10,7 @@ import pytest
 
 import citypods.compute.diarize_worker as dw
 import citypods.compute.external_worker as ew
+from citypods.compute import tpu_records
 from citypods.compute.diarize_worker import EngineResult, ExternalDiarizeWorker
 from citypods.compute.external_worker import ExternalWorkerConfig
 from citypods.diarize_engine import engine_done
@@ -805,3 +806,21 @@ def test_a_failed_device_phase_is_tried_twice(tmp_path, monkeypatch, failures, f
     assert worker._deferred_failed == failed
     assert bool(worker._pending_transcript_records) is not bool(failed)
     worker.close()
+
+
+@pytest.mark.parametrize(("backend", "kept"), [("github-actions", ["short"]), ("gcp-tpu", None)])
+def test_a_free_runner_skips_recordings_too_long_for_it(tmp_path, monkeypatch, backend, kept):
+    items = [
+        WorkItem(
+            source_key="s", episode_uid=uid, work_class="transcript-diarize", duration_hours=hours
+        )
+        for uid, hours in (("short", 7.9), ("long", 8.1))
+    ]
+    monkeypatch.setenv("CITYPODS_DIARIZE_MAX_HOURS", "8")
+    monkeypatch.setattr(tpu_records.BackgroundRecords, "_manifest", lambda self: items)
+    worker = ExternalDiarizeWorker.__new__(ExternalDiarizeWorker)
+    worker.config = SimpleNamespace(backend=backend)
+    worker._spool = None
+
+    assert [i.episode_uid for i in worker._manifest()] == (kept or ["short", "long"])
+    assert (worker._record_spool() is None) == (backend == "gcp-tpu")

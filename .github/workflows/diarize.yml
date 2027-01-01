@@ -87,6 +87,8 @@ jobs:
           R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
           # Without this the log of a killed worker is still sitting in its buffer.
           PYTHONUNBUFFERED: "1"
+          # Fewer glibc arenas, so memory freed by one recording is there for the next.
+          MALLOC_ARENA_MAX: "2"
           MAX_CLAIMS: ${{ github.event.inputs.max_claims || '500' }}
         run: |
           if [ -z "$B2_PRIVATE_BUCKET" ]; then

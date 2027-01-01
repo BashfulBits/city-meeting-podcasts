@@ -369,6 +369,11 @@ with this engine as backend `github-actions`. It reserves no budget (public-repo
 takes the same `<source>@diarize` leases as the TPU so the two never do one recording twice, and stops
 claiming after about four hours (`CITYPODS_WORKER_DEADLINE`).
 
+A 16 GB runner is tight. The worker there keeps its record cache on disk, reads no audio ahead, and skips
+recordings over 8 hours (`CITYPODS_DIARIZE_MAX_HOURS`), which stay queued. Measured 2027-01-01 before those
+three changes: 28x real time on 4 vCPU, a 6.9 h meeting peaked at 11.5 GB, and a 7.6 h one that followed
+two others ran out of memory.
+
 Checked 2026-12-31 (on an Apple Silicon Mac; GitHub runner speed is not measured yet):
 
 - Against `sherpa-onnx` on 61 gold clips (6.4 h): same turn count on 46 and never more than 3 apart, same

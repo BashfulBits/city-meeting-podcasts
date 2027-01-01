@@ -141,7 +141,20 @@ class OnnxEngine:
             "[diarize-onnx] " + " ".join(f"{k}={v:.1f}" for k, v in stats.items()),
             flush=True,
         )
-        return EngineResult(turns=out.turns, sidecar=out.sidecar.to_bytes())
+        result = EngineResult(turns=out.turns, sidecar=out.sidecar.to_bytes())
+        _release_freed_memory()
+        return result
+
+
+def _release_freed_memory() -> None:
+    """Hand freed heap back to the system; glibc otherwise keeps one long recording's worth."""
+    import ctypes
+    import sys
+
+    if sys.platform == "linux":
+        trim = getattr(ctypes.CDLL(None), "malloc_trim", None)
+        if trim is not None:
+            trim(0)
 
 
 def _peak_rss_gb() -> float:
@@ -204,6 +217,7 @@ class ExternalDiarizeWorker(
             budget_bytes=_finish_budget_bytes(),
         )
         self._init_records()
+        self._spool: tempfile.TemporaryDirectory | None = None
 
     def _prefetch_estimate(self, item: WorkItem) -> int:
         """Decoded-PCM bytes held while this item waits (0 if the engine cannot decode)."""
@@ -258,6 +272,21 @@ class ExternalDiarizeWorker(
     @property
     def _unbudgeted(self) -> bool:
         return self.config.backend in _FREE_BACKENDS
+
+    def _record_spool(self) -> Path | None:
+        if not self._unbudgeted:
+            return None
+        if self._spool is None:
+            self._spool = tempfile.TemporaryDirectory(prefix="citypods-records-")
+        return Path(self._spool.name)
+
+    def _manifest(self) -> list[WorkItem]:
+        """A free runner skips recordings too long for its memory; they stay queued."""
+        items = super()._manifest()
+        limit = float(os.environ.get("CITYPODS_DIARIZE_MAX_HOURS") or 0)
+        if not self._unbudgeted or limit <= 0:
+            return items
+        return [item for item in items if (item.duration_hours or 0) <= limit]
 
     def _budget_policy(self, work_class: str | None = None):
         policy = super()._budget_policy(work_class)
