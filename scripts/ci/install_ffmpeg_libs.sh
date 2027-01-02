@@ -65,7 +65,7 @@ if [[ -d "${APT_SOURCES_DIR}" ]]; then
   for source in "${APT_SOURCES_DIR}"/*; do
     [[ -f "${source}" ]] || continue
     if grep -q 'packages\.microsoft\.com' "${source}" 2>/dev/null; then
-      echo "::warning::disabling apt source $(basename "${source}") for this run" >&2
+      echo "::notice::disabling apt source $(basename "${source}") for this run" >&2
       sudo mv "${source}" "${source}.disabled"
     fi
   done

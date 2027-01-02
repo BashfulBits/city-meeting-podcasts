@@ -186,7 +186,7 @@ def test_disables_broken_microsoft_source(env):
     disabled = env["sources"] / "microsoft-prod.list.disabled"
     assert disabled.exists() and disabled.read_text() == microsoft_source
     assert ubuntu.exists()
-    assert "disabling apt source microsoft-prod.list" in result.stderr
+    assert "::notice::disabling apt source microsoft-prod.list" in result.stderr
     calls = env["log"].read_text().splitlines()
     assert calls[0].endswith("update") and "install" in calls[1]
 
