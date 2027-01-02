@@ -1592,6 +1592,7 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
     cache_observations: Counter = Counter()
     origin_refreshed: set[int] = set()
     origin_failed: dict[int, StorageReadUnavailable | TextsUnavailable] = {}
+    submit_valid = ValidItems()
 
     def measure_memory() -> None:
         nonlocal cache_value_bytes
@@ -1664,6 +1665,8 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
         ctx.texts_for_origin = cache_origin_texts
 
     def finish() -> JudgingStats:
+        if submit_valid.rows():
+            ctx.record_valid(submit_valid)
         completed = _finish(ordered, ctx, stats)
         measure_memory()
         cache_observations["transcript_cache_spills"] = texts_cache.spills
@@ -1830,7 +1833,17 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
             if probes_in_packet:
                 stats.counts[f"probes_submitted:{model}"] += probes_in_packet
             if isinstance(outcome, JobResult):
-                _record(packet, backend.parse(packet, outcome.output), stats)
+                rows = backend.parse(packet, outcome.output)
+                _record(packet, rows, stats)
+                answered = {
+                    (s.subject_id, r.get("question_id"), r.get("context_tier")) for s, r in rows
+                }
+                for item in packet.items:
+                    ok = any(
+                        (s.subject_id, item.question_id, item.tier) in answered
+                        for s in item.subjects
+                    )
+                    submit_valid.add(packet.recipe_hash, item.qid, 1 if ok else 0)
             elif isinstance(outcome, JobHandle):
                 for item in packet.items:
                     for subject in item.subjects:

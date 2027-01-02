@@ -4346,6 +4346,44 @@ def test_collecting_answers_records_the_accepted_count_per_packet():
     assert {row["recipe_hash"] for row in taken} <= set(dispatch.records)
 
 
+def test_synchronous_submit_result_records_valid_items():
+    """A cached/immediate JobResult on submit records accepted and missed items in ValidItems."""
+    ep = _episode(uid="ep-sync")
+    taken: list = []
+    submitted_qids: dict[str, list[str]] = {}
+
+    def sync_submit(packet, job):
+        submitted_qids[job.recipe_hash] = [item.qid for item in packet.items]
+        if packet.role == "anchor":
+            # Answer only the first question, leaving the other unanswered.
+            out = answer_job(job, anchor_p=0.9)
+            first = packet.items[0].qid
+            out["answers"] = {first: out["answers"][first]}
+            return JobResult(task=job.task, recipe_hash=job.recipe_hash, output=out)
+        return JobResult(task=job.task, recipe_hash=job.recipe_hash, output={})
+
+    ctx = _ctx(FakeDispatch(), record_valid=lambda valid: taken.extend(valid.rows()))
+    ctx.submit = sync_submit
+    runner.run([ep], ctx)
+
+    by_recipe = {row["recipe_hash"]: row["parts"] for row in taken}
+    assert by_recipe
+    anchor_recipe, anchor_parts = next(
+        (recipe, parts) for recipe, parts in by_recipe.items() if recipe.startswith("judge-anchor-")
+    )
+    anchor_qids = submitted_qids[anchor_recipe]
+    assert len(anchor_qids) >= 2
+    assert anchor_parts == {qid: (1 if i == 0 else 0) for i, qid in enumerate(anchor_qids)}
+    sibling_entries = [
+        (recipe, parts)
+        for recipe, parts in by_recipe.items()
+        if recipe.startswith("judge-sibling-")
+    ]
+    assert sibling_entries
+    for recipe, parts in sibling_entries:
+        assert parts == {qid: 0 for qid in submitted_qids[recipe]}
+
+
 def _arm_units(meetings: int, per_meeting: int = 10):
     base = _numbered_packet().items[1]
     units = []
