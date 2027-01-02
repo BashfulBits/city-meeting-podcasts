@@ -2052,6 +2052,78 @@ def test_roster_mismatch_excuses_members_the_source_shows_as_departed():
     )
 
 
+def test_roster_mismatch_minutes_only_alias_does_not_clear_departed():
+    """Minutes-only body aliases (e.g. Pflugerville worksessions) have no roster source, so
+    attending one must not erase a term-ended member's departure from the parent body."""
+    from citypods.audit import check_roster_mismatch
+    from citypods.membership import MembershipClaim
+    from citypods.models import MembershipRecord
+
+    records = {
+        f"uid{month}": {
+            "published": f"2026-{month:02d}-05T18:00:00+00:00",
+            "body": "Planning and Zoning Commission",
+            "minutes_roster": {
+                "members": [
+                    {"name": "Ann Lee", "status": "present"},
+                    {"name": "Dee Park", "status": "present"},
+                ]
+            },
+        }
+        for month in (8, 9, 10, 11)
+    }
+    records["ws1"] = {
+        "published": "2026-01-05T18:00:00+00:00",
+        "body": "Planning & Zoning Worksession",
+        "minutes_roster": {
+            "members": [
+                {"name": "Ann Lee", "status": "present"},
+                {"name": "Dee Park", "status": "present"},
+            ]
+        },
+    }
+    listed = [
+        MembershipRecord(body="Planning and Zoning Commission", full_name="Ann Lee"),
+        MembershipRecord(
+            body="Planning and Zoning Commission",
+            full_name="Dee Park",
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+        ),
+    ]
+    history = [
+        MembershipClaim(
+            city="demo-tx",
+            body="Planning and Zoning Commission",
+            full_name="Dee Park",
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+            source_kind="provider",
+            source="legistar",
+        ),
+        MembershipClaim(
+            city="demo-tx",
+            body="Planning & Zoning Worksession",
+            full_name="Dee Park",
+            observed_on=date(2026, 1, 5),
+            source_kind="minutes",
+            source="minutes",
+            status="present",
+        ),
+    ]
+    assert (
+        check_roster_mismatch(
+            "demo-tx-planning-and-zoning-commission",
+            records,
+            listed,
+            body=("Planning and Zoning Commission", "Planning & Zoning Worksession"),
+            history=history,
+            now=datetime(2027, 1, 1, tzinfo=UTC),
+        )
+        is None
+    )
+
+
 def test_roster_mismatch_ignores_minutes_older_than_the_newest_listed_term():
     from citypods.audit import check_roster_mismatch
     from citypods.models import MembershipRecord
