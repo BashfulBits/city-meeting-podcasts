@@ -2124,7 +2124,7 @@
       },
       "stream_response": true,
       "response_timeout_seconds": 720,
-      "output_context_limit": 4096,
+      "output_context_limit": 32768,
       "quota_accounting": "refill",
       "burst_tokens": null,
       "structured_output_method_source": "route",

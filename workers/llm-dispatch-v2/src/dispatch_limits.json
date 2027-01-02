@@ -3018,7 +3018,7 @@
       "provider": "nvidia",
       "upstream_model": "z-ai/glm-5.3-flash",
       "input_context_limit": 501688,
-      "output_context_limit": 4096,
+      "output_context_limit": 32768,
       "hard_input_ceiling": 501462,
       "hard_input_ceiling_tolerance": null,
       "admits_on_estimate": null,
