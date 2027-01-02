@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **TPU dispatch: fewer near-empty VMs.** After a VM drains having completed fewer than 20
+  recordings, the dispatcher waits 24 hours, not 6, before starting another of that class.
+
 - **Judging (`runner.py`).** Record `ValidItems` counts when `ctx.submit` returns a synchronous
   `JobResult` (previously only collected `JobHandle` replies wrote `valid` rows, leaving immediate
   results uncounted in `llm_packing_report.py`).
