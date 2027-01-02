@@ -61,6 +61,7 @@ ROLL_CALL_BACKFILL_DAYS = 365
 _NAME_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv"})
 _TERM_SOURCE_KINDS = frozenset({"provider", "ballotpedia"})
 _SNAPSHOT_SOURCE_KINDS = frozenset({"provider_snapshot"})
+ROSTER_SOURCE_KINDS = _TERM_SOURCE_KINDS | _SNAPSHOT_SOURCE_KINDS
 _SOURCE_PRIORITY = {
     "provider": 0,
     "provider_snapshot": 0,

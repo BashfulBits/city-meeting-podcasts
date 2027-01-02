@@ -95,6 +95,7 @@ from citypods.integrity import (
 )
 from citypods.media import AudioDurationProbe
 from citypods.membership import (
+    ROSTER_SOURCE_KINDS,
     MembershipClaim,
     MembershipSourceResult,
     compare_roll_calls,
@@ -1411,7 +1412,7 @@ def check_roster_mismatch(
     rows = [row for row in listed if body_key(canonical_body(row.body)) in wanted]
     claims: dict[str, list[MembershipClaim]] = {}
     for claim in (
-        *history,
+        *(item for item in history if item.source_kind in ROSTER_SOURCE_KINDS),
         # A term source states its own past terms, with or without a stored ledger.
         *(
             MembershipClaim(
