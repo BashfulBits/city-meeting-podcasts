@@ -79,16 +79,72 @@ def test_download_joins_batches(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize(
     "bad",
-    [_frame(b"ab"), _frame(b"ab") + b"\x00\x00\x00\x09cd", b"".join([_frame(b"a")] * 3)],
+    [_frame(b"ab"), _frame(b"ab") + b"\x00\x00\x00\x09cd"],
 )
-def test_a_cut_off_or_overlong_batch_is_fetched_again(monkeypatch, tmp_path, bad):
-    good = _frame(b"ab") + _frame(b"cd")
-    _session(monkeypatch, _Response(_chunklist(2)), _Response(bad), _Response(good))
+def test_a_cut_off_batch_is_halved_and_retried(monkeypatch, tmp_path, bad):
+    urls = _session(
+        monkeypatch,
+        _Response(_chunklist(2)),
+        _Response(bad),
+        _Response(_frame(b"ab")),
+        _Response(_frame(b"cd")),
+    )
     dest = tmp_path / "s.ts"
 
     relay.download_stream(WORKER, STREAM, dest)
 
     assert dest.read_bytes() == b"abcd"
+    assert [u.split("/")[-1] for u in urls[1:]] == [
+        "segments?from=0&count=2",
+        "segments?from=0&count=1",
+        "segments?from=1&count=1",
+    ]
+
+
+def test_an_overlong_batch_is_fetched_again(monkeypatch, tmp_path):
+    good = _frame(b"ab") + _frame(b"cd")
+    _session(
+        monkeypatch,
+        _Response(_chunklist(2)),
+        _Response(b"".join([_frame(b"a")] * 3)),
+        _Response(good),
+    )
+    dest = tmp_path / "s.ts"
+
+    relay.download_stream(WORKER, STREAM, dest)
+
+    assert dest.read_bytes() == b"abcd"
+
+
+def test_a_single_cut_off_segment_retries_before_giving_up(monkeypatch, tmp_path):
+    _session(monkeypatch, _Response(_chunklist(1)), *[_Response(_frame(b"a")[:2])] * 3)
+
+    with pytest.raises(relay.StreamRelayError, match=r"cut off \(segments\?from=0&count=1\)"):
+        relay.download_stream(WORKER, STREAM, tmp_path / "s.ts")
+
+
+def test_a_chunked_encoding_error_halves_multi_segment_batch(monkeypatch, tmp_path):
+    class _ChunkedDropResponse(_Response):
+        def iter_content(self, chunk_size):
+            raise requests.exceptions.ChunkedEncodingError("connection broken")
+
+    urls = _session(
+        monkeypatch,
+        _Response(_chunklist(2)),
+        _ChunkedDropResponse(),
+        _Response(_frame(b"ab")),
+        _Response(_frame(b"cd")),
+    )
+    dest = tmp_path / "s.ts"
+
+    relay.download_stream(WORKER, STREAM, dest)
+
+    assert dest.read_bytes() == b"abcd"
+    assert [u.split("/")[-1] for u in urls[1:]] == [
+        "segments?from=0&count=2",
+        "segments?from=0&count=1",
+        "segments?from=1&count=1",
+    ]
 
 
 @pytest.mark.parametrize(
