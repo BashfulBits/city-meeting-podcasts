@@ -1343,6 +1343,29 @@ class ExternalTranscribeWorker:
                 if admission_estimate is None
                 else admission_estimate
             )
+            # Again, now the lease is held: a slow claim can use up what was left of the window.
+            admitted, admit_reason = self._admit_claim(
+                item,
+                metadata=metadata,
+                estimated_runtime_seconds=estimated_runtime_seconds,
+            )
+            if not admitted:
+                # Nothing ran, so drop the settle hook along with the claim.
+                self._claim_owner_by_uid.pop((item.source_key, item.episode_uid), None)
+                work_leases.abandon(
+                    self.storage,
+                    self._lease_sk(item.source_key),
+                    item.episode_uid,
+                    owner=claim_owner,
+                    update_index=True,
+                )
+                summary.skipped += 1
+                print(
+                    f"[{self.config.backend}-worker] skipped "
+                    f"{item.source_key}/{item.episode_uid} reason={admit_reason}",
+                    flush=True,
+                )
+                continue
             print(
                 f"[{self.config.backend}-worker] claim-start "
                 f"{item.source_key}/{item.episode_uid} "

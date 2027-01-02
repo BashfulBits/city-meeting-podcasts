@@ -2898,3 +2898,20 @@ def test_spent_backstop_refuses_without_claiming_or_estimating(tmp_path, monkeyp
 
     assert summary.claimed == 0 and summary.skipped == 2
     assert claims == []
+
+
+def test_window_spent_while_claiming_hands_the_claim_back(tmp_path, monkeypatch):
+    worker = _loop_worker(tmp_path, ["a"])
+    answers = iter([(True, None), (False, "insufficient-backstop")])
+    abandoned: list[str] = []
+    monkeypatch.setattr(ew.work_leases, "claim", lambda *a, **k: object())
+    monkeypatch.setattr(ew.work_leases, "abandon", lambda *a, **k: abandoned.append(a[2]))
+    monkeypatch.setattr(worker, "_telemetry_metadata", lambda item: {"duration_hours": 1.0})
+    monkeypatch.setattr(worker, "_estimate_runtime_seconds", lambda *a, **k: 60.0)
+    monkeypatch.setattr(worker, "_admit_claim", lambda *a, **k: next(answers))
+
+    summary, claims = worker._run_claim_loop([_queued("a")], max_worked=1, should_stop=None)
+
+    assert abandoned == ["a"]
+    assert summary.skipped == 1 and claims == []
+    assert worker._claim_owner_by_uid == {}
