@@ -170,6 +170,10 @@ def test_search_workflow_stages_the_index_and_requests_a_publish():
     assert build["timeout-minutes"] == 180
     render = next(s for s in build["steps"] if s.get("name") == "Render feeds")
     assert "--skip-search" in render["run"] and "--search-context-output" in render["run"]
+    step_names = {s.get("name") for s in build["steps"]}
+    # deploy.yml owns the admin report and feed validation; search.yml discards those outputs.
+    assert "Resource report" not in step_names
+    assert "Validate generated feeds" not in step_names
     checkpoint = next(
         s for s in build["steps"] if s.get("name") == "Restore resumable search checkpoint"
     )
