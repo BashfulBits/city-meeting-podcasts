@@ -351,6 +351,99 @@ removed.
 - After one week live: the record accounts for every terminal job, no job failed with an untried
   eligible route, and timeouts per completed packet are reported by lane and route.
 
+#### One-week check (run 2027-01-02, about 15:00 UTC)
+
+Window: 2026-12-26 to 2027-01-02. Read-only: the packet record, the Worker's terminal feed,
+`jobs:poll-batch` and `stats`, AI Gateway logs, and a few B2 failure markers. **Result: not
+passed.** This replaces the "passed" recorded earlier the same day (review/79 row 6).
+
+| Item | Result |
+|---|---|
+| Worker tests cover every §4.1 class | **Pass.** 964 of 964 Worker tests pass on `7a7d26bc6` |
+| Each §3 lane splits or is listed | **Pass.** Tags, moments, locator and judges split; titles and the audit remedy are listed in §8.3 |
+| The record accounts for every terminal job | **Fail.** 9 terminal jobs have no row |
+| No job failed with an untried eligible route | **Fail.** 102 jobs on 2026-12-30; none found since #3854 |
+| Timeouts per completed packet are reported | **Pass.** Tables below |
+
+**Record coverage.** 31,506 jobs have a row (31,771 rows, 265 repeats; first row 2026-12-26
+05:56). Two checks for jobs without one:
+
+- Terminal feed: 179 jobs the Worker still holds from the window; 11 have no row, 8 of them
+  finished before the first row.
+- Gateway logs: 28,902 job ids (logs name the job from 2026-12-26 15:34).
+- Together, after the record started: 9 missing. Six `chapter-agenda` (2026-12-27: `1228ea8d`,
+  `e71d28d0`, `f157d629`, `f9989c8a`, `f9ff43ae`, `fa281bee`), two `interactive-classify`
+  (2026-12-26: `412a1ffa`, `b50939b7`) and one `r6-moments` (2026-12-29: `7afd88df`). Cause not
+  found.
+- Cannot be checked: a job that never called a provider and has since been deleted.
+- For 2027-01-02 the Worker counted 12 failed and the record has 12.
+
+The record holds the collection time, not the finish time, and not the routes a job tried, so the
+next table needed gateway logs.
+
+**Failed jobs (387).**
+
+| Jobs | What | Verdict |
+|---|---|---|
+| 206 | `judge:anchor` content blocks, 2 attempts (both Decision keys) | No breach |
+| 102 | `judge:anchor`, 2026-12-30, 0 attempts | **Breach, after #3696** |
+| 3 | `chapter-locator` `unadmissible`: `53b0e0eb`, `ed3fb30c`, `1a5e0267`, 2026-12-27 12:49 to 14:55 | **Breach, before #3696** (which fixed it) |
+| 58 | `judge:anchor` request defects, 2026-12-26: 50 tried both keys, 8 collected before the every-route deploy (06:03) | No breach |
+| 2 | Same, `af91f36e`, `ca66eb22`: 1 attempt, collected 06:57 | Cannot date |
+| 3 | `0c1892eb`, `57446b61`, `0a9eb261`: old Worker code (before 06:03 on 2026-12-26) | Before Phase 1 |
+| 9 | `chapter-titles` `split_required`: two timeouts on MiniMax, the only model the job named | No breach |
+| 3 | `5ebaf5b7` (moments, larger than any Gemini minute quota), `ef7511e4` (Decision, larger than the minute quota), `b3b8373a` (Qwen, one route) | No breach |
+| 1 | `df88df66`, 2027-01-02: payload unreadable ten times, no route tried | Allowed by §4.1 |
+
+The 102: a resubmitted deferred packet lost its request shape, the Worker could not build it, and
+a failure before the send ended the job on the first try (review/79 rows 32 and 36). Fixed by
+#3839 (merged 2026-12-30 17:26) and #3854 (23:16). Job id prefixes:
+
+```text
+032cea00 03d3817d 058f74f3 074b3387 08f7b904 09ed6134 0d4bfa09 11403e6a 1ae8fd97 1ba1d6c2
+1c67a12d 1ee9abe6 238f357f 24074e2e 29d700f6 2b9041ab 2c6e2bfc 2c7d64a5 2dccfddf 31b4bdf5
+3d464ba5 3eb7519c 408e4f35 4105aed6 43ca9f56 444b6821 46bc88bf 46e52aa3 48644e6a 4a1d61fc
+4c48f89f 4d446d65 4d7c4309 4f13adef 5296f61b 534c3e1b 536998fb 53cd8632 55b0664f 574fae7d
+60617265 6a61777a 6aed811d 6aef9673 7d0c81f6 827eaed4 85f75b3a 86b9c92f 8945ef99 8cf335ee
+9421aefe 973efc5c 9881ed78 98bf3814 9f8d00ae a10b232d a13a6766 a16a21e7 a32d15e3 a8a12acf
+a8a28be9 acbd149c aed30ad3 af446cb8 b187ecde b418a37b b49241ea b4ecfe0b b9762f9e bc48ede2
+c3702ed9 c75c33b7 c7c7a633 c807886b c819d48e c8e3c8c1 cbd42f0d cc8c2bb2 cc8d88e5 ce38207b
+d23344f7 d6803acd d88152be da0985a2 db75f9d4 dd3ac359 dedba102 e6557be1 e6c1b323 eb3da8a3
+ecd7f3f2 ed6c2b48 f2bcd454 f602d8f6 f7a4f58e f7cba89e f85f4df9 f8c7817a fa5d115e fba74307
+fc05fe52 fe6c9c80
+```
+
+**Not counted above, for the maintainer.** 444 jobs (168 since #3696) ended `invalid`: the
+producer's schema check rejected a reply the Worker had accepted, and that job went to no other
+route. Only the streamed-reply check sends a reply back (`jobs:reject-result`). §4.1 says a
+rejected result uses one route's turn; whether it covers these is a decision.
+
+**Response timeouts per completed packet** (timeouts on any finished job, over completed packets):
+
+| Lane | Timeouts | Completed | Per packet |
+|---|---|---|---|
+| `judge:adjudicator` | 94 | 2,381 | 0.039 |
+| `chapter-locator` | 84 | 2,792 | 0.030 |
+| `chapter-titles` | 63 | 2,671 | 0.024 |
+| `chapter-agenda` | 28 | 1,401 | 0.020 |
+| `judge:sibling` | 90 | 7,055 | 0.013 |
+| `r6-moments` | 52 | 5,394 | 0.010 |
+| `remedy:p3` | 6 | 1,098 | 0.005 |
+| `judge:anchor`, `interactive-classify` | 0 | 7,883 | 0 |
+| **All** | **417** | **30,675** | **0.014** |
+
+By route (timeouts / completed packets on that route; routes with none are left out):
+
+| Lane | Routes |
+|---|---|
+| `judge:adjudicator` | `orcarouter_zai_glm_5_3_flash_free` 36/643, `nvidia_z_ai_glm_5_3_flash` 20/274, `beatapi_glm_5_3_flash_free` 18/392, `beatapi_secondary_glm_5_3_flash_free` 15/301, `beatapi_deepseek_v4_1_flash_free` 3/343, `beatapi_secondary_deepseek_v4_1_flash_free` 2/168 |
+| `chapter-locator` | `nvidia_minimaxai_minimax_m3_1_flash` 43/0, `nvidia_moonshotai_kimi_k3_1_pro` 23/0, `beatapi_secondary_deepseek_v4_1_flash_free` 10/330, `beatapi_deepseek_v4_1_flash_free` 6/485, `beatapi_secondary_kimi_k3_2_flash_free` 1/284, `beatapi_kimi_k3_2_flash_free` 1/335 |
+| `chapter-titles` | `nvidia_z_ai_glm_5_3_flash` 32/420, `nvidia_minimaxai_minimax_m3_1_flash` 20/0, `beatapi_glm_5_3_flash_free` 6/390, `beatapi_secondary_glm_5_3_flash_free` 3/315, `orcarouter_zai_glm_5_3_flash_free` 2/877 |
+| `chapter-agenda` | `gemini_3_1_flash_lite_primary` 16/684, `gemini_3_1_flash_lite_secondary` 12/708 |
+| `judge:sibling` | `nvidia_nemotron_3_5_super_vl_120b_a12b_free` 86/4,230, `kilo_nemotron_3_5_super_vl_free` 2/853, `openrouter_nvidia_nemotron_3_5_super_vl_free` 2/1,615 |
+| `r6-moments` | `orcarouter_zai_glm_5_3_flash_free` 18/337, `beatapi_secondary_glm_5_3_flash_free` 11/146, `beatapi_glm_5_3_flash_free` 9/189, `gemini_3_8_flash_secondary` 4/21, `gemini_3_8_flash_primary` 4/24, `gemini_3_6_flash_secondary` 3/45, `beatapi_deepseek_v4_1_flash_free` 2/129, `beatapi_secondary_deepseek_v4_1_flash_free` 1/36 |
+| `remedy:p3` | `beatapi_deepseek_v4_1_flash_free` 3/184, `beatapi_secondary_deepseek_v4_1_flash_free` 2/114, `beatapi_glm_5_3_flash_free` 1/167 |
+
 ### 8.5 Do not modify
 
 Output caps and `MAX_ROUTE_OUTPUT_TOKENS`, route pacing and quota accounting, response deadlines,

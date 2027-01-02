@@ -512,4 +512,4 @@ measurements.
     `reasoning_effort: "low"` / `json_object` on DeepSeek V4.1 Flash `judge:adjudicator` (row 34);
     (4) add a parser alias only if Qwen's singular `"check"` recurs; (5) review/merge PRs #3935 and
     #3936 once CI is green.
-
+- **2027-01-02 (15:00 UTC, Phase 1 one-week check)** — Not passed, replacing the earlier "passed" (row 6, PR #3936): 102 `judge:anchor` jobs failed with no route tried on 12-30 (rows 32 and 36, fixed that day; none found since) and 9 terminal jobs have no outcome row. Tests, split coverage and timeout figures pass. Details in review/78 §8.4; #3513 stays open.
