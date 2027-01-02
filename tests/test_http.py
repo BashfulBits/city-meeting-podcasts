@@ -961,6 +961,38 @@ def test_document_fetches_use_the_city_allowlist_without_the_city_website():
     assert stages._document_allowed_hosts(city) == ("*.granicus.com",)
 
 
+def test_document_fetches_include_aux_provider_hosts():
+    import citypods.stages as stages
+
+    pf = SimpleNamespace(
+        provider="granicus",
+        city_website="https://www.pflugervilletx.gov",
+        aux_provider="legistar",
+        aux_source={"calendar_url": "https://pflugerville.legistar.com/Calendar.aspx"},
+    )
+    assert stages._document_allowed_hosts(pf) == ("*.granicus.com", "*.legistar.com")
+
+    waco = SimpleNamespace(
+        provider="swagit",
+        city_website="https://www.waco-texas.com",
+        aux_provider="onemeeting",
+        aux_source={"portal_url": "https://wacotexas.primegov.com"},
+    )
+    assert stages._document_allowed_hosts(waco) == (
+        "*.swagit.com",
+        "*.granicus.com",
+        "wacotexas.primegov.com",
+    )
+
+    unknown = SimpleNamespace(
+        provider="granicus",
+        city_website="https://example.gov",
+        aux_provider="future-provider",
+        aux_source={},
+    )
+    assert stages._document_allowed_hosts(unknown) == ("*.granicus.com",)
+
+
 def test_fetch_document_bytes_ignores_a_viewer_redirect_to_another_host():
     from citypods.http import fetch_document_bytes
 

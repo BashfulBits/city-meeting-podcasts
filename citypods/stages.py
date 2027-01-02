@@ -6752,9 +6752,31 @@ def _previous_same_body(ep: Episode, episodes: list[Episode]) -> Episode | None:
 
 def _document_allowed_hosts(city: City) -> tuple[str, ...] | None:
     """The host allowlist a city's document fetches, viewer-wrapped hops included, must pass."""
-    from citypods.security import allowed_hosts_for_city
+    from urllib.parse import urlsplit
 
-    return allowed_hosts_for_city(city.provider, city.city_website)
+    from citypods.security import allowed_hosts_for_city, iter_source_urls
+
+    primary = allowed_hosts_for_city(city.provider, city.city_website)
+    if primary is None:
+        return None
+    hosts = list(primary)
+    aux_provider = getattr(city, "aux_provider", None)
+    if aux_provider:
+        aux_hosts = allowed_hosts_for_city(aux_provider, city.city_website)
+        if aux_hosts is not None:
+            for pattern in aux_hosts:
+                if pattern not in hosts:
+                    hosts.append(pattern)
+        else:
+            # Providers without a static allowlist (e.g. onemeeting, civicengage) only constrain
+            # their configured source URLs, so admit those exact configured hostnames.
+            aux_source = getattr(city, "aux_source", None)
+            if isinstance(aux_source, dict):
+                for url in iter_source_urls(aux_source):
+                    host = (urlsplit(url).hostname or "").lower()
+                    if host and host not in hosts:
+                        hosts.append(host)
+    return tuple(hosts)
 
 
 def _wrapped_document_hosts(city: City) -> tuple[str, ...]:
