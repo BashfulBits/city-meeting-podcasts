@@ -366,7 +366,12 @@ def test_gates():
     assert "last start" in _hold(now=datetime(2027, 1, 5, 18, tzinfo=UTC))
     assert "budget" in _hold(committed_dollars=99.9)
     assert "drained" in _hold(runs={"a": _row("a", reason="drained")})
-    assert _hold(runs={"a": _row("a", age_hours=20, reason="drained")}) is None
+    small = _row("a", age_hours=20, reason="drained")
+    assert "1 day" in _hold(runs={"a": small})
+    assert _hold(runs={"a": _row("a", age_hours=60, reason="drained")}) is None
+    busy = _row("a", age_hours=20, reason="drained")
+    busy.completed = tpu_dispatch.SMALL_BATCH
+    assert _hold(runs={"a": busy}) is None
     # Preemption is normal: go again at once.
     assert _hold(runs={k: _row(k, reason="preempted") for k in "abc"}) is None
 

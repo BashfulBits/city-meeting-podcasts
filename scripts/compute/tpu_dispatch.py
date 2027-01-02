@@ -60,6 +60,10 @@ CREATE_GRACE = timedelta(minutes=20)
 REAP_GRACE = timedelta(hours=2)
 # After a VM finds nothing to claim, wait before paying for another install and state restore.
 DRAINED_BACKOFF = timedelta(hours=6)
+# A VM that drained after fewer recordings than this found only a trickle of new work, which the
+# free GitHub workers cover: wait much longer before paying to look again.
+SMALL_BATCH = 20
+SMALL_BATCH_BACKOFF = timedelta(hours=24)
 # Do not start a VM the remaining budget could not run for this long.
 MIN_VM_HOURS = 0.5
 # This many failed VMs in a row stops creation for a while, so a broken boot cannot keep spending.
@@ -202,10 +206,10 @@ def hold_reason(
     if ended:
         last = ended[-1]
         since = now - datetime.fromisoformat(last.ended_at)
-        if last.end_reason in (tpu_runs.DRAINED, tpu_runs.BUDGET) and since < DRAINED_BACKOFF:
-            return (
-                f"the last VM ended {last.end_reason}; waiting until {DRAINED_BACKOFF} has passed"
-            )
+        small = last.end_reason == tpu_runs.DRAINED and last.completed < SMALL_BATCH
+        backoff = SMALL_BATCH_BACKOFF if small else DRAINED_BACKOFF
+        if last.end_reason in (tpu_runs.DRAINED, tpu_runs.BUDGET) and since < backoff:
+            return f"the last VM ended {last.end_reason}; waiting until {backoff} has passed"
         recent = ended[-FAILURE_LIMIT:]
         if (
             len(recent) == FAILURE_LIMIT
