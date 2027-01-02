@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Judging (`runner.py`).** Record `ValidItems` counts when `ctx.submit` returns a synchronous
+  `JobResult` (previously only collected `JobHandle` replies wrote `valid` rows, leaving immediate
+  results uncounted in `llm_packing_report.py`).
+
 - **NVIDIA GLM 5.3 Flash streaming (`nvidia_z_ai_glm_5_3_flash`).** Enable `stream_response: true`
   after confirming a ~302 s non-streaming HTTP 504 cutoff (96/96 200s < 300 s and 25/25 504s at
   302.1–302.9 s since 2026-12-28; direct 16k non-streaming probe 504 at 302.35 s). Streamed proof
