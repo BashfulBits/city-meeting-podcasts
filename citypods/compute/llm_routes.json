@@ -2122,6 +2122,7 @@
           "reasoning_effort": "high"
         }
       },
+      "stream_response": true,
       "response_timeout_seconds": 720,
       "output_context_limit": 4096,
       "quota_accounting": "refill",

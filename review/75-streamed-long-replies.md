@@ -105,8 +105,19 @@ parsers. A `json_schema` request with `strict` (900 entries, 332.6 s) assembled 
 `assemble_chat_stream`, the Worker-result and direct-call assembler, matched the schema in every
 entry. So that route streams.
 
-GLM 5.3 Flash and MiniMax M3.1 Flash on NVIDIA do not qualify: their 504 at 302 s came on five-item
-streamed requests too, with no byte sent, so the model was not answering at all.
+GLM 5.3 Flash and MiniMax M3.1 Flash on NVIDIA did not qualify on 2026-12-31: their 504 at 302 s
+came on five-item streamed requests too, with no byte sent, so the models were not answering at all.
+
+**Update (2027-01-01): NVIDIA GLM 5.3 Flash now answers and qualifies.** AI Gateway logs since
+2026-12-28 (123 calls) show 96/96 HTTP 200s under 300 s (p50 101.0 s, p90 244.8 s, max 299.5 s) and
+25/25 HTTP 504s at 302.1–302.9 s (median 302.4 s). A direct non-streaming 16,384-token probe returned
+504 at 302.35 s; streamed through AI Gateway, the same `json_schema` request ran to 364.48 s
+(16,384 tokens, first byte 27.90 s, max gap 3.08 s, 1.92 MB SSE) and a 32,768-token request ran to
+456.53 s (first byte 17.26 s, max gap 3.01 s, 2.80 MB SSE), both parsed identically by
+`parseChatStreamTail` and `assemble_chat_stream`. A 5-item `strict: true` `json_schema` streamed
+request returned `finish_reason: "stop"` in 20.15 s (`schema_ok: True`, both parsers agreeing). So
+`nvidia_z_ai_glm_5_3_flash` streams (`stream_response: true`); MiniMax M3.1 Flash still times out
+with 0 bytes on gateway and direct calls.
 
 **Provider-imposed cut-offs (streaming helps): only BeatAPI** (196 × 524 at 125 s). No other provider
 shows such a cluster; successful calls on NVIDIA, OrcaRouter and Gemini run to about 600 to 700 s.
