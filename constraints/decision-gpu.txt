@@ -159,7 +159,7 @@ packaging==26.3
     # via
     #   huggingface-hub
     #   transformers
-pillow==13.0.0
+pillow==13.1.0
     # via
     #   -r constraints/decision-gpu.in
     #   torchvision
