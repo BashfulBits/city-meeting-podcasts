@@ -57,6 +57,10 @@ class _StreamBatchTooLargeError(StreamRelayError):
     """One segment batch exceeded the per-response byte cap and should be retried smaller."""
 
 
+class _StreamCutoffError(StreamRelayError):
+    """One segment batch was cut off mid-response and should be retried smaller."""
+
+
 def relayable(stream_url: str) -> bool:
     """Whether the relay serves this stream; any other has to be read directly."""
     parts = urlsplit(stream_url)
@@ -81,6 +85,7 @@ def _get(
     read: Callable[[requests.Response, Callable[[], bool] | None], bytes],
     *,
     label: str = "",
+    halve_on_cutoff: bool = False,
 ) -> bytes:
     """GET and ``read`` one relay response, waiting out pacing and retrying a broken one."""
     suffix = f" ({label})" if label else ""
@@ -105,6 +110,20 @@ def _get(
                 return read(resp, stop)
         except _StreamBatchTooLargeError:
             raise
+        except _StreamCutoffError:
+            if halve_on_cutoff:
+                raise
+            failures += 1
+            if failures >= _ATTEMPTS:
+                raise StreamRelayError(f"stream relay response was cut off{suffix}") from None
+            _wait(2**failures, stop)
+        except requests.exceptions.ChunkedEncodingError:
+            if halve_on_cutoff:
+                raise _StreamCutoffError(f"stream relay response was cut off{suffix}") from None
+            failures += 1
+            if failures >= _ATTEMPTS:
+                raise StreamRelayError(f"ChunkedEncodingError{suffix}") from None
+            _wait(2**failures, stop)
         except SecurityError as exc:
             raise _StreamBatchTooLargeError(f"stream relay sent too much{suffix}") from exc
         except (requests.RequestException, StreamRelayError) as exc:
@@ -164,7 +183,7 @@ def _frames(resp: requests.Response, stop: Callable[[], bool] | None, count: int
         length = int.from_bytes(body[offset : offset + 4], "big")
         segment = body[offset + 4 : offset + 4 + length]
         if not length or len(segment) != length:
-            raise StreamRelayError("stream relay response was cut off")
+            raise _StreamCutoffError("stream relay response was cut off")
         joined += segment
         offset += 4 + length
     if offset != len(body):
@@ -204,8 +223,9 @@ def download_stream(
                         stop,
                         functools.partial(_frames, count=size),
                         label=label,
+                        halve_on_cutoff=size > 1,
                     )
-                except _StreamBatchTooLargeError as exc:
+                except (_StreamBatchTooLargeError, _StreamCutoffError) as exc:
                     if size <= 1:
                         raise StreamRelayError(f"{exc} ({label})") from exc
                     batch_size = max(1, size // 2)
