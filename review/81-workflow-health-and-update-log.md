@@ -56,17 +56,67 @@ When one is done, delete its row and record the result in that day's entry.
 
 | Added | Follow-on | Done when |
 |---|---|---|
-| 2026-12-31 | `LLM: daily reports` budget job timed out on 12-30 and 12-31; #3865 merged 12-31 21:27Z (after the 12-31 14:39Z run) | The job succeeds two days running |
-| 2026-12-31 | ASR transcribe lost runners three times on 12-25 to 12-27 (memory or disk); none since (5 days clean as of 01-01) | A week with none, or traced |
-| 2027-01-01 | Verify PR #3915 (skip `run_events/` restores on scoped enrich runs) after merge | Model-lane restore count and duration drop sharply |
-| 2027-01-01 | `Deploy: site build` (`53146183605`, 53m) and `Search index` (`53069321159`, 52m) lost runners on 01-01 (plus a 12-31 runner shutdown on `Deploy: site build` `53025849930`) | Check next runs for repeat runner loss or memory pressure |
-| 2027-01-01 | `ASR: diarize` lost/OOM'd runners three times on 01-01 before #3907/#3908 (`53099729906` passed; #3908 merged 07:14Z) | First scheduled runs after #3908 stay green |
-| 2027-01-01 | `LLM: judge audit` (`52408051405`, 12-28) is the sole "Still failing" row in #3059 due to a runner shutdown | Next Monday run clears #3059 |
-| 2027-01-01 | `citypods/run.py:4002` ASR preload guard omits `chapter-agenda`, `chapter-locator`, `chapter-titles` (no local ASR; masked in prod by `isolates_inference`) | Narrow guard or add the three chapter lanes |
+| 2026-12-31 | ASR transcribe lost runners three times on 12-25 to 12-27 (memory or disk); none since (5.9 days / 15 green runs as of 01-02) | A full week clean (2027-01-03 17:03Z) |
+| 2027-01-01 | `Deploy: site build` (`53146183605`, 53m) and `Search index` (`53069321159`, 52m; `53262761286`, 52m on 01-02) lost runners; `deploy.yml` `render` still uses `ubuntu-latest` | PR #3938 merged and next runs stay green; consider pinning `deploy.yml` `render` to `ubuntu-24.04` |
+| 2027-01-01 | `LLM: judge audit` (`52408051405`, 12-28) is a "Still failing" row in #3059 due to a runner shutdown | Next Monday run (2027-01-04) clears #3059 |
+| 2027-01-01 | `citypods/run.py:4002` ASR preload guard omits non-ASR lanes (masked in prod by `isolates_inference`) | PR #3940 merged |
+| 2027-01-02 | Approve & merge PR #3938 (`search.yml` unused steps), PR #3939 (`microsoft-prod.list` notice), PR #3940 (ASR preload guard) | All three merged and verified in next scheduled runs |
+| 2027-01-02 | `s3.py` wraps botocore's default `max_attempts=5` inside `_READ_ATTEMPTS=5` (up to 25 GetObject tries per failing key during a B2 outage) | Confirm whether to keep or lower botocore retries on normal reads |
+| 2027-01-02 | Confirm keep/remove for rare manual workflows: `judge-audit-promote.yml` (never run), `asr-bench.yml` (last 2026-06-11), `duration-normalize.yml` (last 2026-07-24) | Maintainer confirms keep or remove |
 
 ## 5. Log
 
 Newest first. Keep an entry short: what was found, what changed, what to check next.
+
+### 2027-01-02
+
+Issue #3059 (updated 01-02 14:03Z, `cancelled_unchecked: 0`, 5,997 runs since 12-26) listed two
+"Still failing" rows: `LLM: judge audit` (`52408051405`, 12-28 runner shutdown; next run Monday
+01-04) and `Search index` (`53262761286`, 01-02 06:53Z runner lost at 52m).
+
+New failures on `main` since 01-01:
+
+| Workflow | Runs | Cause | Status |
+|---|---|---|---|
+| `Search index` | 1 (01-02 06:53Z) | Lost runner at 52m (same as 01-01 `53069321159`) | PR #3938 trims ~24m |
+| `Vision: slides` | 1 (01-02 00:13Z) | B2 `InternalError` on `state/record-updates/` in `pull_state` | Transient outage; next run green |
+| `LLM: judge` | 1 (01-02 00:33Z) | Same B2 `InternalError` window during `pull_state` | Transient outage; next run green |
+| `ASR: diarize` | 1 (01-02 01:43Z) | Same B2 `InternalError` window during `pull_state` (11.3 GB RAM free) | Transient outage; next run green |
+
+The three 01-02 00:13–01:53Z failures hit `state/record-updates/` with B2 `InternalError: internal
+incident` after botocore retries (4) × `_READ_ATTEMPTS` (5). `statesync.py` intentionally fails
+closed when a record file has no local fallback (#52 append-only invariant), so no safety guard was
+weakened; all three workflows recovered on their next run.
+
+Closed follow-ons (verified):
+- `LLM: daily reports` `budget` job (#3865): succeeded two days running (`53155801063` 01-01 in
+  7m24s; `53306227411` 01-02 in 8m57s; 20m timeout).
+- PR #3915 (`run_events/` restore skip): `LLM: chapter titles` dropped from 10,198 files / ~5m07s
+  (`53146592446`) to 257 files / ~3m22s (`53305378402`, -97.5%).
+- `ASR: diarize` (#3907/#3908): both scheduled runs after merge passed with no OOM (`53169447652`,
+  `53279618036`); the sole failure (`53231184511`) was the B2 outage above.
+- PR #3917 deleted `granicus-probe.yml` (78 YAML files now) and PR #3918 renamed `r7-diarization.yml`
+  to `ASR: speaker publish (R7)`, clearing the earlier collision.
+
+Warnings & runtime telemetry:
+- Green-run warning annotations across 11 core workflows showed only `ci.yml`'s
+  `disabling apt source microsoft-prod.list for this run`.
+- `Search index` (`53208736957`, 43m green) spent 7m55s on `Resource report` (writes `docs/admin/`,
+  never uploaded) and 15m50s on `Validate generated feeds` (validates discarded `docs/`), versus
+  1m55s building the index.
+- `LLM: topic tags` (`tag.yml`) runs 130–134m on a 2h cron (4 cancelled in last 20 runs); noted
+  for workload/cadence review with `review/79`.
+
+PRs opened (all CodeRabbit CLI reviewed with 0 findings, awaiting maintainer approval):
+- **PR #3938** (`chore/search-drop-unused-render-steps`): remove `Resource report` and `Validate
+  generated feeds` from `search.yml` (~24m saved per 4h run, ~2.4 runner-hours/day).
+- **PR #3939** (`fix/ci-apt-microsoft-notice`): downgrade `microsoft-prod.list` disable message in
+  `scripts/ci/install_ffmpeg_libs.sh` from `::warning::` to `::notice::`.
+- **PR #3940** (`fix/asr-preload-guard-from-lane-stages`): drive `citypods/run.py`'s ASR preload
+  gate from `LANE_STAGES` instead of a stale exclusion tuple.
+
+Check next: Monday's `LLM: judge audit` run, `ASR: transcribe` reaching 7 full clean days on 01-03,
+and PRs #3938–#3940 once approved/merged.
 
 ### 2027-01-01
 
