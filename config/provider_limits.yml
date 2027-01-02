@@ -1927,7 +1927,11 @@ routes:
     # reply (20.15 s), all parsed identically by parseChatStreamTail and assemble_chat_stream.
     stream_response: true
     response_timeout_seconds: 720
-    output_context_limit: 4096
+    # Raised from stale 4096 lower bound (2026-11-23, #2818) after #3922 proved 32,768 streamed
+    # output tokens return HTTP 200 in 456.53 s (2.80 MB SSE) and a 2027-01-02 judge:adjudicator
+    # call hit output_budget_exhausted at 4096 (4095 reasoning tokens, finish_reason: length).
+    # Stays below MOMENTS_OUTPUT_TOKEN_BUDGET (36,864) so r6-moments is not admitted unmeasured.
+    output_context_limit: 32768
   # Added on the stored test result from 2026-11-18: today's re-check was rate-limited (HTTP 429
   # or spent quota) after retries.
   # Input cap evidence: 677458 provider-counted input tokens admitted; 281 output tokens
