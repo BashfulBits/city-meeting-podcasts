@@ -512,15 +512,72 @@ in that day's entry below.
 
 | Added | Follow-on | How to check | Done when |
 |---|---|---|---|
-| 2026-12-31 | The remaining San Antonio streams get hosted (#3886) | 409 hosted since 2026-12-31 (55 on 2027-01-01); 11 unhosted no-error, 82 `rate_limited` (mostly 1–2 tries), 5 `missing` (`rate_limited`, rev 11) | The unhosted streamable count reaches 0 |
-| 2026-12-31 | Watch the relay's CPU time against the free plan's 10 ms | Post-#3906 (15 segs): 0 `exceededResources` (was 181 at 30 segs), p50=7.3–7.6 ms, p99=11.4–11.8 ms (was 12.5–15.4 / 24.2–26.5 ms) | A week of runs with zero `exceededResources` |
-| 2027-01-01 | Short non-Granicus direct-copy header check (#3910) | Travis County `90b6c938ddec5858` (`669b8cfa91.mp4`, next retry 2027-01-30 unless reset/bumped) | Classified `silent` instead of `timeline-cache` |
-| 2027-01-01 | Stream relay batch cap, endpoint labels, and prefetch cleanup (#3911) | Check `sanantonio_74520d94-090c-4f16-b684-30809b6f8a5a.mp4` (5.7 Mbps) and Cloudflare `scriptThrewException` / endpoint labels in Audio logs | `74520d94` hosts and failed responses label `chunklist` vs `segments?from=` |
-| 2027-01-01 | Relay-only player stream reads (#3909) | Check Audio runs after merge for absence of direct `archive-stream.granicus.com` reads when relay is configured | No direct reads in shard logs |
+| 2026-12-31 | The remaining San Antonio streams get hosted (#3886) | 488 hosted since 2026-12-31 (79 more since 2027-01-01); 11 unhosted no-error (all `confirmed_empty`), 3 `rate_limited` at 2 tries (`769e0639bd90772b`, `df23ee66eff561d2`, `ead5ffbe6f00ccd9`), 4 settled `rate_limited` at 3 tries, 3 `timeline-cache` rev 4 (1 try), 2 `missing` (`31620592d553762b`, `97b024fc1e4e4fe6`, rev 12) | The unhosted streamable count reaches 0 |
+| 2026-12-31 | Watch the relay's CPU time against the free plan's 10 ms | Post-#3906/#3911 (`2027-01-01T20:00–23:59Z`): **9** `exceededResources` at `23:00Z`, 4 `scriptThrewException`, p50=8.0–9.7 ms, p99=17.2–18.4 ms. #3932 halves batch size on cutoff | A week of runs with zero `exceededResources` |
+| 2027-01-01 | Short non-Granicus direct-copy header check (#3910) | Merged `17:20:56Z`, 27 min after Travis County `90b6c938ddec5858`'s last try (`16:53:35Z`, attempts=10, rev 12); next retry ~2027-01-31 unless reset/bumped | Classified `silent` instead of `timeline-cache` |
+| 2027-01-01 | Stream relay batch cap and `74520d94` (#3911) | Endpoint labels verified live in `53196996554` (`chunklist`, `segments?from=1650&count=15`, `segments?from=5430&count=15`); check `74520d94` hosts after prefetch/cap deploy | `74520d94` hosts with 0 `stream relay sent too much` |
+| 2027-01-02 | Held Pflugerville P&Z `roster-mismatch` (#3930) | Check next daily audit after #3930 merges | `pflugerville-tx-planning-and-zoning-commission` is no longer held/filed |
+| 2027-01-02 | Aux-provider document allowlist rejections (#3931) | Check Audio runs after #3931 merges for absence of `pflugerville.legistar.com` and `wacotexas.primegov.com` allowlist errors | 0 `not in the allowlist` errors in `minutes_text` / `agenda_text` |
+| 2027-01-02 | Halve stream relay batch on cutoff (#3932) | Check Audio runs after #3932 merges when a batch cuts off | Logs show smaller `segments?from=...&count=` retries and fewer failed streams |
 
 **Decided 2026-12-29: no report goes to Austin** about its 37 broken 2008–09 video pages (ids
 45360–45396 on `austintx.new.swagit.com`). Instead #3817 adds an on-demand record of what is
 missing anywhere (§6, `availability-report.yml`).
+
+### 2027-01-02 (no open ticket; audit run 53193302810, Audio runs 53196996554/53249789873, full 43-store survey)
+
+No `signal:feed-health` issue was open: #3889 auto-closed on audit run `53193302810`
+(`2027-01-01T20:49:17Z`). That audit held one finding:
+`pflugerville-tx-planning-and-zoning-commission [roster-mismatch]` (Robert Romig). Deep inspection
+of the audit log, recent Audio logs, Cloudflare Worker analytics, Pflugerville's membership ledger,
+and all 43 B2 record stores uncovered three root-cause bugs. Three PRs were opened (#3930, #3931,
+#3932), each reviewed with CodeRabbit CLI and updated for every valid finding.
+
+| Found by | Root cause | Outcome |
+|---|---|---|
+| Audit run `53193302810`: held `roster-mismatch` on `pflugerville-tx-planning-and-zoning-commission` (Robert Romig) | Romig's Legistar term ended `2026-12-31`, which `#3782` should excuse. `check_roster_mismatch` put `minutes`-only claims into `departed_by_body`, creating `{}` for `Planning & Zoning Worksession`. Because `{}` is not `None`, his `2026-01-05` worksession attendance popped `departed["romig"]` for the whole commission | #3930 (open): export `ROSTER_SOURCE_KINDS` from `citypods/membership.py` and filter `history` to roster-source claims only |
+| Audio runs `53249789873` & `53196996554`: 508 `pflugerville.legistar.com` and 46+1 `wacotexas.primegov.com` allowlist rejections in `minutes_text` | `_document_allowed_hosts(city)` in `citypods/stages.py` only checked `city.provider`, ignoring `city.aux_provider` / `city.aux_source` (also affecting `dallas-tx` and `san-antonio-tx`) | #3931 (open): merge `allowed_hosts_for_city(city.aux_provider, ...)` and exact configured `aux_source` hostnames for providers without a static allowlist (`onemeeting`, `civicengage`), without widening constrained primaries to `None` |
+| Audio run `53196996554` + CF analytics (`2027-01-01T20:00–23:59Z`): `ead5ffbe6f00ccd9` and `df23ee66eff561d2` died with `stream relay response was cut off (segments?from=1650/5430&count=15)`; 9 `exceededResources` at `23:00Z` | When the Worker hits the 10 ms CPU cap mid-batch, `download_stream` retried the exact same `count=15` three times instead of halving | #3932 (open): halve `batch_size` immediately down to 1 on short-body cutoff or `ChunkedEncodingError`; keep 3 retries for single-segment cutoffs |
+
+**Closed 2027-01-01 follow-on (production proof):**
+
+- **Relay-only player stream reads (#3909):** Audio run `53196996554` had **0** non-preflight direct
+  reads of `archive-stream.granicus.com` (only `media preflight unknown` log lines).
+- **Endpoint labels (#3911):** Run `53196996554` logged `stream relay answered 404 (chunklist)`
+  (`769e0639bd90772b`) and `stream relay response was cut off (segments?from=1650&count=15)` /
+  `(segments?from=5430&count=15)`.
+
+**Full 43-store survey (2027-01-02 12:06 UTC):** 0 stalled failures (>45 days), 0 `source-changed`,
+0 `publisher-refused` stores (San Antonio is down to 6 refused, threshold 10), and 0 active
+non-missing/non-`confirmed_empty`/non-suppressed backlog at 3+ tries. San Antonio has **488**
+recordings hosted since 2026-12-31; the 11 unhosted no-error rows are all `confirmed_empty`.
+`deferred-audio-settled` is 46 unique records (Austin 37 `source-http-500`, San Antonio 4
+`rate_limited`, Fort Worth 2 `timeline-cache`, Denton 2 `timeline-cache`, Travis County 1
+`timeline-cache`). `90b6c938ddec5858` (Travis County) last ran at `2027-01-01T16:53:35Z` (27 min
+before #3910 merged at `17:20:56Z`), still `timeline-cache` at rev 12 / 10 tries. Waco
+`4806f50c87b7820c` already has hosted audio (`2026-10-28`); it only hit the `wacotexas.primegov.com`
+allowlist bug in `minutes_text`. Two previously `missing` San Antonio rows (`31620592d553762b`,
+`97b024fc1e4e4fe6`) retried under #3904 at `2027-01-01T17:10–17:26Z` and hit `rate_limited` rev 12.
+
+**Relay CPU time measured (Cloudflare GraphQL, post-#3906/#3911):**
+
+- `2027-01-01T20:00Z`: p50=9.71 ms, p99=17.17 ms (`success=1402`)
+- `2027-01-01T21:00Z`: p50=9.16 ms, p99=18.44 ms (`success=5087`)
+- `2027-01-01T22:00Z`: p50=9.25 ms, p99=18.27 ms (`success=6591`, `scriptThrewException=3`)
+- `2027-01-01T23:00Z`: p50=8.04 ms, p99=17.42 ms (`success=4876`, `scriptThrewException=1`,
+  **`exceededResources=9`**)
+
+**Policy questions / suggested follow-ons (not applied without maintainer confirmation):**
+
+- Lower `_BATCH_SEGMENTS` from `15` to `8` (or `10`) to push p99 CPU time comfortably under the
+  10 ms free-plan limit, at the cost of +50–88% more Worker requests per recording against the shared
+  100k/day quota.
+- Whether to bump `AUDIO_HANDLING_REVISION` (currently `12`) or run a targeted backoff reset for
+  Travis County `90b6c938ddec5858` so #3910 executes now rather than waiting until ~2027-01-31.
+- Whether to reset `minutes_text` backoff on Pflugerville/Waco records after #3931 merges (otherwise
+  they recover gradually as backoff expires).
+- Still open from 2026-12-31: report-only jump alert for first-time failures; Dependabot alerts
+  (28 open on `main`, 15 high — outside feed health).
 
 ### 2027-01-01 (#3889, stream relay run 53114766753, full 43-store survey)
 
@@ -1135,3 +1192,5 @@ Rules for entries:
 | 2026-12-31 | A `missing` or `invalid` meeting that failed under handling revision 7 or newer is rechecked once when handling changes | `records.confirmed_dead_recheck_due`, timeline stage | #3904 | A shipped fix reaches recordings already written off. About 23 are due at once; older verdicts keep 30 days |
 | 2027-01-01 | The stream relay client asks for 15 segments a request, not 30 | `citypods/granicus_stream.py`, `AUDIO_HANDLING_REVISION` 11 | #3906 | Relay calls should stay under the free plan's CPU limit, at twice the requests per recording (not yet measured). Stored failures retry once; hosted audio is not re-encoded |
 | 2027-01-01 | Player streams are read only through the Worker relay where it is configured, never directly from the runner | `media._download_audio`, `AUDIO_HANDLING_REVISION` 12 | #3909 | A direct read lost segments and held a provider slot for up to 80 minutes; one shard hosted nothing in 3.4 hours (run 53090063036). A relay failure is `rate_limited`. Stored failures retry once |
+| 2027-01-01 | Stream relay uses a 60 MiB batch cap, halves oversized batches, labels failing endpoints, cancels prefetched bodies, and calls `ctx.waitUntil` | `citypods/granicus_stream.py`, `workers/granicus-media-proxy/src/stream.js` | #3911 | High-bitrate streams no longer hit the 2 MiB/segment assumption; failed responses name `chunklist` vs `segments?from=`. No `AUDIO_HANDLING_REVISION` bump |
+| 2027-01-01 | Short non-Granicus direct copies are checked against remote audio stream headers (`-select_streams a`) | `citypods/media.py` | #3910 | Stops infinite `timeline-cache` retries on validly short non-Granicus MP4s (e.g. Travis County `90b6c938ddec5858`). No `AUDIO_HANDLING_REVISION` bump; existing settled failures wait for backoff or reset |
