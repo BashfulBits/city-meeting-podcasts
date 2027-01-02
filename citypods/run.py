@@ -3992,14 +3992,15 @@ def _build_impl(
             resource_admission=ctx.resource_admission,
         ) as _hb:
             # Pre-load only the ASR model the active lane will use, so a transcribe shard never
-            # pulls in WhisperX and an align shard never pulls in faster-whisper (H6b). The audio
-            # and tag lanes load nothing -- neither runs TranscriptStage (LANE_STAGES).
-            # ``lane=None`` (combined enrich) keeps the faster-whisper preload as before.
+            # pulls in WhisperX and an align shard never pulls in faster-whisper (H6b). Drive the
+            # gate from LANE_STAGES so non-ASR lanes (audio, diarize, chapter-*, tag, moments,
+            # judge, slides, or any future lane) never warm a ~5.5 GB Whisper model they will not
+            # run. ``lane=None`` (combined enrich) keeps the faster-whisper preload as before.
             if (
                 time_bounded
                 and not dry_run
                 and storage is not None
-                and lane not in ("audio", "tag", "moments", "judge", "slides")
+                and (lane is None or "transcript" in LANE_STAGES.get(lane, frozenset()))
                 and not getattr(compute_backend, "isolates_inference", False)
             ):
                 _try_preload_asr_model(defaults, lane=lane)

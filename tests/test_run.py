@@ -3279,6 +3279,44 @@ def test_every_registered_lane_is_accepted(tmp_path, fake_provider, lane):
     _build_phase(tmp_path, cities, "enrich", _CountingFfmpeg(), lane=lane, dry_run=True)
 
 
+@pytest.mark.parametrize("lane", [None, *sorted(run.LANE_STAGES)])
+def test_asr_preload_runs_only_for_transcript_lanes(tmp_path, fake_provider, monkeypatch, lane):
+    """The ASR preload gate derives from LANE_STAGES instead of a hand-maintained exclusion tuple
+    so chapter-agenda, chapter-locator, chapter-titles, diarize, and future non-ASR lanes never
+    warm a Whisper model when `isolates_inference` is False."""
+    cities = _setup(tmp_path)
+    preloaded: list[str | None] = []
+    monkeypatch.setattr(run, "pull_state", lambda *_a, **_k: 0)
+    monkeypatch.setattr(run, "push_state", lambda *_a, **_k: 0)
+    monkeypatch.setattr(run, "push_records_merged", lambda *_a, **_k: 0)
+    monkeypatch.setattr(run, "reconcile_state", lambda *_a, **_k: 0)
+    monkeypatch.setattr(
+        run, "_try_preload_asr_model", lambda _defaults, *, lane=None: preloaded.append(lane)
+    )
+
+    class _Storage:
+        pass
+
+    class _InlineBackend:
+        isolates_inference = False
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(run, "make_storage", lambda *_a, **_k: _Storage())
+    monkeypatch.setattr(run, "make_compute", lambda *_a, **_k: _InlineBackend())
+    _build_phase(
+        tmp_path,
+        cities,
+        "enrich",
+        _CountingFfmpeg(),
+        lane=lane,
+        no_refresh=True,
+    )
+    expects_preload = lane is None or "transcript" in run.LANE_STAGES[lane]
+    assert preloaded == ([lane] if expects_preload else [])
+
+
 def test_judge_lane_uses_merged_scoped_push_without_full_reconcile(
     tmp_path, fake_provider, monkeypatch
 ):
