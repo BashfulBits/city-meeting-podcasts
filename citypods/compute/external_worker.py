@@ -1204,6 +1204,16 @@ class ExternalTranscribeWorker:
             return False, f"media-decode-quarantine error={media_error}"
         return True, None
 
+    def _admission_estimate(
+        self, item: WorkItem, *, planned_claim_count: int, metadata: dict[str, Any]
+    ) -> float | None:
+        """The runtime estimate admission needs, or ``None`` when it refuses on the record alone.
+
+        An estimate reads the budget ledger, so it waits for a held lease unless it decides
+        admission.
+        """
+        return None
+
     def _after_claim(self, claim: CompletedClaim) -> None:
         return None
 
@@ -1277,6 +1287,29 @@ class ExternalTranscribeWorker:
             if skip_cap is None:
                 # External accounting: the attempt itself spends the probe, refusal or not.
                 summary.scanned += 1
+            # Admission first: a claim this worker then hands back costs four R2 Class-A writes
+            # (lease and active index, twice), and a refusal that cannot clear (a quarantine, a
+            # spent backstop) would pay them again on every run while the item stays queued.
+            metadata = self._telemetry_metadata(item)
+            planned = max(1, max_worked or 1)
+            admission_estimate = self._admission_estimate(
+                item, planned_claim_count=planned, metadata=metadata
+            )
+            admitted, admit_reason = self._admit_claim(
+                item,
+                metadata=metadata,
+                estimated_runtime_seconds=admission_estimate or 0.0,
+            )
+            if not admitted:
+                summary.skipped += 1
+                if admit_reason:
+                    print(
+                        f"[{self.config.backend}-worker] skipped "
+                        f"{item.source_key}/{item.episode_uid} "
+                        f"reason={admit_reason}",
+                        flush=True,
+                    )
+                continue
             claim_owner = f"{self.config.owner}:{claim_offset + summary.claimed}"
             held = work_leases.claim(
                 self.storage,
@@ -1305,38 +1338,11 @@ class ExternalTranscribeWorker:
                 summary.scanned += 1
             summary.claimed += 1
             self._claim_owner_by_uid[(item.source_key, item.episode_uid)] = claim_owner
-            metadata = self._telemetry_metadata(item)
-            estimated_runtime_seconds = self._estimate_runtime_seconds(
-                item,
-                planned_claim_count=max(1, max_worked or 1),
-                metadata=metadata,
+            estimated_runtime_seconds = (
+                self._estimate_runtime_seconds(item, planned_claim_count=planned, metadata=metadata)
+                if admission_estimate is None
+                else admission_estimate
             )
-            admitted, admit_reason = self._admit_claim(
-                item,
-                metadata=metadata,
-                estimated_runtime_seconds=estimated_runtime_seconds,
-            )
-            if not admitted:
-                # The claim was acquired for admission only; nothing ran and no record will ever be
-                # flushed for it, so drop the settle hook or a denied claim would leave this uid
-                # owned by a claim that never completes (and the map would grow all run).
-                self._claim_owner_by_uid.pop((item.source_key, item.episode_uid), None)
-                work_leases.abandon(
-                    self.storage,
-                    self._lease_sk(item.source_key),
-                    item.episode_uid,
-                    owner=claim_owner,
-                    update_index=True,
-                )
-                summary.skipped += 1
-                if admit_reason:
-                    print(
-                        f"[{self.config.backend}-worker] skipped "
-                        f"{item.source_key}/{item.episode_uid} "
-                        f"reason={admit_reason}",
-                        flush=True,
-                    )
-                continue
             print(
                 f"[{self.config.backend}-worker] claim-start "
                 f"{item.source_key}/{item.episode_uid} "
@@ -2624,6 +2630,7 @@ class InternalTranscribeWorker(ExternalTranscribeWorker):
         self.timing = timing
         self.local_backend = local_backend
         self.stop_requested = stop_requested
+        self._rates: dict[str, float] = {}
         self.max_duration_hours = max(
             0.0,
             float((self.site_config.get("defaults") or {}).get("asr_local_max_duration_hours", 4)),
@@ -2736,9 +2743,31 @@ class InternalTranscribeWorker(ExternalTranscribeWorker):
             )
         return True, None
 
+    def _runtime_seconds_per_audio_second(
+        self, item: WorkItem, metadata: dict[str, Any] | None = None
+    ) -> float:
+        """The learned rate, read once between finished claims: admission now runs before the
+        lease probe, so without this every refused probe would also read the ledger."""
+        metadata = metadata or self._telemetry_metadata(item)
+        key = self._runtime_estimate_key(item, metadata)
+        if key not in self._rates:
+            self._rates[key] = super()._runtime_seconds_per_audio_second(item, metadata)
+        return self._rates[key]
+
+    def _admission_estimate(
+        self, item: WorkItem, *, planned_claim_count: int, metadata: dict[str, Any]
+    ) -> float | None:
+        remaining = self.timing.remaining_admission_seconds()
+        if remaining is not None and remaining <= 0:
+            return 0.0  # refused whatever the estimate
+        return self._estimate_runtime_seconds(
+            item, planned_claim_count=planned_claim_count, metadata=metadata
+        )
+
     def _after_claim(self, claim: CompletedClaim) -> None:
         if claim.outcome != "success" or claim.adopted:
             return
+        self._rates.clear()  # this claim's observation changes the learned rate
         audio_seconds = self._audio_seconds(claim.item, claim.metadata)
         if audio_seconds <= 0 or claim.actual_runtime_seconds <= 0:
             return

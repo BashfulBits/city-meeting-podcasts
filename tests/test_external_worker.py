@@ -677,30 +677,22 @@ def test_budget_decline_abandons_claim_back_to_queued(tmp_path, monkeypatch):
     assert abandon_calls == [{"uid": "a", "owner": "modal:test:0"}]
 
 
-def test_admission_decline_abandons_claim_back_to_queue(tmp_path, monkeypatch):
+def test_admission_decline_never_claims(tmp_path, monkeypatch):
+    """A refused item costs no lease write: claiming and handing it back repeated every run."""
     worker = _loop_worker(tmp_path, ["a"], max_claims=1)
-    monkeypatch.setattr(ew.work_leases, "claim", lambda *a, **k: object())
+    claims: list[object] = []
+    monkeypatch.setattr(ew.work_leases, "claim", lambda *a, **k: claims.append(a))
     monkeypatch.setattr(worker, "_ordered", lambda items: list(items))
     monkeypatch.setattr(worker, "_telemetry_metadata", lambda item: {})
     monkeypatch.setattr(worker, "_estimate_runtime_seconds", lambda *a, **k: 60.0)
     monkeypatch.setattr(worker, "_admit_claim", lambda *a, **k: (False, "nope"))
-    monkeypatch.setattr(worker, "_append_telemetry_sample", lambda **k: None)
-    monkeypatch.setattr(ew, "settle_reservation", lambda *a, **k: None)
-
-    abandon_calls: list[dict] = []
-
-    def _fake_abandon(storage, source_key, uid, *, owner, **kw):
-        abandon_calls.append({"uid": uid, "owner": owner})
-        return True
-
-    monkeypatch.setattr(ew.work_leases, "abandon", _fake_abandon)
 
     summary = worker.run()
 
-    assert summary.claimed == 1
+    assert claims == []
+    assert summary.claimed == 0
     assert summary.skipped == 1
     assert summary.completed == 0
-    assert abandon_calls == [{"uid": "a", "owner": "modal:test:0"}]
 
 
 def test_admit_claim_declines_item_still_in_timeout_backoff(tmp_path):
@@ -1919,6 +1911,8 @@ def test_scan_cap_bounds_real_terminal_lease_reads(tmp_path, monkeypatch, intern
     worker = _internal_worker(tmp_path) if internal else _loop_worker(tmp_path, [])
     worker.config = replace(worker.config, max_scan=cap)
     worker.storage = storage = MemCAS()
+    # Admission comes before the lease probe, so the records must admit the item.
+    monkeypatch.setattr(worker, "_telemetry_metadata", lambda item: {"duration_hours": 1.0})
     items = [_queued(str(i)) for i in range(100)]
     for item in items:
         lease = ew.work_leases.WorkLease(
@@ -1952,7 +1946,10 @@ def test_scan_cap_bounds_real_terminal_lease_reads(tmp_path, monkeypatch, intern
     # (R2B-02), then the bounded probes; a terminal refusal adds one bucket read because it seeds
     # an entry.
     snapshot_reads = ew.work_leases.SUPPRESSION_BUCKET_COUNT
-    assert storage.class_b == snapshot_reads + expected_reads * (2 if terminal else 1)
+    ledger_reads = 1 if internal and cap else 0  # the internal worker reads its rate once
+    assert storage.class_b == snapshot_reads + ledger_reads + expected_reads * (
+        2 if terminal else 1
+    )
     assert summary.skipped == expected_reads  # every read in this fixture is a refusal
     assert summary.scanned == (cap if not internal else 0)
     assert storage.class_a == writes_before + (expected_reads if terminal else 0)
@@ -2307,7 +2304,7 @@ def test_done_lease_on_a_queued_candidate_is_reclaimed_adopted_and_settled(tmp_p
     assert worker._pending_lease_settles == []
 
 
-def test_denied_admission_drops_the_claim_owner_hook(tmp_path, monkeypatch):
+def test_denied_admission_leaves_no_claim_owner_hook(tmp_path, monkeypatch):
     worker = _loop_worker(tmp_path, ["a"])
     monkeypatch.setattr(ew.work_leases, "claim", lambda *a, **k: object())
     monkeypatch.setattr(ew.work_leases, "abandon", lambda *a, **k: True)
@@ -2317,7 +2314,7 @@ def test_denied_admission_drops_the_claim_owner_hook(tmp_path, monkeypatch):
 
     summary, claims = worker._run_claim_loop([_queued("a")], max_worked=1, should_stop=None)
 
-    assert summary.claimed == 1 and summary.skipped == 1
+    assert summary.claimed == 0 and summary.skipped == 1
     assert claims == []
     # Nothing ran and no record will ever flush for this claim, so the settle hook must be dropped:
     # a stale entry would sit in the map for the rest of the run and could settle a uid whose
@@ -2881,3 +2878,23 @@ def test_missing_audio_is_still_a_failure():
 
     assert not ew._is_audio_unavailable_error(error)
     assert ew._is_audio_unavailable_error(requests.exceptions.ConnectionError())
+
+
+def test_spent_backstop_refuses_without_claiming_or_estimating(tmp_path, monkeypatch):
+    """Past its backstop a run walks the rest of the queue; that must cost no storage at all."""
+    worker = _internal_worker(tmp_path)
+    worker.timing = replace(worker.timing, backstop_deadline=time.monotonic() - 1)
+    monkeypatch.setattr(worker, "_telemetry_metadata", lambda item: {"duration_hours": 1.0})
+
+    def _unexpected(*a, **k):
+        raise AssertionError("no claim or ledger read for a spent backstop")
+
+    monkeypatch.setattr(ew.work_leases, "claim", _unexpected)
+    monkeypatch.setattr(worker, "_estimate_runtime_seconds", _unexpected)
+
+    summary, claims = worker._run_claim_loop(
+        [_queued("a"), _queued("b")], max_worked=1, should_stop=None
+    )
+
+    assert summary.claimed == 0 and summary.skipped == 2
+    assert claims == []
