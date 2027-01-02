@@ -512,7 +512,7 @@ judging:
   # review/78 §11 (GH#3769): sibling packets at three item limits side by side, to learn which size
   # gives the most valid answers. A meeting keeps its arm. Off until the review/78 Phase 1 check and
   # the judge re-measure have passed; CITYPODS_ADAPTIVE_PACKING=0 also turns it off.
-  sibling_size_arms: {enabled: false, scales: {small: 0.72, base: 1.0, large: 1.4}}
+  sibling_size_arms: {enabled: true, scales: {small: 0.72, base: 1.0, large: 1.4}}
   all_tiers_sample_rate: 0.05
   calibration_sample_rate: 0.03
   stability_sample_rate: 0.02
