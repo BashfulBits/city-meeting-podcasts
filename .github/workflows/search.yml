@@ -96,12 +96,8 @@ jobs:
           SWAGIT_PROXY_TOKEN: ${{ secrets.SWAGIT_PROXY_TOKEN }}
         run: citypods build --phase render --no-refresh --skip-search --search-context-output search-context.json
 
-      - name: Resource report
-        continue-on-error: true
-        run: citypods report --markdown >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Validate generated feeds
-        run: citypods validate-build docs/ --state-dir .citypods-state
+      # Resource report (docs/admin/) and validate-build belong to deploy.yml, the only publisher:
+      # search.yml uploads only the index payload and discards everything else it renders.
 
       # restore-only: the checkpoint is saved explicitly below, because actions/cache's implicit
       # post-step save is skipped when a job fails and this run's indexing progress must survive an
